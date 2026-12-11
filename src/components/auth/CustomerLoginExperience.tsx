@@ -492,7 +492,6 @@ export function CustomerLoginExperience() {
                 autoComplete="email"
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
-                placeholder="you@example.com"
                 className="customer-login-input"
               />
             </label>
@@ -511,7 +510,6 @@ export function CustomerLoginExperience() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(event) => setPassword(event.target.value)}
-                  placeholder="Enter your password"
                   className="customer-login-input pr-12"
                 />
                 <button

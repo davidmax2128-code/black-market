@@ -232,7 +232,6 @@ function MfaEnrollContent() {
                         onChange={(e) =>
                           setCode(e.target.value.replace(/\D/g, "").slice(0, 6))
                         }
-                        placeholder="000000"
                         className="w-full rounded-xl border border-white/15 bg-[#070B14] pl-10 pr-4 py-3 font-mono text-lg tracking-[0.35em] text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
                       />
                     </div>

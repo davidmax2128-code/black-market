@@ -302,7 +302,6 @@ export function SecurityDashboardClient() {
               required
               value={inviteName}
               onChange={(e) => setInviteName(e.target.value)}
-              placeholder="Jane Doe"
               className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-sm text-[#F8FAFC]"
             />
           </div>
@@ -315,7 +314,6 @@ export function SecurityDashboardClient() {
               required
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
-              placeholder="jane@nexoradigital.studio"
               className="w-full rounded-xl border border-white/15 bg-[#070B14] px-3 py-2 text-sm text-[#F8FAFC]"
             />
           </div>

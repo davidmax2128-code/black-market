@@ -116,7 +116,6 @@ function MfaVerifyContent() {
                       : e.target.value.toUpperCase();
                   setCode(val);
                 }}
-                placeholder={mode === "totp" ? "000000" : "XXXX-XXXX-XXXX"}
                 className="w-full rounded-xl border border-white/15 bg-[#070B14] pl-10 pr-4 py-3 font-mono text-lg tracking-[0.25em] text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
               />
             </div>

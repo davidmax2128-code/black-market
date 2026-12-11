@@ -94,7 +94,6 @@ function ForgotPasswordContent() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@nexoradigital.studio"
                 className="nexora-input w-full rounded-xl pl-10 pr-4 py-3 text-sm text-[#F8FAFC]"
               />
             </div>

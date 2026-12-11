@@ -155,7 +155,6 @@ export default function CustomerRegisterPage() {
               minLength={2}
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              placeholder="Alex Mercer"
               className="w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
             />
           </div>
@@ -168,7 +167,6 @@ export default function CustomerRegisterPage() {
               type="text"
               value={companyName}
               onChange={(e) => setCompanyName(e.target.value)}
-              placeholder="Acme Studio"
               className="w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
             />
           </div>
@@ -182,7 +180,6 @@ export default function CustomerRegisterPage() {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex@company.com"
               className="w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 text-sm text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
             />
           </div>
@@ -198,7 +195,6 @@ export default function CustomerRegisterPage() {
                 minLength={10}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Create a strong password"
                 className="w-full rounded-xl border border-white/15 bg-[#070B14] px-4 py-2.5 pr-10 text-sm text-[#F8FAFC] focus:border-[#22D3EE] focus:outline-none"
               />
               <button

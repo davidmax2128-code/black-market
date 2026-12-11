@@ -148,7 +148,7 @@ export function CustomerWorkspaceClient({
     initialData.products[0]?.slug ?? "academic-assignment"
   );
   const [serviceDetails, setServiceDetails] = useState<Record<string, string>>({});
-  const [quantity, setQuantity] = useState(1);
+  const [quantity, setQuantity] = useState<number | "">("");
   const [discountCents, setDiscountCents] = useState(0);
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
@@ -174,7 +174,7 @@ export function CustomerWorkspaceClient({
     [data.products, selectedProductId]
   );
   const orderTotal = Math.max(
-    (selectedProduct?.price_cents ?? 0) * quantity - discountCents,
+    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1) - discountCents,
     0
   );
   const unreadNotifications = data.notifications.filter(
@@ -247,7 +247,7 @@ export function CustomerWorkspaceClient({
       action: "order",
       productId: selectedProductId,
       serviceType,
-      serviceDetails: { ...serviceDetails, quantity },
+      serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
       discountCents,
     });
     if (result?.orderId) {
@@ -732,8 +732,8 @@ function NewOrder({
   setServiceType: (value: string) => void;
   serviceDetails: Record<string, string>;
   updateServiceDetail: (name: string, value: string) => void;
-  quantity: number;
-  setQuantity: (value: number) => void;
+  quantity: number | "";
+  setQuantity: (value: number | "") => void;
   discountCents: number;
   setDiscountCents: (value: number) => void;
   orderTotal: number;
@@ -750,7 +750,7 @@ function NewOrder({
             onClick={() => {
               setSelectedProductId(product.id);
               setServiceType(product.slug);
-              setQuantity(1);
+              setQuantity("");
             }}
             className={`customer-service-card ${
               selectedProductId === product.id ? "is-selected" : ""
@@ -793,7 +793,7 @@ function NewOrder({
                 <Field label="Required changes" value={serviceDetails.requiredChanges ?? ""} onValueChange={(value) => updateServiceDetail("requiredChanges", value)} required />
               </>
             )}
-            <Field label="Quantity" type="number" min="1" max="20" value={String(quantity)} onValueChange={(value) => setQuantity(Math.max(1, Math.min(20, Number(value || 1))))} required />
+            <Field label="Quantity" type="number" min="1" max="20" value={quantity === "" ? "" : String(quantity)} onValueChange={(value) => setQuantity(value === "" ? "" : Math.max(1, Math.min(20, Number(value))))} required />
           </div>
 
           <aside className="customer-order-summary">
@@ -805,7 +805,7 @@ function NewOrder({
             </div>
             <div>
               <span>Quantity</span>
-              <strong>{quantity}</strong>
+              <strong>{quantity === "" ? "—" : quantity}</strong>
             </div>
             <div>
               <span>Discount</span>
@@ -815,7 +815,7 @@ function NewOrder({
               label="Discount (₹)"
               type="number"
               min="0"
-              value={String(discountCents / 100)}
+              value={discountCents === 0 ? "" : String(discountCents / 100)}
               onValueChange={(value) => setDiscountCents(Number(value || 0) * 100)}
             />
             <div className="customer-order-total">
@@ -1051,7 +1051,8 @@ function OrderDetails({
             <p>Rate this delivery</p>
             <span>{rating ? `Your rating: ${String(rating.rating)} / 5` : "Share feedback for your project team."}</span>
           </div>
-          <select name="rating" defaultValue={String(rating?.rating ?? 5)}>
+          <select name="rating" defaultValue={rating ? String(rating.rating) : ""}>
+            {!rating && <option value="" disabled>Select rating</option>}
             {[5, 4, 3, 2, 1].map((score) => (
               <option value={score} key={score}>{score} / 5</option>
             ))}

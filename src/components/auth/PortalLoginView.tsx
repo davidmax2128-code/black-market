@@ -428,11 +428,6 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder={
-                  portal === "CUSTOMER"
-                    ? "you@company.com"
-                    : `member@nexoradigital.studio`
-                }
                 className="nexora-input w-full rounded-xl px-4 py-3 text-sm text-[#F8FAFC] placeholder:text-[#F8FAFC]/35"
               />
             </div>
@@ -460,7 +455,6 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Enter your password"
                   className="nexora-input w-full rounded-xl px-4 py-3 pr-11 text-sm text-[#F8FAFC] placeholder:text-[#F8FAFC]/35"
                 />
                 <button
