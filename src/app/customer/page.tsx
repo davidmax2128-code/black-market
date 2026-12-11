@@ -1,0 +1,101 @@
+import { CustomerWorkspaceClient } from "@/components/customer/CustomerWorkspaceClient";
+import { requirePortalPageAccess } from "@/lib/auth/guards";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { PortalShell } from "@/components/portals/PortalShell";
+
+export const dynamic = "force-dynamic";
+
+export default async function CustomerPortalPage() {
+  const context = await requirePortalPageAccess("CUSTOMER", "portal:customer");
+  const adminClient = createSupabaseAdminClient();
+  const userId = context.userId;
+
+  await adminClient.from("wallet_accounts").upsert(
+    { user_id: userId },
+    { onConflict: "user_id" }
+  );
+
+  const [
+    { data: profile },
+    { data: wallet },
+    { data: transactions },
+    { data: orders },
+    { data: invoices },
+    { data: notifications },
+    { data: tickets },
+    { data: feedback },
+    { data: products },
+    { data: activeSessions },
+    { data: deletionRequests },
+  ] = await Promise.all([
+    adminClient.from("customer_profiles").select("*").eq("user_id", userId).maybeSingle(),
+    adminClient.from("wallet_accounts").select("*").eq("user_id", userId).maybeSingle(),
+    adminClient.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    adminClient.from("orders").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
+    adminClient.from("invoices").select("*").eq("customer_id", userId).order("issued_at", { ascending: false }),
+    adminClient.from("customer_notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    adminClient.from("support_tickets").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
+    adminClient.from("customer_feedback").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    adminClient.from("products").select("*").eq("is_published", true).order("name"),
+    adminClient.from("active_sessions").select("id,device_info,ip_address,last_active_at,created_at,revoked_at").eq("user_id", userId).is("revoked_at", null).order("last_active_at", { ascending: false }),
+    adminClient.from("account_deletion_requests").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+  ]);
+
+  const orderIds = (orders ?? []).map((order) => order.id);
+  const [
+    { data: historyRows },
+    { data: messageRows },
+    { data: fileRows },
+    { data: ratingRows },
+  ] = await Promise.all([
+    orderIds.length
+      ? adminClient.from("order_status_history").select("*").in("order_id", orderIds)
+      : Promise.resolve({ data: [] }),
+    orderIds.length
+      ? adminClient.from("order_messages").select("*").in("order_id", orderIds).order("created_at")
+      : Promise.resolve({ data: [] }),
+    orderIds.length
+      ? adminClient.from("order_files").select("*").in("order_id", orderIds).order("created_at", { ascending: false })
+      : Promise.resolve({ data: [] }),
+    orderIds.length
+      ? adminClient.from("order_ratings").select("*").in("order_id", orderIds)
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const initialData = {
+    profile: profile ?? null,
+    wallet: wallet ?? { user_id: userId, balance_cents: 0 },
+    transactions: transactions ?? [],
+    orders: orders ?? [],
+    invoices: invoices ?? [],
+    notifications: notifications ?? [],
+    tickets: tickets ?? [],
+    feedback: feedback ?? [],
+    products: products ?? [],
+    activeSessions: activeSessions ?? [],
+    deletionRequests: deletionRequests ?? [],
+    orderHistory: historyRows ?? [],
+    orderMessages: messageRows ?? [],
+    orderFiles: fileRows ?? [],
+    orderRatings: ratingRows ?? [],
+  };
+
+  return (
+    <PortalShell
+      portal="CUSTOMER"
+      portalTitle="Customer Workspace"
+      email={context.email}
+      fullName={context.profile.full_name}
+      role={context.role}
+      aal={context.aal}
+      notificationCount={(notifications ?? []).filter((item) => !item.is_read).length}
+    >
+      <CustomerWorkspaceClient
+        initialData={initialData}
+        email={context.email}
+        fullName={context.profile.full_name}
+        upiId={process.env.NEXT_PUBLIC_UPI_ID ?? ""}
+      />
+    </PortalShell>
+  );
+}

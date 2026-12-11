@@ -1,0 +1,149 @@
+import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import {
+  getAppUrl,
+  getAllowedOrigins,
+  isAllowedOrigin,
+  sanitizeRedirectPath,
+} from "@/lib/auth/security-utils";
+import { getSupabasePublicKey } from "@/lib/supabase/config";
+
+const oauthSchema = z.object({
+  portal: z.enum([
+    "SUPER_ADMIN",
+    "ADMIN",
+    "FINANCE",
+    "HR",
+    "WORKER",
+    "CUSTOMER",
+  ]),
+  inviteToken: z.string().optional(),
+  next: z.string().optional(),
+});
+
+/**
+ * Initiates genuine Google OAuth PKCE flow with strictly allowlisted callback URL
+ * and explicit PKCE code_verifier cookie propagation on the response.
+ */
+export async function POST(request: Request) {
+  if (!isAllowedOrigin(request)) {
+    return NextResponse.json(
+      { error: "Cross-origin request rejected." },
+      { status: 403 }
+    );
+  }
+
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey = getSupabasePublicKey();
+  if (
+    !supabaseUrl ||
+    !supabaseAnonKey ||
+    supabaseUrl.includes("YOUR_PROJECT_REF")
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "Google OAuth is not configured yet. Add NEXT_PUBLIC_SUPABASE_URL and a Supabase publishable key in the deployment environment, then enable the Google provider in Supabase Auth.",
+      },
+      { status: 503 }
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = oauthSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: "Invalid OAuth portal request." },
+      { status: 400 }
+    );
+  }
+
+  const requestUrl = new URL(request.url);
+  const allowedOrigins = getAllowedOrigins();
+  const baseUrl = allowedOrigins.includes(requestUrl.origin)
+    ? requestUrl.origin
+    : getAppUrl(requestUrl.origin);
+
+  const callbackUrl = new URL("/auth/callback", baseUrl);
+  callbackUrl.searchParams.set("portal", parsed.data.portal);
+
+  if (parsed.data.next) {
+    callbackUrl.searchParams.set(
+      "next",
+      sanitizeRedirectPath(
+        parsed.data.next,
+        `/${parsed.data.portal.toLowerCase()}`
+      )
+    );
+  }
+
+  if (parsed.data.inviteToken) {
+    callbackUrl.searchParams.set("invite", parsed.data.inviteToken);
+  }
+
+  const cookieStore = await cookies();
+  const pendingCookies: Array<{
+    name: string;
+    value: string;
+    options: CookieOptions;
+  }> = [];
+
+  const isSecure =
+    requestUrl.protocol === "https:" ||
+    request.headers.get("x-forwarded-proto") === "https";
+
+  const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
+      },
+      setAll(
+        cookiesToSet: Array<{
+          name: string;
+          value: string;
+          options: CookieOptions;
+        }>
+      ) {
+        pendingCookies.push(...cookiesToSet);
+      },
+    },
+  });
+
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: "google",
+    options: {
+      redirectTo: callbackUrl.toString(),
+      skipBrowserRedirect: true,
+      queryParams: {
+        access_type: "offline",
+        prompt: "select_account",
+      },
+    },
+  });
+
+  if (error || !data?.url) {
+    return NextResponse.json(
+      {
+        error:
+          error?.message ??
+          "Failed to initialize Google OAuth authentication.",
+      },
+      { status: 500 }
+    );
+  }
+
+  const response = NextResponse.json({ url: data.url });
+  for (const { name, value, options } of pendingCookies) {
+    response.cookies.set(name, value, {
+      ...options,
+      httpOnly: options?.httpOnly ?? false,
+      secure: isSecure,
+      sameSite: "lax",
+      path: "/",
+    });
+  }
+
+  return response;
+}
