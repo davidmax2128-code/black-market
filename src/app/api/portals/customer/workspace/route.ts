@@ -14,12 +14,6 @@ const actionSchema = z.discriminatedUnion("action", [
     discountCents: z.number().int().nonnegative().max(10_000_000).optional(),
   }),
   z.object({
-    action: z.literal("deposit"),
-    amountCents: z.number().int().positive().max(10_000_000),
-    utr: z.string().trim().min(6).max(80),
-    proofPath: z.string().trim().max(500).optional(),
-  }),
-  z.object({
     action: z.literal("refund"),
     amountCents: z.number().int().positive().max(10_000_000),
     bankAccountName: z.string().trim().min(2).max(120),
@@ -278,20 +272,6 @@ export async function POST(request: Request) {
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true, orderId });
-  }
-
-  if (data.action === "deposit") {
-    const { error } = await adminClient.from("wallet_transactions").insert({
-      user_id: userId,
-      transaction_type: "DEPOSIT",
-      status: "PENDING",
-      amount_cents: data.amountCents,
-      utr: data.utr,
-      proof_path: data.proofPath ?? null,
-      metadata: { submitted_by_customer: true },
-    });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ ok: true });
   }
 
   if (data.action === "refund") {

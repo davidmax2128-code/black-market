@@ -21,6 +21,11 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=YOUR_SUPABASE_ANON_KEY
 # Alternatively, set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 SUPABASE_SERVICE_ROLE_KEY=YOUR_SUPABASE_SERVICE_ROLE_KEY
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Configure a recipient UPI ID before enabling wallet top-ups.
+NEXT_PUBLIC_UPI_ID=your-upi-id@bank
+# Optional server-only receipt extraction; never use a NEXT_PUBLIC_ prefix.
+GEMINI_API_KEY=YOUR_GEMINI_API_KEY
+GEMINI_MODEL=gemini-2.5-flash
 # Alternatively, set NEXT_PUBLIC_SITE_URL to the canonical deployment URL
 ALLOWED_ORIGINS=http://localhost:3000
 STAFF_WORKSPACE_DOMAIN=nexoradigital.studio
@@ -32,6 +37,16 @@ MFA_STEPUP_WINDOW_SECONDS=900
 ```
 
 > **Security Rule:** `SUPABASE_SERVICE_ROLE_KEY` must never be prefixed with `NEXT_PUBLIC_` and must never be imported in client components.
+
+### Wallet Receipt Evidence
+
+Set `NEXT_PUBLIC_UPI_ID` and `GEMINI_API_KEY` in Vercel before enabling wallet
+top-ups. Receipt images are stored in the private project-files bucket. With
+customer consent, the server sends the image to Gemini to compare the visible
+payment reference, amount, and recipient; extracted details are evidence only.
+Every submitted deposit remains `PENDING` until settlement is confirmed
+independently. A standard UPI QR code cannot force a payment app, so the portal
+instructs customers to pay using Google Pay and upload its receipt.
 
 ## Database Migration Order
 

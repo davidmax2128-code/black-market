@@ -81,6 +81,23 @@ function text(value: unknown, fallback = "—") {
   return typeof value === "string" && value.trim() ? value : fallback;
 }
 
+function isRecordValue(value: unknown): value is RecordValue {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function aiReviewStatus(metadata: unknown): string | null {
+  if (!isRecordValue(metadata) || !isRecordValue(metadata.ai_review)) return null;
+  const status = metadata.ai_review.status;
+  const labels: Record<string, string> = {
+    MATCH: "Receipt details match (payment still pending)",
+    MISMATCH: "Receipt details do not match",
+    INCONCLUSIVE: "Receipt details could not be confirmed",
+    UNAVAILABLE: "AI check unavailable",
+    NOT_CONFIGURED: "AI check not configured",
+  };
+  return typeof status === "string" ? labels[status] ?? null : null;
+}
+
 function money(cents: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -231,6 +248,27 @@ export function CustomerWorkspaceClient({
       return result;
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Request failed.");
+      return null;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitDeposit(formData: FormData) {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const response = await fetch("/api/portals/customer/wallet/deposits", {
+        method: "POST",
+        body: formData,
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Top-up submission failed.");
+      setMessage(result.message ?? "Top-up submitted and is pending confirmation.");
+      await refresh();
+      return result;
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Top-up submission failed.");
       return null;
     } finally {
       setBusy(false);
@@ -389,6 +427,7 @@ export function CustomerWorkspaceClient({
               upiId={upiId}
               upiQrCode={upiQrCode}
               runAction={runAction}
+              submitDeposit={submitDeposit}
             />
           )}
 
@@ -547,6 +586,7 @@ function Wallet({
   upiId,
   upiQrCode,
   runAction,
+  submitDeposit,
 }: {
   data: WorkspaceData;
   busy: boolean;
@@ -555,7 +595,9 @@ function Wallet({
   upiId: string;
   upiQrCode: string | null;
   runAction: (payload: RecordValue) => Promise<unknown>;
+  submitDeposit: (formData: FormData) => Promise<unknown>;
 }) {
+  const [receiptName, setReceiptName] = useState("");
   const credits = data.transactions.filter(
     (transaction) => transaction.transaction_type === "DEPOSIT"
   );
@@ -608,13 +650,21 @@ function Wallet({
           className="customer-form-grid"
           onSubmit={(event) => {
             event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "deposit",
-              amountCents: Number(form.get("amount")) * 100,
-              utr: String(form.get("utr")),
-              proofPath: String(form.get("proofPath") || ""),
-            });
+            const values = new FormData(event.currentTarget);
+            const receipt = values.get("receipt");
+            if (!(receipt instanceof File)) return;
+            const request = new FormData();
+            request.set(
+              "amountCents",
+              String(Math.round(Number(values.get("amount")) * 100))
+            );
+            request.set("utr", String(values.get("utr") ?? ""));
+            request.set(
+              "geminiConsent",
+              values.get("geminiConsent") === "true" ? "true" : "false"
+            );
+            request.set("receipt", receipt);
+            void submitDeposit(request);
           }}
         >
           <Field
@@ -631,7 +681,7 @@ function Wallet({
               <div className="customer-qr">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={upiQrCode} alt="UPI payment QR" />
-                <span>Scan and enter your UTR below.</span>
+                <span>Pay with Google Pay only, then enter its UTR below.</span>
               </div>
             ) : (
               <p className="customer-form-hint">Enter an amount to generate your UPI QR.</p>
@@ -642,8 +692,36 @@ function Wallet({
             </p>
           )}
           <Field label="UPI transaction / UTR" name="utr" required />
-          <Field label="Screenshot path or URL (optional)" name="proofPath" />
-          <button type="submit" disabled={busy} className="customer-primary-button">
+          <label className="customer-field">
+            <span>Google Pay receipt screenshot</span>
+            <input
+              type="file"
+              name="receipt"
+              accept="image/jpeg,image/png,image/webp"
+              required
+              onChange={(event) =>
+                setReceiptName(event.currentTarget.files?.[0]?.name ?? "")
+              }
+            />
+            <small>{receiptName || "JPEG, PNG, or WebP; up to 5 MB"}</small>
+          </label>
+          <label className="customer-payment-consent">
+            <input type="checkbox" name="geminiConsent" value="true" required />
+            <span>
+              I agree to send this receipt image to Google Gemini to extract
+              payment details.
+            </span>
+          </label>
+          <p className="customer-payment-disclaimer">
+            AI only compares visible receipt details. A match does not prove
+            settlement; the top-up stays pending until payment is confirmed in
+            Google Pay or your bank records.
+          </p>
+          <button
+            type="submit"
+            disabled={busy || !upiId}
+            className="customer-primary-button"
+          >
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CircleDollarSign className="h-4 w-4" />}
             Submit top-up
           </button>
@@ -654,6 +732,9 @@ function Wallet({
         <div className="customer-transaction-list">
           {data.transactions.map((transaction) => {
             const isCredit = transaction.transaction_type === "DEPOSIT";
+            const reviewStatus = isCredit
+              ? aiReviewStatus(transaction.metadata)
+              : null;
             return (
               <div key={String(transaction.id)} className="customer-transaction-row">
                 <span className={isCredit ? "is-credit" : "is-debit"}>
@@ -668,6 +749,11 @@ function Wallet({
                 <div>
                   <strong>{isCredit ? "+" : "-"}{money(Number(transaction.amount_cents))}</strong>
                   <small>{text(transaction.status)}</small>
+                  {reviewStatus && (
+                    <small className="customer-ai-review-status">
+                      {reviewStatus}
+                    </small>
+                  )}
                 </div>
               </div>
             );

@@ -1628,6 +1628,52 @@ body {
   cursor: not-allowed;
 }
 
+.customer-field input[type="file"] {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.customer-field input[type="file"]::file-selector-button {
+  margin-right: 10px;
+  border: 1px solid #343434;
+  border-radius: 7px;
+  background: #181818;
+  padding: 6px 9px;
+  color: #ffffff;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.customer-field > small {
+  color: #777777;
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.customer-payment-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: #b7b7b7;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.customer-payment-consent input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+  accent-color: #ffffff;
+}
+
+.customer-payment-disclaimer {
+  margin: 0;
+  color: #858585;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
 .customer-qr {
   display: grid;
   place-items: center;
@@ -1759,6 +1805,10 @@ body {
 .customer-transaction-row small {
   color: #777777;
   font-size: 9px;
+}
+
+.customer-transaction-row .customer-ai-review-status {
+  color: #a9c7ff;
 }
 
 .customer-service-grid {
