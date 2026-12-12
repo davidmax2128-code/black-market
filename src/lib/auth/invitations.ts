@@ -246,6 +246,36 @@ export async function redeemStaffInvitation(
   let invitation: StaffInvitationRecord | null = null;
 
   if (params.rawToken) {
+    const tokenHash = sha256Hex(params.rawToken);
+    const { data: existingInvitation } = await adminClient
+      .from("staff_invitations")
+      .select("*")
+      .eq("token_hash", tokenHash)
+      .maybeSingle();
+
+    if (existingInvitation) {
+      const reusedInvitation = existingInvitation as StaffInvitationRecord;
+      if (
+        reusedInvitation.status === "REDEEMED" &&
+        reusedInvitation.redeemed_by === params.userId &&
+        params.emailVerified !== false &&
+        normalizeEmail(params.authenticatedEmail) ===
+          normalizeEmail(reusedInvitation.email)
+      ) {
+        const portal: PortalType =
+          reusedInvitation.assigned_role === "SUPER_ADMIN" ||
+          reusedInvitation.assigned_role === "ADMIN"
+            ? "ADMIN"
+            : reusedInvitation.assigned_role;
+
+        return {
+          ok: true,
+          assignedRole: reusedInvitation.assigned_role,
+          portal,
+        };
+      }
+    }
+
     const validated = await validateInvitationToken(adminClient, params.rawToken);
     if (!validated.ok) {
       return validated;
@@ -335,6 +365,30 @@ export async function redeemStaffInvitation(
     .maybeSingle();
 
   if (redeemError || !redeemedRow) {
+    const { data: latestInvitation } = await adminClient
+      .from("staff_invitations")
+      .select("*")
+      .eq("id", invitation.id)
+      .maybeSingle();
+
+    if (
+      latestInvitation?.status === "REDEEMED" &&
+      latestInvitation.redeemed_by === params.userId &&
+      normalizeEmail(latestInvitation.email) === normalizedAuthEmail
+    ) {
+      const portal: PortalType =
+        latestInvitation.assigned_role === "SUPER_ADMIN" ||
+        latestInvitation.assigned_role === "ADMIN"
+          ? "ADMIN"
+          : latestInvitation.assigned_role;
+
+      return {
+        ok: true,
+        assignedRole: latestInvitation.assigned_role,
+        portal,
+      };
+    }
+
     return {
       ok: false,
       code: "INVITATION_REUSED",

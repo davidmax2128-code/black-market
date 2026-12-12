@@ -329,19 +329,28 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
     expect(firstRedeem.ok).toBe(true);
 
-    // 3. Reusing same token must fail
-    const secondRedeem = await redeemStaffInvitation(adminClient, {
+    // 3. Retrying for the same authenticated identity is idempotent
+    const retryRedeem = await redeemStaffInvitation(adminClient, {
       rawToken: token,
       userId: "worker-1",
       authenticatedEmail: "worker1@nexoradigital.studio",
       emailVerified: true,
     });
-    expect(secondRedeem.ok).toBe(false);
-    if (!secondRedeem.ok) {
-      expect(secondRedeem.code).toBe("INVITATION_REUSED");
+    expect(retryRedeem.ok).toBe(true);
+
+    // 4. A different user cannot redeem the same token
+    const otherUserRedeem = await redeemStaffInvitation(adminClient, {
+      rawToken: token,
+      userId: "worker-2",
+      authenticatedEmail: "worker1@nexoradigital.studio",
+      emailVerified: true,
+    });
+    expect(otherUserRedeem.ok).toBe(false);
+    if (!otherUserRedeem.ok) {
+      expect(otherUserRedeem.code).toBe("INVITATION_REUSED");
     }
 
-    // 4. Expired invitation must fail
+    // 5. Expired invitation must fail
     const expiredInvite = await createStaffInvitation(adminClient, {
       actorId: "sa-1",
       actorRole: "SUPER_ADMIN",

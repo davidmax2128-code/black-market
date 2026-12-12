@@ -16,6 +16,8 @@ Employees cannot self-register as staff. Every employee account originates from 
 ## Failure Protections
 
 - **Expired tokens:** Marked `EXPIRED` and rejected.
-- **Reused tokens:** Atomic `REDEEMED` check prevents replay.
+- **Repeated callbacks:** A redeemed invitation can only be retried by the same authenticated user and matching email; all other reuse is rejected by the atomic `REDEEMED` check.
 - **Email mismatch:** Rejected with `EMAIL_IDENTITY_MISMATCH` and audited.
 - **Role tampering:** Recipient cannot supply or alter `assigned_role`.
+
+Configure `RESEND_API_KEY` and a verified `EMAIL_FROM` address in the production environment to deliver invitations automatically. If provider delivery fails, the dashboard still exposes the generated invitation link for secure sharing.
