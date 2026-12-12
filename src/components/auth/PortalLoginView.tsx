@@ -81,6 +81,7 @@ const REASON_MESSAGES: Record<string, { tone: "warn" | "error" | "info"; text: s
 
 export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) {
   const config = PORTAL_CONFIG[portal];
+  const isWorker = portal === "WORKER";
   const router = useRouter();
   const searchParams = useSearchParams();
   const reasonKey = searchParams.get("reason") ?? "";
@@ -240,13 +241,23 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
   }
 
   return (
-    <main className="nexora-grid-bg min-h-screen flex flex-col justify-between overflow-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-10">
+    <main
+      className={`nexora-grid-bg min-h-screen flex flex-col justify-between overflow-hidden px-4 py-6 sm:px-6 sm:py-8 lg:px-10 ${
+        isWorker ? "worker-login-page" : ""
+      }`}
+    >
       <div className="mx-auto w-full max-w-7xl flex items-center justify-between">
         <Link
           href="/"
           className="inline-flex items-center gap-3 text-sm font-semibold tracking-wider text-[#F8FAFC]/90 hover:text-[#22D3EE] transition-colors"
         >
-          <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#1677FF]/15 border border-[#1677FF]/30 text-[#62C7FF]">
+          <span
+            className={`inline-flex h-10 w-10 items-center justify-center rounded-xl ${
+              isWorker
+                ? "worker-brand-mark"
+                : "bg-[#1677FF]/15 border border-[#1677FF]/30 text-[#62C7FF]"
+            }`}
+          >
             <Building2 className="h-5 w-5" />
           </span>
           <span className="leading-tight">
@@ -258,12 +269,20 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
         </Link>
 
         <div className="flex items-center gap-2">
-          <span className="hidden items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/[0.06] px-3 py-1.5 text-[11px] font-medium text-emerald-200 sm:inline-flex">
+          <span
+            className={`hidden items-center gap-1.5 rounded-full border px-3 py-1.5 text-[11px] font-medium sm:inline-flex ${
+              isWorker
+                ? "worker-status-badge"
+                : "border-emerald-500/20 bg-emerald-500/[0.06] text-emerald-200"
+            }`}
+          >
             <ShieldCheck className="h-3.5 w-3.5" />
             Secure access
           </span>
           <span
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold tracking-wider sm:text-[11px] ${portalVisual.pillBg}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-semibold tracking-wider sm:text-[11px] ${
+              isWorker ? "worker-portal-badge" : portalVisual.pillBg
+            }`}
           >
             <Lock className="h-3 w-3" />
             {config.badge}
@@ -271,32 +290,68 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
         </div>
       </div>
 
-      <div className="mx-auto my-8 grid w-full max-w-7xl items-stretch gap-5 lg:grid-cols-12 lg:gap-7">
+      <div
+        className={`mx-auto my-8 grid w-full max-w-7xl items-stretch gap-5 lg:grid-cols-12 lg:gap-7 ${
+          isWorker ? "worker-login-layout" : ""
+        }`}
+      >
         {/* Left Portal Architectural Showcase */}
         <section
-          className={`relative flex flex-col justify-between overflow-hidden rounded-[1.75rem] nexora-card p-7 sm:p-10 lg:col-span-7 ${portalVisual.accentBorder}`}
+          className={`relative flex flex-col justify-between overflow-hidden rounded-[1.75rem] p-7 sm:p-10 lg:col-span-7 ${
+            isWorker
+              ? "worker-login-hero nexora-card"
+              : `nexora-card ${portalVisual.accentBorder}`
+          }`}
         >
           <div
-            className={`pointer-events-none absolute inset-0 bg-gradient-to-br ${portalVisual.accentGlow}`}
+            className={
+              isWorker
+                ? "worker-login-hero-glow"
+                : `pointer-events-none absolute inset-0 bg-gradient-to-br ${portalVisual.accentGlow}`
+            }
           />
           <div className="pointer-events-none absolute -right-20 -top-24 h-72 w-72 rounded-full border border-white/[0.06]" />
           <div className="pointer-events-none absolute -right-8 -top-12 h-48 w-48 rounded-full border border-white/[0.06]" />
           <div className="relative z-10 space-y-6">
             <div className="flex items-center justify-between gap-3">
-              <div className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-[#0B1120]/80 border border-white/10 text-[#22D3EE] shadow-lg">
+              <div
+                className={`inline-flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 shadow-lg ${
+                  isWorker
+                    ? "worker-hero-icon"
+                    : "bg-[#0B1120]/80 text-[#22D3EE]"
+                }`}
+              >
                 <PortalIcon className="h-5 w-5" />
               </div>
-              <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-[#070B14]/45 px-3 py-1.5 text-[10px] font-medium text-slate-300">
-                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span
+                className={`inline-flex items-center gap-2 rounded-full border border-white/10 px-3 py-1.5 text-[10px] font-medium ${
+                  isWorker
+                    ? "worker-verified-badge"
+                    : "bg-[#070B14]/45 text-slate-300"
+                }`}
+              >
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    isWorker ? "worker-status-dot" : "bg-emerald-400"
+                  }`}
+                />
                 Server-verified access controls
               </span>
             </div>
 
             <div className="space-y-3">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#22D3EE]">
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-[0.22em] ${
+                  isWorker ? "worker-eyebrow" : "text-[#22D3EE]"
+                }`}
+              >
                 NEXORA DIGITAL STUDIO
               </p>
-              <h1 className="max-w-2xl text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12]">
+              <h1
+                className={`max-w-2xl text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] ${
+                  isWorker ? "worker-hero-title" : ""
+                }`}
+              >
                 {config.name}
               </h1>
               <p className="max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
@@ -310,9 +365,26 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
               </p>
               <ul className="space-y-3 text-sm text-slate-300">
                 {portalVisual.highlights.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5">
-                    <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#22D3EE]/10">
-                      <ShieldCheck className="h-3 w-3 text-[#22D3EE]" />
+                  <li
+                    key={item}
+                    className={`flex items-start gap-2.5 ${
+                      isWorker ? "worker-feature" : ""
+                    }`}
+                  >
+                    <span
+                      className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
+                        isWorker
+                          ? "worker-highlight-icon"
+                          : "bg-[#22D3EE]/10"
+                      }`}
+                    >
+                      <ShieldCheck
+                        className={`h-3 w-3 ${
+                          isWorker
+                            ? "worker-highlight-check"
+                            : "text-[#22D3EE]"
+                        }`}
+                      />
                     </span>
                     <span>{item}</span>
                   </li>
@@ -323,7 +395,11 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
 
           <div className="relative z-10 mt-8 flex flex-wrap items-center justify-between gap-3 border-t border-white/10 pt-5 text-xs text-slate-400">
             <span className="inline-flex items-center gap-1.5">
-              <Lock className="h-3.5 w-3.5 text-[#8B5CF6]" />
+              <Lock
+                className={`h-3.5 w-3.5 ${
+                  isWorker ? "worker-highlight-check" : "text-[#8B5CF6]"
+                }`}
+              />
               Centralized identity · role-scoped access
             </span>
             <span>
@@ -335,9 +411,19 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
         </section>
 
         {/* Right Authentication Card */}
-        <section className="nexora-card flex flex-col justify-center rounded-[1.75rem] p-6 sm:p-8 lg:col-span-5 lg:p-9">
+        <section
+          className={`flex flex-col justify-center rounded-[1.75rem] p-6 sm:p-8 lg:col-span-5 lg:p-9 ${
+            isWorker
+              ? "worker-login-auth-card nexora-card"
+              : "nexora-card"
+          }`}
+        >
           <div className="mb-6 space-y-2">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#8B5CF6]">
+            <p
+              className={`text-[10px] font-semibold uppercase tracking-[0.2em] ${
+                isWorker ? "worker-auth-eyebrow" : "text-[#8B5CF6]"
+              }`}
+            >
               Sign in to your workspace
             </p>
             <h2 className="text-2xl font-bold tracking-tight text-[#F8FAFC] sm:text-3xl">
@@ -378,7 +464,11 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
             type="button"
             onClick={handleGoogleLogin}
             disabled={loadingGoogle || loadingEmail}
-            className="w-full inline-flex items-center justify-center gap-3 rounded-xl border border-white/10 bg-white/[0.035] px-4 py-3 text-sm font-semibold text-[#F8FAFC] transition-all hover:border-white/20 hover:bg-white/[0.07] disabled:opacity-60"
+            className={`w-full inline-flex items-center justify-center gap-3 rounded-xl border border-white/10 px-4 py-3 text-sm font-semibold text-[#F8FAFC] transition-all hover:border-white/20 disabled:opacity-60 ${
+              isWorker
+                ? "worker-google-button"
+                : "bg-white/[0.035] hover:bg-white/[0.07]"
+            }`}
           >
             {loadingGoogle ? (
               <Loader2 className="h-4 w-4 animate-spin text-[#22D3EE]" />
@@ -428,6 +518,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder={isWorker ? "you@studio.com" : undefined}
                 className="nexora-input w-full rounded-xl px-4 py-3 text-sm text-[#F8FAFC] placeholder:text-[#F8FAFC]/35"
               />
             </div>
@@ -442,7 +533,11 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                 </label>
                 <Link
                   href={`/auth/forgot-password?portal=${portal}`}
-                  className="text-xs font-medium text-[#22D3EE] hover:underline"
+                  className={`text-xs font-medium hover:underline ${
+                    isWorker
+                      ? "worker-login-link"
+                      : "text-[#22D3EE]"
+                  }`}
                 >
                   Forgot Password?
                 </Link>
@@ -455,6 +550,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
+                  placeholder={isWorker ? "Enter your password" : undefined}
                   className="nexora-input w-full rounded-xl px-4 py-3 pr-11 text-sm text-[#F8FAFC] placeholder:text-[#F8FAFC]/35"
                 />
                 <button
@@ -475,7 +571,11 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
             <button
               type="submit"
               disabled={loadingEmail || loadingGoogle}
-              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#F8FAFC] shadow-lg transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 disabled:opacity-60 ${portalVisual.buttonPrimary}`}
+              className={`w-full inline-flex items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold text-[#F8FAFC] shadow-lg transition-all hover:-translate-y-0.5 focus:outline-none focus:ring-2 disabled:opacity-60 ${
+                isWorker
+                  ? "worker-submit-button"
+                  : portalVisual.buttonPrimary
+              }`}
             >
               {loadingEmail && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Continue with Email</span>
@@ -494,9 +594,9 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
             </p>
           ) : (
             <p className="mt-6 text-center text-xs text-[#F8FAFC]/55">
-              Authorized employees only. Staff accounts are provisioned solely
-              via Super Admin invitations and require TOTP two-step
-              verification.
+              {isWorker
+                ? "Your Worker account activates when you accept a valid invitation and sign in with the invited email."
+                : "Authorized employees only. Staff accounts are provisioned solely via Super Admin invitations and require TOTP two-step verification."}
             </p>
           )}
         </section>
