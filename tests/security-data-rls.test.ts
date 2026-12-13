@@ -121,6 +121,10 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       path.join(migrationsDir, "016_project_communication.sql"),
       "utf8"
     );
+    const sql020 = fs.readFileSync(
+      path.join(migrationsDir, "020_worker_contact_management.sql"),
+      "utf8"
+    );
 
     const requiredRlsTables = [
       "public.profiles",
@@ -209,6 +213,24 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(sql016).toContain("consume_project_message_rate_limit");
     expect(sql016).toContain("RETURN v_message_count <= 30");
     expect(sql016).toContain("project_messages");
+
+    expect(sql020).toContain("ALTER TABLE public.employee_contact_details ENABLE ROW LEVEL SECURITY;");
+    expect(sql020).toContain("ALTER TABLE public.employee_phone_verification_send_events ENABLE ROW LEVEL SECURITY;");
+    expect(sql020).toContain("OR public.has_permission('finance:reports')");
+    expect(sql020).toContain("public.is_super_admin_aal2()");
+    expect(sql020).toContain("employee_phone_verification_select");
+    expect(sql020).toContain("employee_profile_change_history_select");
+    expect(sql020).toContain("TO service_role");
+    expect(sql020).toContain("employee_phone_verification_send_events");
+    expect(sql020).not.toMatch(/\b(?:otp_code|verification_code)\b/i);
+    const pendingContactPolicy = sql020
+      .split("CREATE POLICY employee_phone_verification_select")[1]
+      ?.split(";")[0] ?? "";
+    expect(pendingContactPolicy).not.toContain("finance:reports");
+    const historyPolicy = sql020
+      .split("CREATE POLICY employee_profile_change_history_select")[1]
+      ?.split(";")[0] ?? "";
+    expect(historyPolicy).not.toContain("finance:reports");
   });
 
   it("denies inactive Workers even when their session has AAL2", () => {

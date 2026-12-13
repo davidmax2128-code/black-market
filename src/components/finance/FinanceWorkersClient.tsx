@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Search, ShieldCheck, Users } from "lucide-react";
+
+interface FinanceWorker {
+  id: string;
+  full_name: string;
+  email: string;
+  account_status: string;
+  employee: {
+    employee_code: string;
+    department: string;
+    job_title: string;
+    employment_status: string;
+    hired_at: string;
+  } | null;
+  verifiedPhone: string | null;
+  phoneStatus: string;
+  summary: {
+    pendingClaimCount: number;
+    pendingClaimAmountCents: number;
+    approvedCompensationCents: number;
+    paidPayoutsCents: number;
+    outstandingCents: number;
+  };
+  claims: Array<{
+    id: string;
+    project_id: string;
+    amount_cents: number;
+    currency: string;
+    status: string;
+    submitted_at: string;
+    paid_at: string | null;
+  }>;
+  payouts: Array<{
+    id: string;
+    amount_cents: number;
+    currency: string;
+    status: string;
+    paid_at: string | null;
+    created_at: string;
+  }>;
+}
+
+function inr(amountCents: number) {
+  return new Intl.NumberFormat("en-IN", {
+    style: "currency",
+    currency: "INR",
+    maximumFractionDigits: 0,
+  }).format(amountCents / 100);
+}
+
+export function FinanceWorkersClient() {
+  const [workers, setWorkers] = useState<FinanceWorker[]>([]);
+  const [search, setSearch] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/portals/finance/workers")
+      .then(async (response) => {
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.error ?? "Could not load worker finance records.");
+        if (active) setWorkers(payload.workers ?? []);
+      })
+      .catch((cause: unknown) => {
+        if (active) setError(cause instanceof Error ? cause.message : "Could not load worker finance records.");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const filtered = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return workers;
+    return workers.filter((worker) =>
+      [worker.full_name, worker.email, worker.employee?.employee_code, worker.employee?.department, worker.verifiedPhone]
+        .filter((value): value is string => Boolean(value))
+        .some((value) => value.toLowerCase().includes(query))
+    );
+  }, [search, workers]);
+
+  const totals = workers.reduce(
+    (result, worker) => ({
+      outstandingCents: result.outstandingCents + worker.summary.outstandingCents,
+      pendingClaims: result.pendingClaims + worker.summary.pendingClaimCount,
+      verifiedPhones: result.verifiedPhones + Number(Boolean(worker.verifiedPhone)),
+    }),
+    { outstandingCents: 0, pendingClaims: 0, verifiedPhones: 0 }
+  );
+
+  return (
+    <div className="space-y-6">
+      <section className="grid gap-3 sm:grid-cols-3">
+        <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Workers</p><p className="mt-1 text-2xl font-bold text-white">{workers.length}</p></article>
+        <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Verified contacts</p><p className="mt-1 text-2xl font-bold text-emerald-200">{totals.verifiedPhones}</p></article>
+        <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Outstanding verified claims</p><p className="mt-1 text-2xl font-bold text-amber-100">{inr(totals.outstandingCents)}</p></article>
+      </section>
+
+      <section className="nexora-card rounded-2xl p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">FINANCE · READ ONLY</p>
+            <h2 className="mt-1 text-xl font-bold text-white">Worker compensation directory</h2>
+            <p className="mt-1 max-w-3xl text-sm text-white/50">View verified contact numbers and existing compensation records. This directory cannot change worker identity, contact, claims, or payout state.</p>
+          </div>
+          <label className="relative block w-full sm:max-w-sm">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
+            <input className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50" placeholder="Search workers" value={search} onChange={(event) => setSearch(event.target.value)} />
+          </label>
+        </div>
+
+        {error && <p className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-100" role="alert">{error}</p>}
+
+        <div className="mt-5 space-y-3">
+          {filtered.map((worker) => (
+            <details key={worker.id} className="group rounded-2xl border border-white/10 bg-[#070B14]/70 p-4 sm:p-5">
+              <summary className="flex cursor-pointer list-none flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
+                <div className="flex min-w-0 items-start gap-3">
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><Users className="h-5 w-5" /></span>
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-white">{worker.full_name || "Unnamed worker"}</h3>
+                    <p className="break-all text-sm text-white/55">{worker.email} · {worker.employee?.employee_code ?? "No employee code"}</p>
+                    <p className="mt-1 text-xs text-white/40">{worker.employee?.job_title || "Role not set"} · {worker.employee?.department || "Department not set"} · {worker.employee?.employment_status ?? worker.account_status}</p>
+                  </div>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-3 xl:min-w-[520px]">
+                  <div><p className="text-[11px] text-white/40">Verified phone</p><p className="mt-1 text-sm text-white">{worker.verifiedPhone ? <span className="inline-flex items-center gap-1.5"><ShieldCheck className="h-4 w-4 text-emerald-300" />{worker.verifiedPhone}</span> : <span className="text-white/45">Not verified</span>}</p></div>
+                  <div><p className="text-[11px] text-white/40">Pending claims</p><p className="mt-1 text-sm text-amber-100">{worker.summary.pendingClaimCount} · {inr(worker.summary.pendingClaimAmountCents)}</p></div>
+                  <div><p className="text-[11px] text-white/40">Outstanding</p><p className="mt-1 text-sm font-semibold text-white">{inr(worker.summary.outstandingCents)}</p></div>
+                </div>
+              </summary>
+              <div className="mt-5 grid gap-5 border-t border-white/10 pt-5 lg:grid-cols-2">
+                <section>
+                  <h4 className="text-sm font-semibold text-white">Compensation claims</h4>
+                  <p className="mt-1 text-xs text-white/45">Approved compensation: {inr(worker.summary.approvedCompensationCents)}</p>
+                  <ul className="mt-3 space-y-2">
+                    {worker.claims.map((claim) => (
+                      <li key={claim.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white/[0.03] p-3 text-xs">
+                        <span className="text-white/65">{claim.status.replace(/_/g, " ")} · {new Date(claim.submitted_at).toLocaleDateString()}</span>
+                        <strong className="text-white">{inr(claim.amount_cents)}</strong>
+                      </li>
+                    ))}
+                    {!worker.claims.length && <li className="text-xs text-white/40">No compensation claims.</li>}
+                  </ul>
+                </section>
+                <section>
+                  <h4 className="text-sm font-semibold text-white">Payout history</h4>
+                  <p className="mt-1 text-xs text-white/45">Completed payouts: {inr(worker.summary.paidPayoutsCents)}</p>
+                  <ul className="mt-3 space-y-2">
+                    {worker.payouts.map((payout) => (
+                      <li key={payout.id} className="flex flex-wrap justify-between gap-2 rounded-lg bg-white/[0.03] p-3 text-xs">
+                        <span className="text-white/65">{payout.status.replace(/_/g, " ")} · {new Date(payout.paid_at ?? payout.created_at).toLocaleDateString()}</span>
+                        <strong className="text-white">{inr(payout.amount_cents)}</strong>
+                      </li>
+                    ))}
+                    {!worker.payouts.length && <li className="text-xs text-white/40">No payout records.</li>}
+                  </ul>
+                  <p className="mt-3 text-[11px] text-white/35">A payout record is not proof of a bank transfer. Actual payout execution remains a separate approved process.</p>
+                </section>
+              </div>
+            </details>
+          ))}
+          {!filtered.length && (
+            <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-sm text-white/45">
+              No workers match this search.
+            </div>
+          )}
+        </div>
+        <p className="mt-5 text-xs text-white/40">{totals.pendingClaims} claims are awaiting Finance review. Unverified phone submissions and phone-change history are not available in this portal.</p>
+      </section>
+    </div>
+  );
+}

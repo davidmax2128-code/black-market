@@ -6,19 +6,21 @@ import {
   isAuthorizedSuperAdminEmail,
 } from "@/lib/auth/constants";
 import { getAuthContext, isRecentMfaVerified } from "@/lib/auth/session";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { AuthContext, Permission, PortalType } from "@/lib/types/auth";
 
 export interface AuthorizationCheckOptions {
   portal?: PortalType;
   requiredPermission?: Permission;
   requireRecentMfa?: boolean;
+  allowIncompleteWorkerContact?: boolean;
 }
 
 export type AuthorizationDecision =
   | { allowed: true; context: AuthContext }
   | {
       allowed: false;
-      status: 401 | 403;
+      status: 401 | 403 | 503;
       code:
         | "UNAUTHENTICATED"
         | "ACCOUNT_SUSPENDED"
@@ -29,6 +31,8 @@ export type AuthorizationDecision =
         | "PASSKEY_ENROLLMENT_REQUIRED"
         | "MFA_VERIFICATION_REQUIRED"
         | "MFA_STEPUP_REQUIRED"
+        | "WORKER_PHONE_REQUIRED"
+        | "WORKER_PHONE_STATUS_UNAVAILABLE"
         | "FORBIDDEN_PORTAL"
         | "FORBIDDEN_PERMISSION";
       message: string;
@@ -186,7 +190,8 @@ export function evaluateAuthorization(
  */
 export async function requirePortalPageAccess(
   portal: PortalType,
-  requiredPermission?: Permission
+  requiredPermission?: Permission,
+  options: Pick<AuthorizationCheckOptions, "allowIncompleteWorkerContact"> = {}
 ): Promise<AuthContext> {
   const { context, invalidReason } = await getAuthContext();
   const decision = evaluateAuthorization(
@@ -234,6 +239,25 @@ export async function requirePortalPageAccess(
     }
   }
 
+  if (
+    portal === "WORKER" &&
+    decision.context.role === "WORKER" &&
+    !options.allowIncompleteWorkerContact
+  ) {
+    const supabase = createSupabaseAdminClient();
+    const { data: contact, error } = await supabase
+      .from("employee_contact_details")
+      .select("phone_submitted_at")
+      .eq("worker_id", decision.context.userId)
+      .maybeSingle();
+    if (error) {
+      throw new Error(`Could not verify worker contact setup: ${error.message}`);
+    }
+    if (!contact?.phone_submitted_at) {
+      redirect("/worker/profile?reason=phone_required");
+    }
+  }
+
   return decision.context;
 }
 
@@ -244,5 +268,35 @@ export async function requireApiAuth(
   options: AuthorizationCheckOptions = {}
 ): Promise<AuthorizationDecision> {
   const { context, invalidReason } = await getAuthContext();
-  return evaluateAuthorization(context, options, invalidReason);
+  const decision = evaluateAuthorization(context, options, invalidReason);
+  if (
+    decision.allowed &&
+    options.portal === "WORKER" &&
+    decision.context.role === "WORKER" &&
+    !options.allowIncompleteWorkerContact
+  ) {
+    const supabase = createSupabaseAdminClient();
+    const { data: contact, error } = await supabase
+      .from("employee_contact_details")
+      .select("phone_submitted_at")
+      .eq("worker_id", decision.context.userId)
+      .maybeSingle();
+    if (error) {
+      return {
+        allowed: false,
+        status: 503,
+        code: "WORKER_PHONE_STATUS_UNAVAILABLE",
+        message: "Worker contact setup could not be checked. Please try again.",
+      };
+    }
+    if (!contact?.phone_submitted_at) {
+      return {
+        allowed: false,
+        status: 403,
+        code: "WORKER_PHONE_REQUIRED",
+        message: "Submit a valid phone number in your worker profile to continue.",
+      };
+    }
+  }
+  return decision;
 }

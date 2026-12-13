@@ -89,6 +89,11 @@ export function PortalShell({
     ...(portal === "FINANCE"
       ? [
           {
+            href: "/finance/workers",
+            label: "Worker directory",
+            icon: UserRound,
+          },
+          {
             href: "/finance/completed-work",
             label: "Completed work",
             icon: Package,
@@ -107,6 +112,11 @@ export function PortalShell({
       : []),
     ...(role === "SUPER_ADMIN"
       ? [
+          {
+            href: "/admin/workers",
+            label: "Worker directory",
+            icon: UserRound,
+          },
           {
             href: "/admin/completed-work",
             label: "Completed work",
