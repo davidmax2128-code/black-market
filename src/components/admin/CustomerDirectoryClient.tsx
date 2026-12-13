@@ -138,11 +138,13 @@ export function CustomerDirectoryClient() {
                 className="grid w-full gap-4 p-4 text-left md:grid-cols-[1.4fr_1.2fr_1fr_0.8fr_0.8fr_auto] md:items-center"
               >
                 <span className="min-w-0">
+                  <span className="block text-[10px] font-semibold uppercase tracking-wide text-white/35">Customer name</span>
                   <strong className="block truncate text-sm text-white">{customer.full_name || "Unnamed customer"}</strong>
                   <span className="mt-1 block truncate text-xs text-white/45">{customer.email}</span>
                   <span className="mt-1 block text-[11px] text-white/35">ID {shortId(customer.id)} · Joined {new Date(customer.created_at).toLocaleDateString()}</span>
                 </span>
                 <span>
+                  <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-white/35">Phone number</span>
                   {customer.phone.verifiedNumber ? (
                     <>
                       <strong className="block text-sm text-emerald-100">{customer.phone.verifiedNumber}</strong>

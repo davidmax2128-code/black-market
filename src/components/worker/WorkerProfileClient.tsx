@@ -133,6 +133,7 @@ export function WorkerProfileClient() {
   const verification = data.phoneVerification;
   const verifiedPhone = Boolean(data.contact?.phone_number && data.contact.phone_verified_at);
   const verificationPending = ["PENDING", "PROVIDER_UNCONFIGURED"].includes(verification?.status ?? "");
+  const profilePhone = data.contact?.phone_number ?? verification?.phone_number ?? null;
   const avatarUrl = isHttpUrl(data.profile.avatar_url) ? data.profile.avatar_url : null;
 
   return (
@@ -191,6 +192,11 @@ export function WorkerProfileClient() {
 
           <dl className="grid gap-4 border-t border-white/10 pt-5 sm:grid-cols-2">
             <div><dt className="text-xs text-white/45">Work email</dt><dd className="mt-1 break-all text-sm text-white">{data.profile.email}</dd></div>
+            <div>
+              <dt className="text-xs text-white/45">Phone number</dt>
+              <dd className="mt-1 text-sm text-white">{profilePhone ?? "Not provided"}</dd>
+              {profilePhone && <dd className="mt-1 text-xs text-white/45">{verifiedPhone ? "Verified" : "Not verified"}</dd>}
+            </div>
             <div><dt className="text-xs text-white/45">Email verification</dt><dd className="mt-1 flex items-center gap-1.5 text-sm text-white">{data.emailVerified ? <><BadgeCheck className="h-4 w-4 text-emerald-300" /> Verified</> : "Pending"}</dd></div>
             <div><dt className="text-xs text-white/45">Employee code</dt><dd className="mt-1 text-sm text-white">{data.employee?.employee_code ?? "—"}</dd></div>
             <div><dt className="text-xs text-white/45">Department</dt><dd className="mt-1 text-sm text-white">{data.employee?.department ?? "—"}</dd></div>

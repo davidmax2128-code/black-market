@@ -90,11 +90,13 @@ export function FinanceCustomersClient() {
           <article key={customer.id} className="nexora-card rounded-2xl p-4">
             <div className="grid gap-3 md:grid-cols-[1.3fr_1.2fr_1fr] md:items-center">
               <div>
+                <span className="block text-[10px] font-semibold uppercase tracking-wide text-white/35">Customer name</span>
                 <strong className="block text-sm text-white">{customer.full_name || "Unnamed customer"}</strong>
                 <span className="mt-1 block text-xs text-white/50">{customer.email}</span>
                 <span className="mt-1 block text-[11px] text-white/35">Customer ID {shortId(customer.id)}</span>
               </div>
               <div>
+                <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-white/35">Phone number</span>
                 {customer.verifiedPhone ? (
                   <>
                     <strong className="block text-sm text-emerald-100">{customer.verifiedPhone}</strong>
