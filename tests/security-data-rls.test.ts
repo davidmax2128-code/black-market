@@ -125,6 +125,10 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       path.join(migrationsDir, "020_worker_contact_management.sql"),
       "utf8"
     );
+    const sql021 = fs.readFileSync(
+      path.join(migrationsDir, "021_customer_contact_management.sql"),
+      "utf8"
+    );
 
     const requiredRlsTables = [
       "public.profiles",
@@ -231,6 +235,35 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       .split("CREATE POLICY employee_profile_change_history_select")[1]
       ?.split(";")[0] ?? "";
     expect(historyPolicy).not.toContain("finance:reports");
+
+    expect(sql021).toContain("ALTER TABLE public.customer_contact_details ENABLE ROW LEVEL SECURITY;");
+    expect(sql021).toContain("ALTER TABLE public.customer_phone_pending ENABLE ROW LEVEL SECURITY;");
+    expect(sql021).toContain("public.has_permission('finance:reports')");
+    expect(sql021).toContain("public.is_super_admin_aal2()");
+    expect(sql021).toContain("customer_contact_access_logs");
+    expect(sql021).toContain("'ASSIGNED_PROJECT'");
+    expect(sql021).toContain("orders_require_verified_customer_phone");
+    expect(sql021).toContain("A verified customer phone number is required");
+    expect(sql021).toContain("DROP POLICY IF EXISTS orders_select");
+    const pendingPhonePolicy = sql021
+      .split("CREATE POLICY customer_phone_pending_select")[1]
+      ?.split(";")[0] ?? "";
+    expect(pendingPhonePolicy).not.toContain("finance:reports");
+    expect(pendingPhonePolicy).not.toContain("'WORKER'");
+    const verifiedContactPolicy = sql021
+      .split("CREATE POLICY customer_contact_details_select")[1]
+      ?.split(";")[0] ?? "";
+    expect(verifiedContactPolicy).toContain("finance:reports");
+    expect(verifiedContactPolicy).toContain("phone_verified_at IS NOT NULL");
+    expect(verifiedContactPolicy).not.toContain("'WORKER'");
+
+    const workerProjectRoute = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/portals/worker/projects/[projectId]/route.ts"),
+      "utf8"
+    );
+    expect(workerProjectRoute).toContain('.eq("assigned_worker_id", decision.context.userId)');
+    expect(workerProjectRoute).toContain("customer_contact_access_logs");
+    expect(workerProjectRoute).toContain("customer_phone:");
   });
 
   it("denies inactive Workers even when their session has AAL2", () => {

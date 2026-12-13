@@ -89,6 +89,11 @@ export function PortalShell({
     ...(portal === "FINANCE"
       ? [
           {
+            href: "/finance/customers",
+            label: "Customer directory",
+            icon: UserRound,
+          },
+          {
             href: "/finance/workers",
             label: "Worker directory",
             icon: UserRound,
@@ -112,6 +117,11 @@ export function PortalShell({
       : []),
     ...(role === "SUPER_ADMIN"
       ? [
+          {
+            href: "/admin/customers",
+            label: "Customer directory",
+            icon: UserRound,
+          },
           {
             href: "/admin/workers",
             label: "Worker directory",
@@ -234,6 +244,11 @@ export function PortalShell({
                         transition={{ duration: reducedMotion ? 0 : 0.18, delay: reducedMotion ? 0 : index * 0.035 }}
                         className={activeCustomerTab === tab ? "is-active" : ""}
                         onClick={() => {
+                          if (tab === "profile") {
+                            router.push("/customer/profile");
+                            setMobileNavOpen(false);
+                            return;
+                          }
                           window.dispatchEvent(
                             new CustomEvent("nexora:open-tab", { detail: tab })
                           );

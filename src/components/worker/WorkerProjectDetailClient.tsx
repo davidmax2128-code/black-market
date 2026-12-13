@@ -10,6 +10,9 @@ interface ProjectData {
     title: string;
     order_id: string;
     customer_name: string;
+    customer_email: string;
+    customer_phone: string | null;
+    customer_phone_status: string;
     project_category: string;
     service_name: string;
     customer_requirements: string;
@@ -26,7 +29,6 @@ interface ProjectData {
     approved_changes: unknown[];
   } | null;
   customerAttachments: Array<{ id: string; fileName: string; kind: string; uploadedAt: string; url: string }>;
-  paymentStatus: string;
   tasks: Array<{
     id: string;
     title: string;
@@ -91,9 +93,8 @@ export function WorkerProjectDetailClient({ projectId }: { projectId: string }) 
           {project.deadline ? ` · Due ${new Date(project.deadline).toLocaleDateString()}` : ""}
         </p>
         <p className="mt-2 text-xs text-white/45">
-          Order {project.order_id} · Payment {data.paymentStatus} · Assigned {project.assigned_at ? new Date(project.assigned_at).toLocaleDateString() : "—"}
+          Order {project.order_id} · Assigned {project.assigned_at ? new Date(project.assigned_at).toLocaleDateString() : "—"}
         </p>
-        <p className="mt-1 text-xs text-white/45">Customer: {project.customer_name}</p>
         <p className="mt-1 text-xs text-white/45">Category: {project.project_category}</p>
         {project.status === "IN_REVIEW" && (
           <p className="mt-4 rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-sm text-amber-100/85" role="status">
@@ -146,6 +147,38 @@ export function WorkerProjectDetailClient({ projectId }: { projectId: string }) 
         {project.admin_instructions && (
           <div className="mt-4 rounded-xl border border-amber-300/20 bg-amber-300/5 p-4"><h2 className="text-xs font-bold uppercase text-amber-200">Internal instructions</h2><p className="mt-2 whitespace-pre-wrap text-sm text-white/75">{project.admin_instructions}</p></div>
         )}
+      </section>
+
+      <section className="nexora-card rounded-2xl p-5">
+        <h2 className="font-bold text-white">Customer contact</h2>
+        <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <dt className="text-xs text-white/45">Customer</dt>
+            <dd className="mt-1 text-white/80">{project.customer_name}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-white/45">Business email</dt>
+            <dd className="mt-1 break-all text-white/80">{project.customer_email}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-white/45">Customer phone</dt>
+            <dd className="mt-1 text-white/80">
+              {project.customer_phone ?? "Not verified by the customer"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-white/45">Phone status</dt>
+            <dd className="mt-1 text-white/80">{project.customer_phone_status.replace(/_/g, " ")}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-white/45">Project ID</dt>
+            <dd className="mt-1 text-white/80">{project.id}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-white/45">Order ID</dt>
+            <dd className="mt-1 text-white/80">{project.order_id}</dd>
+          </div>
+        </dl>
       </section>
 
       <section className="nexora-card space-y-3 rounded-2xl p-5">

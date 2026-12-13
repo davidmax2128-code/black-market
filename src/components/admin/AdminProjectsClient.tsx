@@ -15,7 +15,6 @@ interface QueueItem {
   payment_verified_at: string;
   order: {
     status: string;
-    amount_cents: number;
     service_type: string;
     service_details: Record<string, unknown> | null;
   } | null;
@@ -71,7 +70,13 @@ interface AdminNotification {
   created_at: string;
 }
 
-export function AdminProjectsClient({ initialProjectId = "" }: { initialProjectId?: string }) {
+export function AdminProjectsClient({
+  initialProjectId = "",
+  canSetCompensation = false,
+}: {
+  initialProjectId?: string;
+  canSetCompensation?: boolean;
+}) {
   const [queue, setQueue] = useState<QueueItem[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [workers, setWorkers] = useState<Worker[]>([]);
@@ -227,9 +232,6 @@ export function AdminProjectsClient({ initialProjectId = "" }: { initialProjectI
                   </details>
                 )}
               </div>
-              <span className="text-xs font-semibold text-emerald-300">
-                ₹{((item.order?.amount_cents ?? 0) / 100).toLocaleString("en-IN")} paid
-              </span>
             </div>
             {item.customerAttachments?.length > 0 && (
               <div className="rounded-lg bg-white/5 p-3">
@@ -248,7 +250,9 @@ export function AdminProjectsClient({ initialProjectId = "" }: { initialProjectI
                 </ul>
               </div>
             )}
-            <div className="grid gap-3 sm:grid-cols-2">
+            {canSetCompensation ? (
+              <>
+              <div className="grid gap-3 sm:grid-cols-2">
               <label className="text-xs text-white/60">
                 Assign worker
                 <select
@@ -365,6 +369,12 @@ export function AdminProjectsClient({ initialProjectId = "" }: { initialProjectI
             >
               {busy === item.order_id ? "Assigning…" : "Assign verified order"}
             </button>
+              </>
+            ) : (
+              <p className="rounded-xl border border-amber-300/20 bg-amber-300/[0.05] p-3 text-sm text-amber-100/80">
+                Worker compensation and new assignments require Super Admin authorization.
+              </p>
+            )}
           </article>
         ))}
         {!queue.length && <p className="nexora-card rounded-xl p-5 text-sm text-white/55">No verified development orders are waiting for assignment.</p>}

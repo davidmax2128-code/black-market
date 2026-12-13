@@ -32,6 +32,7 @@ import {
   X,
 } from "lucide-react";
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
+import { CustomerPhoneManagement } from "@/components/customer/CustomerPhoneManagement";
 
 type RecordValue = Record<string, unknown>;
 
@@ -1257,7 +1258,6 @@ function Profile({
               action: "profile",
               fullName: String(form.get("fullName")),
               registrationNumber: String(form.get("registrationNumber")),
-              phone: String(form.get("phone")),
               telegramLink: String(form.get("telegramLink") || ""),
             });
           }}
@@ -1265,13 +1265,13 @@ function Profile({
           <Field label="Full name" name="fullName" defaultValue={text(data.profile?.company_name, fullName)} required />
           <Field label="Registration number" name="registrationNumber" defaultValue={text(data.profile?.registration_number)} required />
           <Field label="Email" defaultValue={email} disabled />
-          <Field label="Phone" name="phone" defaultValue={text(data.profile?.phone)} required />
           <Field label="Telegram link" name="telegramLink" defaultValue={text(data.profile?.telegram_link)} />
           <button type="submit" disabled={busy} className="customer-primary-button">
             Save profile
           </button>
         </form>
       </Panel>
+      <CustomerPhoneManagement />
     </div>
   );
 }

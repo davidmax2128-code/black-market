@@ -77,6 +77,19 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
   });
 
   it("allows customer email registration and blocks staff role injection", async () => {
+    const missingPhoneRes = await registerPost(
+      new Request("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "missing-phone@example.com",
+          password: "StrongPassword123!",
+          fullName: "No Phone",
+        }),
+      })
+    );
+    expect(missingPhoneRes.status).toBe(400);
+
     // Attempt role escalation during registration -> MUST return 403
     const maliciousReq = new Request("http://localhost:3000/api/auth/register", {
       method: "POST",
@@ -100,6 +113,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
         email: "client@example.com",
         password: "StrongPassword123!",
         fullName: "Legitimate Client",
+        phoneNumber: "+919876543210",
       }),
     });
     const validRes = await registerPost(validReq);
@@ -108,6 +122,11 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       (r) => r.user_id === "cust-new-1"
     );
     expect(roleRow?.role).toBe("CUSTOMER");
+    expect(
+      mockState.db.tables.customer_phone_pending.find(
+        (row) => row.customer_id === "cust-new-1"
+      )?.phone_number
+    ).toBe("+919876543210");
   });
 
   it("does not overwrite an existing staff role during customer registration", async () => {
@@ -124,6 +143,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
           email: "existing-staff@example.com",
           password: "StrongPassword123!",
           fullName: "Existing Staff",
+          phoneNumber: "+919876543210",
         }),
       })
     );

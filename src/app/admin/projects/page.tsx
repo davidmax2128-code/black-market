@@ -14,10 +14,10 @@ export default async function AdminProjectsPage() {
           <h1 className="mt-1 text-2xl font-bold text-white">Projects and fulfilment</h1>
           <p className="mt-2 max-w-3xl text-sm text-white/60">
             Only paid development orders with a paid invoice and completed wallet payment enter this queue.
-            Review work and customer-visible updates before publishing them.
+            Review work and customer-visible updates before publishing them. Compensation decisions are restricted to Super Admin.
           </p>
         </header>
-        <AdminProjectsClient />
+        <AdminProjectsClient canSetCompensation={context.role === "SUPER_ADMIN"} />
       </div>
     </PortalShell>
   );

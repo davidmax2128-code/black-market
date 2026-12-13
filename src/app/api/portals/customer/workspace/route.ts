@@ -24,7 +24,6 @@ const actionSchema = z.discriminatedUnion("action", [
     action: z.literal("profile"),
     fullName: z.string().trim().min(2).max(120),
     registrationNumber: z.string().trim().min(2).max(80),
-    phone: z.string().trim().min(7).max(30),
     telegramLink: z.string().trim().max(300).optional(),
   }),
   z.object({
@@ -260,6 +259,25 @@ export async function POST(request: Request) {
   }
 
   if (data.action === "order") {
+    const { data: contact, error: contactError } = await adminClient
+      .from("customer_contact_details")
+      .select("phone_verified_at")
+      .eq("customer_id", userId)
+      .maybeSingle();
+    if (contactError) {
+      return NextResponse.json({ error: "Could not verify the customer contact status." }, { status: 500 });
+    }
+    if (!contact?.phone_verified_at) {
+      return NextResponse.json(
+        {
+          error: "Verify a mobile phone number before placing a paid order or development request.",
+          code: "CUSTOMER_PHONE_REQUIRED",
+          profilePath: "/customer/profile",
+        },
+        { status: 403 }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const { data: orderId, error } = await supabase.rpc(
       "create_customer_order_from_wallet",
@@ -292,7 +310,6 @@ export async function POST(request: Request) {
         user_id: userId,
         company_name: data.fullName,
         registration_number: data.registrationNumber,
-        phone: data.phone,
         telegram_link: data.telegramLink || null,
       },
       { onConflict: "user_id" }

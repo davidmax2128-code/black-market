@@ -29,18 +29,28 @@ export async function GET(_request: Request, { params }: RouteContext) {
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
   }
-  const { data: customer, error: customerError } = await supabase
+  const [customerResult, contactResult] = await Promise.all([
+    supabase
     .from("profiles")
-    .select("full_name")
+    .select("full_name, email")
     .eq("id", project.customer_id)
-    .maybeSingle();
-  if (customerError) {
-    return NextResponse.json({ error: customerError.message }, { status: 500 });
+    .maybeSingle(),
+    supabase
+      .from("customer_contact_details")
+      .select("phone_number, phone_verified_at")
+      .eq("customer_id", project.customer_id)
+      .maybeSingle(),
+  ]);
+  if (customerResult.error || contactResult.error) {
+    return NextResponse.json(
+      { error: "Could not load the assigned customer contact details." },
+      { status: 500 }
+    );
   }
-  if (!customer) {
+  if (!customerResult.data) {
     return NextResponse.json({ error: "Customer profile was not found." }, { status: 500 });
   }
-  const [tasksResult, milestonesResult, deliverablesResult, messagesResult, requirementsResult, queueResult] =
+  const [tasksResult, milestonesResult, deliverablesResult, messagesResult, requirementsResult] =
     await Promise.all([
       supabase
         .from("project_tasks")
@@ -68,11 +78,6 @@ export async function GET(_request: Request, { params }: RouteContext) {
         .select("service_type, service_details, customer_attachments, technical_requirements, approved_changes")
         .eq("project_id", project.id)
         .maybeSingle(),
-      supabase
-        .from("project_fulfillment_queue")
-        .select("status")
-        .eq("order_id", project.order_id)
-        .maybeSingle(),
     ]);
   const failed = [
     tasksResult,
@@ -80,7 +85,6 @@ export async function GET(_request: Request, { params }: RouteContext) {
     deliverablesResult,
     messagesResult,
     requirementsResult,
-    queueResult,
   ].find((result) => result.error);
   if (failed?.error) {
     return NextResponse.json({ error: failed.error.message }, { status: 500 });
@@ -120,21 +124,45 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const signedAttachments = attachmentUrlResults.flatMap((result) =>
     result.attachment ? [result.attachment] : []
   );
-  return NextResponse.json({
-    project: { ...project, customer_name: customer.full_name },
-    requirements: requirementsResult.data
-      ? {
-          service_type: requirementsResult.data.service_type,
-          service_details: requirementsResult.data.service_details,
-          technical_requirements: requirementsResult.data.technical_requirements,
-          approved_changes: requirementsResult.data.approved_changes,
-        }
-      : null,
-    customerAttachments: signedAttachments,
-    paymentStatus: queueResult.data?.status === "ASSIGNED" ? "VERIFIED" : "NOT_VERIFIED",
-    tasks: tasksResult.data ?? [],
-    milestones: milestonesResult.data ?? [],
-    deliverables: deliverablesResult.data ?? [],
-    messages: messagesResult.data ?? [],
-  });
+  const { error: accessLogError } = await supabase
+    .from("customer_contact_access_logs")
+    .insert({
+      customer_id: project.customer_id,
+      actor_id: decision.context.userId,
+      actor_role: "WORKER",
+      access_context: "ASSIGNED_PROJECT",
+      project_id: project.id,
+    });
+  if (accessLogError) {
+    return NextResponse.json({ error: "Customer contact access could not be audited." }, { status: 500 });
+  }
+
+  return NextResponse.json(
+    {
+      project: {
+        ...project,
+        customer_name: customerResult.data.full_name,
+        customer_email: customerResult.data.email,
+        customer_phone:
+          contactResult.data?.phone_number && contactResult.data.phone_verified_at
+            ? contactResult.data.phone_number
+            : null,
+        customer_phone_status: contactResult.data?.phone_verified_at ? "VERIFIED" : "NOT_VERIFIED",
+      },
+      requirements: requirementsResult.data
+        ? {
+            service_type: requirementsResult.data.service_type,
+            service_details: requirementsResult.data.service_details,
+            technical_requirements: requirementsResult.data.technical_requirements,
+            approved_changes: requirementsResult.data.approved_changes,
+          }
+        : null,
+      customerAttachments: signedAttachments,
+      tasks: tasksResult.data ?? [],
+      milestones: milestonesResult.data ?? [],
+      deliverables: deliverablesResult.data ?? [],
+      messages: messagesResult.data ?? [],
+    },
+    { headers: { "Cache-Control": "private, no-store, max-age=0" } }
+  );
 }

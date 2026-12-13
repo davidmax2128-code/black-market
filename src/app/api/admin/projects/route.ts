@@ -71,7 +71,7 @@ export async function GET() {
       orderIds.length
         ? supabase
             .from("orders")
-            .select("id, status, amount_cents, service_type, service_details, created_at")
+            .select("id, status, service_type, service_details, created_at")
             .in("id", orderIds)
         : Promise.resolve({ data: [], error: null }),
       productIds.length
@@ -196,6 +196,12 @@ export async function POST(request: Request) {
     return NextResponse.json(
       { error: decision.message, code: decision.code },
       { status: decision.status }
+    );
+  }
+  if (decision.context.role !== "SUPER_ADMIN") {
+    return NextResponse.json(
+      { error: "Only Super Admin can set worker compensation during project assignment." },
+      { status: 403 }
     );
   }
   const body = await request.json().catch(() => null);

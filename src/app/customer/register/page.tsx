@@ -24,6 +24,7 @@ export default function CustomerRegisterPage() {
   const [fullName, setFullName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
+  const [phoneNumber, setPhoneNumber] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -63,7 +64,7 @@ export default function CustomerRegisterPage() {
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ fullName, companyName, email, password }),
+        body: JSON.stringify({ fullName, companyName, email, phoneNumber, password }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -269,6 +270,9 @@ export default function CustomerRegisterPage() {
               )}
               <span>Continue with Google</span>
             </button>
+            <p className="mt-2 text-xs leading-5 text-white/45">
+              After Google sign-in, add and verify your phone in your profile before placing an order.
+            </p>
 
             <div className="customer-register-divider">
               <span />
@@ -311,6 +315,21 @@ export default function CustomerRegisterPage() {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                 />
+              </div>
+
+              <div>
+                <label htmlFor="register-phone">Mobile phone number</label>
+                <input
+                  id="register-phone"
+                  type="tel"
+                  inputMode="tel"
+                  autoComplete="tel"
+                  placeholder="+919876543210"
+                  required
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                />
+                <small>Include your country calling code. Verification is required before ordering.</small>
               </div>
 
               <div>

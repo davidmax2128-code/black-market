@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSecurityAlert, recordAuditLog } from "@/lib/auth/audit";
+import { normalizePhoneNumber } from "@/lib/auth/worker-phone";
 import {
   checkRateLimit,
   getAppUrl,
@@ -19,6 +20,7 @@ const registerSchema = z.object({
     .min(10, "Password must be at least 10 characters.")
     .max(128),
   fullName: z.string().min(2).max(100),
+  phoneNumber: z.string().trim().min(3).max(32),
   companyName: z.string().max(120).optional(),
 });
 
@@ -71,6 +73,14 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(parsed.data.email);
+  const phoneNumber = normalizePhoneNumber(parsed.data.phoneNumber);
+  if (!phoneNumber) {
+    return NextResponse.json(
+      { error: "Enter a valid phone number in international format with its country calling code." },
+      { status: 400 }
+    );
+  }
+
   const rateCheck = checkRateLimit(`register:${ipAddress}`, 5, 10 * 60 * 1000);
   if (!rateCheck.allowed) {
     return NextResponse.json(
@@ -210,12 +220,32 @@ export async function POST(request: Request) {
     );
   }
 
+  const [{ error: contactInsertError }, { error: pendingPhoneError }] = await Promise.all([
+    adminClient.from("customer_contact_details").insert({ customer_id: data.user.id }),
+    adminClient.from("customer_phone_pending").insert({
+      customer_id: data.user.id,
+      phone_number: phoneNumber,
+      submitted_at: new Date().toISOString(),
+    }),
+  ]);
+  if (contactInsertError || pendingPhoneError) {
+    await adminClient.from("customer_profiles").delete().eq("user_id", data.user.id);
+    await adminClient.from("profiles").delete().eq("id", data.user.id);
+    if (createdCustomerRole) {
+      await adminClient.from("user_roles").delete().eq("user_id", data.user.id);
+    }
+    return NextResponse.json(
+      { error: "Unable to save the customer contact details. Please try again." },
+      { status: 500 }
+    );
+  }
+
   await recordAuditLog(adminClient, {
     actorId: data.user.id,
     action: "CUSTOMER_EMAIL_REGISTERED",
     targetAccountId: data.user.id,
     targetResource: "customer_profiles",
-    newValue: { email },
+    newValue: { email, phone_status: "PENDING_VERIFICATION" },
     ipAddress,
     userAgent,
   });
@@ -223,6 +253,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     requiresEmailVerification: !data.session,
+    requiresPhoneVerification: true,
     redirectTo: data.session
       ? "/customer/dashboard"
       : "/customer/login?reason=verify_email",

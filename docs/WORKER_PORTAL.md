@@ -43,6 +43,10 @@ on the agreed project terms.
 
 Customers see only their own projects, approved updates, customer-facing
 messages, visible milestones, and approved deliverables.
+Workers can see customer contact details only in a currently assigned project.
+The project API returns the customer's verified phone number, when available,
+and logs the access; it does not return payment status or internal financial
+records.
 
 Finance can verify eligible compensation claims and prepare payout records.
 Super Admin approval is required as a separate step, and payout execution is
@@ -63,6 +67,10 @@ have been verified. Super Admins can manage limited employee fields in
 - Migration `020_worker_contact_management.sql` must be applied before
   deploying this profile and directory update. No production migration or
   deployment is performed by this change.
+- Migration `021_customer_contact_management.sql` adds the customer contact
+  directory and assignment-scoped worker contact access. See
+  `CUSTOMER_CONTACT_SECURITY.md` for the customer verification and role-access
+  details.
 - Twilio Verify is optional. Configure the three server-only `TWILIO_*` values
   in the deployment environment to send and check OTPs. If they are absent,
   the submitted number remains visibly pending and is never marked verified.
