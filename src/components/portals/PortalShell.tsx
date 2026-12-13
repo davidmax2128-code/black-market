@@ -17,6 +17,7 @@ import {
   LockKeyhole,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   ReceiptText,
   Settings,
@@ -74,14 +75,52 @@ export function PortalShell({
       label: "Overview",
       icon: LayoutDashboard,
     },
+    ...(portal === "WORKER"
+      ? [
+          { href: "/worker/tasks", label: "Tasks", icon: Package },
+          { href: "/worker/deliverables", label: "Deliverables", icon: Package },
+          { href: "/worker/completed-projects", label: "Completed projects", icon: ReceiptText },
+          { href: "/worker/messages", label: "Messages", icon: Headphones },
+          { href: "/worker/notifications", label: "Notifications", icon: Bell },
+          { href: "/worker/profile", label: "Profile", icon: UserRound },
+          { href: "/worker/settings", label: "Settings", icon: Settings },
+        ]
+      : []),
+    ...(portal === "FINANCE"
+      ? [
+          {
+            href: "/finance/completed-work",
+            label: "Completed work",
+            icon: Package,
+          },
+          {
+            href: "/finance#finance-reports",
+            label: "Reports",
+            icon: LayoutDashboard,
+          },
+          {
+            href: "/finance#finance-transactions",
+            label: "Transactions",
+            icon: ReceiptText,
+          },
+        ]
+      : []),
     ...(role === "SUPER_ADMIN"
       ? [
+          {
+            href: "/admin/completed-work",
+            label: "Completed work",
+            icon: Package,
+          },
           {
             href: "/admin/security",
             label: "Security command",
             icon: ShieldAlert,
           },
         ]
+      : []),
+    ...(portal === "ADMIN" && (role === "ADMIN" || role === "SUPER_ADMIN")
+      ? [{ href: "/admin/communications", label: "Project communications", icon: MessageCircle }]
       : []),
     {
       href: "/settings/security",
@@ -123,6 +162,7 @@ export function PortalShell({
           { tab: "wallet", label: "Wallet", icon: WalletCards },
           { tab: "new-order", label: "New order", icon: ShoppingBag },
           { tab: "orders", label: "Orders", icon: Package },
+          { tab: "projects", label: "Projects", icon: Package },
           { tab: "invoices", label: "Purchase history", icon: ReceiptText },
           { tab: "profile", label: "Profile", icon: UserRound },
           { tab: "settings", label: "Settings", icon: Settings },
@@ -206,6 +246,15 @@ export function PortalShell({
             </div>
           );
         })}
+        <Link
+          href="/customer/messages"
+          aria-current={pathname.startsWith("/customer/messages") ? "page" : undefined}
+          className={pathname.startsWith("/customer/messages") ? "is-active" : ""}
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <MessageCircle />
+          <span>Project messages</span>
+        </Link>
       </nav>
     );
 
@@ -362,14 +411,14 @@ export function PortalShell({
           href={href}
           onClick={() => setMobileNavOpen(false)}
           aria-current={active ? "page" : undefined}
-          className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+          className={`admin-portal-nav-link group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
             active
               ? "bg-white/[0.08] text-white shadow-[inset_2px_0_0_0_#22D3EE]"
               : "text-slate-400 hover:bg-white/[0.045] hover:text-slate-100"
           }`}
         >
           <Icon
-            className={`h-4 w-4 ${
+            className={`admin-portal-nav-icon h-4 w-4 ${
               active ? "text-[#22D3EE]" : "text-slate-500 group-hover:text-slate-300"
             }`}
           />
@@ -381,9 +430,9 @@ export function PortalShell({
 
   function renderAccountCard() {
     return (
-      <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
+      <div className="admin-portal-account rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1677FF]/15 text-xs font-bold text-[#8EC5FF]">
+          <span className="admin-portal-account-initials flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1677FF]/15 text-xs font-bold text-[#8EC5FF]">
             {initials}
           </span>
           <div className="min-w-0 flex-1">
@@ -402,7 +451,7 @@ export function PortalShell({
             type="button"
             onClick={() => handleLogout(false)}
             disabled={loggingOut}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-red-400/10 hover:text-red-200 disabled:opacity-60"
+            className="admin-portal-signout inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-red-400/10 hover:text-red-200 disabled:opacity-60"
           >
             {loggingOut ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -417,13 +466,13 @@ export function PortalShell({
   }
 
   return (
-    <div className="nexora-grid-bg min-h-screen">
+    <div className={`nexora-grid-bg min-h-screen ${portal === "ADMIN" ? "admin-portal-shell" : ""}`}>
       <aside className="nexora-sidebar fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-white/[0.07] px-5 py-6 lg:flex">
         <Link
           href={config.dashboardPath}
           className="mb-9 inline-flex items-center gap-3 rounded-xl focus-visible:outline-offset-4"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
+          <span className="admin-portal-brand-icon flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
             <Building2 className="h-5 w-5" />
           </span>
           <span>
@@ -444,9 +493,9 @@ export function PortalShell({
         </nav>
 
         <div className="mt-auto space-y-4">
-          <div className="rounded-2xl border border-[#22D3EE]/10 bg-[#22D3EE]/[0.035] p-3.5">
+          <div className="admin-portal-protected rounded-2xl border border-[#22D3EE]/10 bg-[#22D3EE]/[0.035] p-3.5">
             <p className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.65)]" />
+              <span className="admin-portal-security-dot h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.65)]" />
               Protected workspace
             </p>
             <p className="mt-1.5 pl-3.5 text-[11px] leading-relaxed text-slate-500">
@@ -472,7 +521,7 @@ export function PortalShell({
                 onClick={() => setMobileNavOpen(false)}
                 className="inline-flex items-center gap-3"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
+                <span className="admin-portal-brand-icon flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
                   <Building2 className="h-5 w-5" />
                 </span>
                 <span className="text-sm font-extrabold tracking-[0.18em] text-white">
@@ -499,8 +548,8 @@ export function PortalShell({
         </div>
       )}
 
-      <div className="min-h-screen lg:pl-72">
-        <header className="sticky top-0 z-20 border-b border-white/[0.07] bg-[#090F1B]/80 backdrop-blur-xl">
+      <div className={`min-h-screen lg:pl-72 ${portal === "ADMIN" ? "admin-portal-layout" : ""}`}>
+        <header className="admin-portal-topbar sticky top-0 z-20 border-b border-white/[0.07] bg-[#090F1B]/80 backdrop-blur-xl">
           <div className="mx-auto flex h-[4.5rem] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -508,7 +557,7 @@ export function PortalShell({
                 aria-label="Open navigation"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen(true)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] lg:hidden"
+                className="admin-portal-menu-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -529,7 +578,7 @@ export function PortalShell({
                   aal === "aal2"
                     ? "border-emerald-500/20 bg-emerald-500/[0.08] text-emerald-300"
                     : "border-amber-500/20 bg-amber-500/[0.08] text-amber-200"
-                }`}
+                } admin-portal-aal admin-portal-aal-${aal}`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {aal.toUpperCase()}
@@ -541,7 +590,7 @@ export function PortalShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
+        <main className={`mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10 ${portal === "ADMIN" ? "admin-portal-content" : ""}`}>
           {children}
         </main>
       </div>

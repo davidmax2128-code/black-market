@@ -1,7 +1,17 @@
 import Link from "next/link";
-import { Package, ShieldAlert, ShoppingBag, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  BadgeCheck,
+  KeyRound,
+  Package,
+  ShieldAlert,
+  ShieldCheck,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
 import { PortalShell } from "@/components/portals/PortalShell";
+import { SuperAdminCommandCenter } from "@/components/admin/SuperAdminCommandCenter";
 
 export const dynamic = "force-dynamic";
 
@@ -17,64 +27,150 @@ export default async function AdminPortalPage() {
       role={context.role}
       aal={context.aal}
     >
-      <div className="space-y-8">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="admin-overview">
+        <header className="admin-overview-header">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
-              EXECUTIVE CONTROL
+            <p className="admin-overview-kicker">
+              <span />
+              Executive control
+              <span className="admin-overview-kicker-divider">/</span>
+              Operations overview
             </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#F8FAFC] mt-1">
-              Business Administration &amp; Operations
-            </h1>
+            <h1>Business operations, at a glance.</h1>
+            <p className="admin-overview-intro">
+              Manage studio delivery, review access, and keep essential
+              operations moving from one secure workspace.
+            </p>
           </div>
           {context.role === "SUPER_ADMIN" && (
             <Link
               href="/admin/security"
-              className="inline-flex items-center gap-2 rounded-xl bg-[#1677FF] hover:bg-[#1677FF]/90 px-4 py-2.5 text-sm font-semibold text-[#F8FAFC]"
+              className="admin-overview-security-link"
             >
-              <ShieldAlert className="h-4 w-4" />
-              Open /admin/security Command
+              <span className="admin-overview-security-icon">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
+              <span>
+                <strong>Security command</strong>
+                <small>Access, sessions, and alerts</small>
+              </span>
+              <ArrowUpRight className="admin-overview-security-arrow h-4 w-4" />
             </Link>
           )}
-        </div>
+        </header>
 
-        <section className="grid gap-5 md:grid-cols-3">
-          <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <Package className="h-5 w-5 text-[#22D3EE]" />
-            <h2 className="font-bold text-[#F8FAFC]">Products &amp; Pricing</h2>
-            <p className="text-xs text-[#F8FAFC]/70">
-              Manage studio products, descriptions, pricing, and digital
-              product deliverables via <code>/api/portals/admin/products</code>.
-            </p>
+        <section className="admin-overview-stats" aria-label="Workspace status">
+          <article className="admin-overview-stat">
+            <span className="admin-overview-stat-icon admin-overview-stat-icon-cyan">
+              <BadgeCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <p>Active permissions</p>
+              <strong>{context.permissions.length}</strong>
+              <small>Verified for this session</small>
+            </div>
+          </article>
+          <article className="admin-overview-stat">
+            <span className="admin-overview-stat-icon admin-overview-stat-icon-green">
+              <ShieldAlert className="h-5 w-5" />
+            </span>
+            <div>
+              <p>Authentication</p>
+              <strong>{context.aal.toUpperCase()}</strong>
+              <small>Session assurance level</small>
+            </div>
+          </article>
+          <article className="admin-overview-stat">
+            <span className="admin-overview-stat-icon admin-overview-stat-icon-violet">
+              <KeyRound className="h-5 w-5" />
+            </span>
+            <div>
+              <p>Access role</p>
+              <strong>{context.role.replace(/_/g, " ")}</strong>
+              <small>Role-scoped workspace access</small>
+            </div>
+          </article>
+        </section>
+
+        {context.role === "SUPER_ADMIN" && (
+          <section className="mt-8">
+            <SuperAdminCommandCenter />
+          </section>
+        )}
+
+        <section className="admin-overview-modules" aria-labelledby="admin-modules-title">
+          <div className="admin-overview-section-heading">
+            <div>
+              <p>Workspace</p>
+              <h2 id="admin-modules-title">Operations modules</h2>
+            </div>
+            <span>Core responsibilities</span>
           </div>
-          <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <ShoppingBag className="h-5 w-5 text-[#8B5CF6]" />
-            <h2 className="font-bold text-[#F8FAFC]">Orders &amp; Assignments</h2>
-            <p className="text-xs text-[#F8FAFC]/70">
-              Manage client orders, assign projects to workers, and approve
-              submitted deliverables.
-            </p>
-          </div>
-          <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <Users className="h-5 w-5 text-[#1677FF]" />
-            <h2 className="font-bold text-[#F8FAFC]">Boundary Separation</h2>
-            <p className="text-xs text-[#F8FAFC]/70">
-              {context.role === "SUPER_ADMIN"
-                ? "Super Admin holds full governance access across all portals and /admin/security."
-                : "Standard Admin accounts are isolated from Super Admin privilege assignments, merchant secrets, and full payroll runs."}
-            </p>
+          <div className="admin-overview-module-grid">
+            <Link
+              href="/admin/products"
+              className="admin-overview-module admin-overview-module-link"
+              aria-label="Manage products and pricing"
+            >
+              <span className="admin-overview-module-icon admin-overview-module-icon-cyan">
+                <Package className="h-5 w-5" />
+              </span>
+              <p className="admin-overview-module-label">Catalog</p>
+              <h3>Products &amp; pricing</h3>
+              <p className="admin-overview-module-description">
+                Review catalog products and update INR prices for future
+                customer orders.
+              </p>
+              <span className="admin-overview-module-foot">
+                Manage product pricing
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </span>
+            </Link>
+            <Link href="/admin/projects" className="admin-overview-module admin-overview-module-link" aria-label="Manage project assignments and deliverables">
+              <span className="admin-overview-module-icon admin-overview-module-icon-violet">
+                <ShoppingBag className="h-5 w-5" />
+              </span>
+              <p className="admin-overview-module-label">Delivery</p>
+              <h3>Orders &amp; assignments</h3>
+              <p className="admin-overview-module-description">
+                Coordinate client orders, worker assignments, and submitted
+                deliverables.
+              </p>
+              <span className="admin-overview-module-foot">Review project queue and assignments <ArrowUpRight className="h-3.5 w-3.5" /></span>
+            </Link>
+            <article className="admin-overview-module">
+              <span className="admin-overview-module-icon admin-overview-module-icon-green">
+                <Users className="h-5 w-5" />
+              </span>
+              <p className="admin-overview-module-label">Governance</p>
+              <h3>Access boundaries</h3>
+              <p className="admin-overview-module-description">
+                {context.role === "SUPER_ADMIN"
+                  ? "Super Admin has governance access across portals and the security command."
+                  : "Admin access is separated from Super Admin privileges, merchant secrets, and full payroll runs."}
+              </p>
+              <span className="admin-overview-module-foot">Role-scoped access</span>
+            </article>
           </div>
         </section>
 
-        <section className="nexora-card rounded-2xl p-6">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-[#F8FAFC]/80 mb-3">
-            Active Server-Verified Permissions ({context.permissions.length})
-          </h2>
-          <div className="flex flex-wrap gap-2">
+        <section className="admin-overview-permissions" aria-labelledby="admin-permissions-title">
+          <div className="admin-overview-permissions-heading">
+            <div>
+              <p>Access overview</p>
+              <h2 id="admin-permissions-title">Your active permissions</h2>
+              <span>Permissions are checked by the server for each request.</span>
+            </div>
+            <span className="admin-overview-permissions-count">
+              <ShieldCheck className="h-4 w-4" />
+              {context.permissions.length} enabled
+            </span>
+          </div>
+          <div className="admin-overview-permission-list">
             {context.permissions.map((perm) => (
               <span
                 key={perm}
-                className="rounded-lg border border-white/10 bg-[#070B14] px-2.5 py-1 font-mono text-xs text-[#22D3EE]"
+                className="admin-overview-permission"
               >
                 {perm}
               </span>

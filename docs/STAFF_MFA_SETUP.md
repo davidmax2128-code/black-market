@@ -1,27 +1,30 @@
-# NEXORA Digital Studio — Mandatory Staff TOTP MFA Setup
+# NEXORA Digital Studio — Staff MFA Setup
 
 ## Policy Summary
 
-Two-step verification (TOTP authenticator MFA) is **mandatory** for all staff roles (`SUPER_ADMIN`, `ADMIN`, `FINANCE`, `HR`, `WORKER`) and **optional** for `CUSTOMER` accounts.
+TOTP is mandatory for `SUPER_ADMIN`, `ADMIN`, and `HR` staff accounts. Finance
+accounts use a required WebAuthn passkey with device user verification.
+Workers do not require TOTP, and customer MFA is optional.
 
-- Staff sessions at `aal1` are blocked at both Next.js middleware (`src/lib/supabase/middleware.ts`), server-side page/API guards (`src/lib/auth/guards.ts`), and PostgreSQL RLS (`public.is_staff_aal2()`, `public.has_permission()`).
-- No "Skip MFA" option is available to staff.
+- Staff access is enforced by Next.js middleware and server-side guards.
+- No staff role has a "Skip MFA" option.
 - Employees cannot silently unenroll their own MFA factor; resets require Super Admin authorization at `/admin/security`.
 
-## 1. Enable MFA in Supabase
+## TOTP staff enrollment
 
 1. Open **Supabase Dashboard → Authentication → Multi-Factor**.
 2. Enable **TOTP (App Authenticator)**.
 3. Ensure JWT assurance level (`aal`) claims are enabled (default in Supabase Auth).
 
-## 2. First-Time Staff Enrollment Flow (`/auth/mfa/enroll`)
+## Finance passkey enrollment
 
-1. Employee signs in with their invited Google or email credentials.
-2. Backend detects missing verified TOTP factor (`aal1`) and redirects to `/auth/mfa/enroll`.
-3. Server calls `supabase.auth.mfa.enroll({ factorType: 'totp' })`, generates a QR code and manual setup secret.
-4. Employee scans QR code in **Google Authenticator**, **Microsoft Authenticator**, or any RFC 6238 TOTP app.
-5. Employee submits the 6-digit code; server challenges, verifies, upgrades session to `aal2`, and issues 10 **single-use recovery codes** (displayed once; only SHA-256 hashes stored in `public.mfa_recovery_codes`).
+Finance staff sign in with their account first, then register and verify a
+passkey at `/auth/passkey/enroll`. The browser asks the user's device to verify
+them with its own PIN or biometrics; NEXORA does not set or store that PIN.
+Passkey challenges are short-lived and single-use. After verification, the
+Finance session is marked as passkey-verified and legacy TOTP factors are
+removed for that Finance account. Other staff roles continue using TOTP.
 
-## 3. Subsequent Logins (`/auth/mfa/verify`)
-
-After first-factor authentication, staff are routed to `/auth/mfa/verify` until their session reaches `aal2`. Sensitive Super Admin actions in `/admin/security` also enforce a recent MFA step-up window (`MFA_STEPUP_WINDOW_SECONDS`, default 15 minutes).
+Lost Finance passkeys must be cleared by a Super Admin through the existing
+employee MFA reset flow. That revokes sessions and requires passkey enrollment
+again at the next sign-in.

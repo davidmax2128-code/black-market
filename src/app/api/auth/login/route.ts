@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { PORTAL_CONFIG } from "@/lib/auth/constants";
+import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
+  PORTAL_CONFIG,
+} from "@/lib/auth/constants";
 import { recordLoginEvent } from "@/lib/auth/audit";
 import { resolvePostAuthFlow } from "@/lib/auth/oauth";
 import {
@@ -21,12 +25,12 @@ const loginSchema = z.object({
     "SUPER_ADMIN",
     "ADMIN",
     "FINANCE",
-    "HR",
     "WORKER",
     "CUSTOMER",
   ]),
   inviteToken: z.string().optional(),
   next: z.string().optional(),
+  rememberMe: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -80,7 +84,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({
+    rememberCustomerSession:
+      portal === "CUSTOMER" ? parsed.data.rememberMe : undefined,
+  });
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password: parsed.data.password,
@@ -122,6 +129,8 @@ export async function POST(request: Request) {
     hasVerifiedTotpFactor: verifiedFactors.length > 0,
     inviteToken: parsed.data.inviteToken,
     requestedNext: parsed.data.next ?? PORTAL_CONFIG[portal].dashboardPath,
+    rememberCustomerSession:
+      portal === "CUSTOMER" && parsed.data.rememberMe,
     ipAddress,
     userAgent,
   });
@@ -134,8 +143,26 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     ok: true,
     redirectTo: outcome.redirectTo,
   });
+  if (portal === "CUSTOMER") {
+    response.cookies.set(
+      CUSTOMER_REMEMBER_COOKIE,
+      parsed.data.rememberMe ? "1" : "0",
+      {
+        httpOnly: true,
+        secure: new URL(request.url).protocol === "https:",
+        sameSite: "lax",
+        path: "/",
+        ...(parsed.data.rememberMe
+          ? { maxAge: CUSTOMER_REMEMBER_MAX_AGE_SECONDS }
+          : {}),
+      }
+    );
+  } else {
+    response.cookies.delete(CUSTOMER_REMEMBER_COOKIE);
+  }
+  return response;
 }

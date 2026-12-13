@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "NEXORA — Digital Studio",
+  title: "NEXORA Digital Studio",
   description:
-    "NEXORA Digital Studio client and staff workspaces, protected by centralized authentication, role-based access control, and staff multi-factor verification.",
+    "Turning Vision Into Technology. NEXORA builds thoughtful websites, useful software, and connected digital experiences.",
 };
 
 export default function RootLayout({

@@ -43,6 +43,7 @@ import {
   redeemStaffInvitation,
   validateInvitationToken,
 } from "@/lib/auth/invitations";
+import { registerActiveSession } from "@/lib/auth/session";
 import { resolvePostAuthFlow } from "@/lib/auth/oauth";
 import { evaluateAuthorization } from "@/lib/auth/guards";
 import { resetRateLimitForTests } from "@/lib/auth/security-utils";
@@ -109,6 +110,73 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     expect(roleRow?.role).toBe("CUSTOMER");
   });
 
+  it("does not overwrite an existing staff role during customer registration", async () => {
+    mockState.db.tables.user_roles.push({
+      user_id: "cust-new-1",
+      role: "ADMIN",
+    });
+
+    const response = await registerPost(
+      new Request("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "existing-staff@example.com",
+          password: "StrongPassword123!",
+          fullName: "Existing Staff",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      mockState.db.tables.user_roles.find(
+        (row) => row.user_id === "cust-new-1"
+      )?.role
+    ).toBe("ADMIN");
+    expect(
+      mockState.db.tables.customer_profiles.some(
+        (row) => row.user_id === "cust-new-1"
+      )
+    ).toBe(false);
+  });
+
+  it("extends only opted-in customer sessions to 30 days", async () => {
+    const now = Date.now();
+    await registerActiveSession(mockState.db as unknown as SupabaseClient, {
+      userId: "remembered-customer",
+      portal: "CUSTOMER",
+      aalLevel: "aal1",
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+      rememberCustomerSession: true,
+      setCookie: false,
+    });
+    await registerActiveSession(mockState.db as unknown as SupabaseClient, {
+      userId: "regular-customer",
+      portal: "CUSTOMER",
+      aalLevel: "aal1",
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+      rememberCustomerSession: false,
+      setCookie: false,
+    });
+
+    const rememberedExpiry = new Date(
+      mockState.db.tables.active_sessions.find(
+        (row) => row.user_id === "remembered-customer"
+      )?.expires_at as string
+    ).getTime();
+    const regularExpiry = new Date(
+      mockState.db.tables.active_sessions.find(
+        (row) => row.user_id === "regular-customer"
+      )?.expires_at as string
+    ).getTime();
+
+    expect(rememberedExpiry - now).toBeGreaterThan(29 * 24 * 60 * 60 * 1000);
+    expect(regularExpiry - now).toBeLessThan(24 * 60 * 60 * 1000);
+  });
+
   it("allows customer Google sign-in and safely provisions/links customer profile", async () => {
     const googleUser = makeGoogleUser("cust-g-1", "google.client@example.com");
     const outcome = await resolvePostAuthFlow(
@@ -127,7 +195,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     expect(outcome.allowed).toBe(true);
     if (outcome.allowed) {
       expect(outcome.role).toBe("CUSTOMER");
-      expect(outcome.redirectTo).toBe("/customer");
+      expect(outcome.redirectTo).toBe("/customer/dashboard");
     }
   });
 
@@ -155,6 +223,155 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       expect(outcome.code).toBe("STAFF_INVITE_REQUIRED");
     }
     expect(mockState.db.tables.user_roles.length).toBe(0);
+  });
+
+  it("redeems a pending Worker invitation for an existing customer account", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    const email = "existing-customer@nexoradigital.studio";
+    mockState.db.tables.user_roles.push({
+      user_id: "existing-customer-1",
+      role: "CUSTOMER",
+    });
+    const invite = await createStaffInvitation(adminClient, {
+      actorId: "sa-1",
+      actorRole: "SUPER_ADMIN",
+      email,
+      fullName: "Existing Customer",
+      assignedRole: "WORKER",
+    });
+    expect(invite.ok).toBe(true);
+    if (!invite.ok) return;
+
+    const outcome = await resolvePostAuthFlow(adminClient, {
+      user: makeGoogleUser("existing-customer-1", email),
+      portal: "WORKER",
+      authMethod: "GOOGLE_OAUTH",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+    });
+
+    expect(outcome).toMatchObject({
+      allowed: true,
+      role: "WORKER",
+      redirectTo: "/worker",
+    });
+    expect(
+      mockState.db.tables.user_roles.find(
+        (row) => row.user_id === "existing-customer-1"
+      )?.role
+    ).toBe("WORKER");
+    expect(
+      mockState.db.tables.staff_invitations.find(
+        (row) => row.id === invite.invitationId
+      )?.status
+    ).toBe("REDEEMED");
+  });
+
+  it("routes Finance invitations to Finance and requires staff MFA enrollment", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    const email = "finance.staff@nexoradigital.studio";
+    mockState.db.tables.user_roles.push({
+      user_id: "finance-staff-1",
+      role: "CUSTOMER",
+    });
+    const invite = await createStaffInvitation(adminClient, {
+      actorId: "sa-1",
+      actorRole: "SUPER_ADMIN",
+      email,
+      fullName: "Finance Staff",
+      assignedRole: "FINANCE",
+    });
+    expect(invite.ok).toBe(true);
+
+    const outcome = await resolvePostAuthFlow(adminClient, {
+      user: makeGoogleUser("finance-staff-1", email),
+      portal: "FINANCE",
+      authMethod: "GOOGLE_OAUTH",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+    });
+
+    expect(outcome).toMatchObject({
+      allowed: true,
+      role: "FINANCE",
+      redirectTo: "/auth/passkey/enroll?portal=FINANCE",
+    });
+    expect(
+      mockState.db.tables.user_roles.find(
+        (row) => row.user_id === "finance-staff-1"
+      )?.role
+    ).toBe("FINANCE");
+  });
+
+  it("routes an enrolled Finance user to passkey verification on sign-in", async () => {
+    const userId = "finance-existing-1";
+    const email = "finance.existing@nexoradigital.studio";
+    mockState.db.tables.profiles.push({
+      id: userId,
+      email,
+      account_status: "ACTIVE",
+    });
+    mockState.db.tables.user_roles.push({
+      user_id: userId,
+      role: "FINANCE",
+    });
+    mockState.db.tables.finance_passkeys.push({
+      id: "finance-passkey-existing",
+      user_id: userId,
+      credential_id: "credential-existing",
+    });
+
+    const outcome = await resolvePostAuthFlow(
+      mockState.db as unknown as SupabaseClient,
+      {
+        user: makeGoogleUser(userId, email),
+        portal: "FINANCE",
+        authMethod: "GOOGLE_OAUTH",
+        aal: "aal1",
+        hasVerifiedTotpFactor: false,
+        ipAddress: "127.0.0.1",
+        userAgent: "Vitest",
+      }
+    );
+
+    expect(outcome).toMatchObject({
+      allowed: true,
+      role: "FINANCE",
+      redirectTo: "/auth/passkey/verify?next=%2Ffinance",
+    });
+  });
+
+  it("does not promote a customer account without a pending staff invitation", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    mockState.db.tables.user_roles.push({
+      user_id: "existing-customer-2",
+      role: "CUSTOMER",
+    });
+
+    const outcome = await resolvePostAuthFlow(adminClient, {
+      user: makeGoogleUser("existing-customer-2", "customer@example.com"),
+      portal: "WORKER",
+      authMethod: "GOOGLE_OAUTH",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+    });
+
+    expect(outcome).toMatchObject({
+      allowed: false,
+      code: "STAFF_INVITE_REQUIRED",
+      redirectTo: "/worker/login?reason=staff_invite_required",
+    });
+    expect(
+      mockState.db.tables.user_roles.find(
+        (row) => row.user_id === "existing-customer-2"
+      )?.role
+    ).toBe("CUSTOMER");
   });
 
   it("allows only the designated Gmail through the dedicated Super Admin login", async () => {
@@ -233,27 +450,85 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     }
   });
 
-  it("allows invited staff Google sign-in and enforces mandatory MFA enrollment", async () => {
+  it("allows Finance users into the Finance portal and denies other roles", () => {
+    const financeContext = buildAuthContext({
+      role: "FINANCE",
+      aal: "aal2",
+      hasVerifiedTotpFactor: true,
+      hasFinancePasskey: true,
+    });
+    const financeAccess = evaluateAuthorization(financeContext, {
+      portal: "FINANCE",
+      requiredPermission: "portal:finance",
+    });
+    expect(financeAccess.allowed).toBe(true);
+
+    const financeWithoutPasskey = buildAuthContext({
+      role: "FINANCE",
+      aal: "aal2",
+      hasFinancePasskey: false,
+    });
+    const enrollmentRequired = evaluateAuthorization(financeWithoutPasskey, {
+      portal: "FINANCE",
+      requiredPermission: "portal:finance",
+    });
+    expect(enrollmentRequired.allowed).toBe(false);
+    if (!enrollmentRequired.allowed) {
+      expect(enrollmentRequired.code).toBe("PASSKEY_ENROLLMENT_REQUIRED");
+    }
+
+    const workerContext = buildAuthContext({
+      role: "WORKER",
+      aal: "aal1",
+    });
+    const workerAccess = evaluateAuthorization(workerContext, {
+      portal: "FINANCE",
+      requiredPermission: "portal:finance",
+    });
+    expect(workerAccess.allowed).toBe(false);
+    if (!workerAccess.allowed) {
+      expect(workerAccess.code).toBe("FORBIDDEN_PORTAL");
+    }
+  });
+
+  it("rejects staff invitations with blank or whitespace-only employee names", async () => {
+    const result = await createStaffInvitation(
+      mockState.db as unknown as SupabaseClient,
+      {
+        actorId: "sa-1",
+        actorRole: "SUPER_ADMIN",
+        email: "worker@example.com",
+        fullName: "   ",
+        assignedRole: "WORKER",
+      }
+    );
+
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toBe(
+        "Employee name must be between 2 and 100 characters."
+      );
+    }
+    expect(mockState.db.tables.staff_invitations).toHaveLength(0);
+  });
+
+  it("allows invited Workers into their portal without TOTP enrollment", async () => {
     const adminClient = mockState.db as unknown as SupabaseClient;
+    const email = "worker.lead@nexoradigital.studio";
     const invite = await createStaffInvitation(adminClient, {
       actorId: "sa-1",
       actorRole: "SUPER_ADMIN",
-      email: "finance.lead@nexoradigital.studio",
-      fullName: "Finance Lead",
-      assignedRole: "FINANCE",
+      email,
+      fullName: "Worker Lead",
+      assignedRole: "WORKER",
     });
     expect(invite.ok).toBe(true);
     if (!invite.ok) return;
 
     const rawToken = new URL(invite.inviteUrl).searchParams.get("token")!;
-    const googleUser = makeGoogleUser(
-      "fin-1",
-      "finance.lead@nexoradigital.studio"
-    );
-
     const outcome = await resolvePostAuthFlow(adminClient, {
-      user: googleUser,
-      portal: "FINANCE",
+      user: makeGoogleUser("worker-lead-1", email),
+      portal: "WORKER",
       authMethod: "GOOGLE_OAUTH",
       aal: "aal1",
       hasVerifiedTotpFactor: false,
@@ -264,9 +539,102 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
 
     expect(outcome.allowed).toBe(true);
     if (outcome.allowed) {
-      expect(outcome.role).toBe("FINANCE");
-      expect(outcome.redirectTo).toBe("/auth/mfa/enroll?portal=FINANCE");
+      expect(outcome.role).toBe("WORKER");
+      expect(outcome.redirectTo).toBe("/worker");
     }
+  });
+
+  it("activates an invited worker immediately without a separate account approval", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    const email = "worker.ready@nexoradigital.studio";
+    const invite = await createStaffInvitation(adminClient, {
+      actorId: "sa-1",
+      actorRole: "SUPER_ADMIN",
+      email,
+      fullName: "Ready Worker",
+      assignedRole: "WORKER",
+    });
+    expect(invite.ok).toBe(true);
+    if (!invite.ok) return;
+
+    const rawToken = new URL(invite.inviteUrl).searchParams.get("token")!;
+    const outcome = await resolvePostAuthFlow(adminClient, {
+      user: makeGoogleUser("worker-ready-1", email),
+      portal: "WORKER",
+      authMethod: "GOOGLE_OAUTH",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      inviteToken: rawToken,
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+    });
+
+    expect(outcome).toMatchObject({
+      allowed: true,
+      role: "WORKER",
+      redirectTo: "/worker",
+    });
+    expect(
+      mockState.db.tables.profiles.find((profile) => profile.id === "worker-ready-1")
+    ).toMatchObject({ account_status: "ACTIVE" });
+    expect(
+      mockState.db.tables.employee_profiles.find(
+        (profile) => profile.user_id === "worker-ready-1"
+      )
+    ).toMatchObject({ employment_status: "ACTIVE" });
+    expect(
+      mockState.db.tables.staff_invitations.find(
+        (staffInvite) => staffInvite.id === invite.invitationId
+      )
+    ).toMatchObject({ status: "REDEEMED" });
+  });
+
+  it("continues to require TOTP enrollment for Super Admin", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    mockState.db.tables.user_roles.push({
+      user_id: "sa-1",
+      role: "SUPER_ADMIN",
+    });
+
+    const outcome = await resolvePostAuthFlow(adminClient, {
+      user: makeGoogleUser("sa-1", SUPER_ADMIN_EMAIL),
+      portal: "SUPER_ADMIN",
+      authMethod: "GOOGLE_OAUTH",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      ipAddress: "127.0.0.1",
+      userAgent: "Vitest",
+    });
+
+    expect(outcome.allowed).toBe(true);
+    if (outcome.allowed) {
+      expect(outcome.role).toBe("SUPER_ADMIN");
+      expect(outcome.redirectTo).toBe(
+        "/auth/mfa/enroll?portal=SUPER_ADMIN"
+      );
+    }
+  });
+
+  it("allows active Workers to access assigned work without TOTP", () => {
+    const workerWithoutFactor = buildAuthContext({
+      role: "WORKER",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+    });
+    const enrollment = evaluateAuthorization(workerWithoutFactor, {
+      portal: "WORKER",
+    });
+    expect(enrollment).toMatchObject({ allowed: true });
+
+    const workerAtAal1 = buildAuthContext({
+      role: "WORKER",
+      aal: "aal1",
+      hasVerifiedTotpFactor: true,
+    });
+    const verification = evaluateAuthorization(workerAtAal1, {
+      portal: "WORKER",
+    });
+    expect(verification).toMatchObject({ allowed: true });
   });
 
   it("rejects invalid OAuth callback safely", async () => {
@@ -329,7 +697,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
     expect(firstRedeem.ok).toBe(true);
 
-    // 3. Retrying for the same authenticated identity is idempotent
+    // 3. Retrying the callback for the same user succeeds idempotently
     const retryRedeem = await redeemStaffInvitation(adminClient, {
       rawToken: token,
       userId: "worker-1",
@@ -338,7 +706,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
     expect(retryRedeem.ok).toBe(true);
 
-    // 4. A different user cannot redeem the same token
+    // 4. Reusing the redeemed token for another identity must fail
     const otherUserRedeem = await redeemStaffInvitation(adminClient, {
       rawToken: token,
       userId: "worker-2",

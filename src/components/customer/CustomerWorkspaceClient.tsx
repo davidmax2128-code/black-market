@@ -22,6 +22,7 @@ import {
   MessageCircle,
   Package,
   ReceiptText,
+  Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
@@ -30,7 +31,7 @@ import {
   WalletCards,
   X,
 } from "lucide-react";
-import { CustomerPortalScene } from "@/components/customer/CustomerPortalScene";
+import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 
 type RecordValue = Record<string, unknown>;
 
@@ -65,6 +66,7 @@ type TabId =
   | "wallet"
   | "new-order"
   | "orders"
+  | "projects"
   | "invoices"
   | "profile"
   | "settings"
@@ -162,11 +164,10 @@ export function CustomerWorkspaceClient({
     initialData.products[0]?.id ?? ""
   );
   const [serviceType, setServiceType] = useState(
-    initialData.products[0]?.slug ?? "academic-assignment"
+    initialData.products[0]?.slug ?? "website-creation"
   );
   const [serviceDetails, setServiceDetails] = useState<Record<string, string>>({});
   const [quantity, setQuantity] = useState<number | "">("");
-  const [discountCents, setDiscountCents] = useState(0);
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
   );
@@ -191,7 +192,7 @@ export function CustomerWorkspaceClient({
     [data.products, selectedProductId]
   );
   const orderTotal = Math.max(
-    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1) - discountCents,
+    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1),
     0
   );
   const unreadNotifications = data.notifications.filter(
@@ -286,7 +287,6 @@ export function CustomerWorkspaceClient({
       productId: selectedProductId,
       serviceType,
       serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
-      discountCents,
     });
     if (result?.orderId) {
       setSelectedOrderId(result.orderId);
@@ -415,7 +415,16 @@ export function CustomerWorkspaceClient({
       <AnimatePresence mode="wait">
         <motion.div key={activeTab} {...panelMotion}>
           {activeTab === "dashboard" && (
-            <Dashboard onOpenNewOrder={() => setActiveTab("new-order")} />
+            <Dashboard
+              data={data}
+              onOpenProduct={(product) => {
+                setSelectedProductId(product.id);
+                setServiceType(product.slug);
+                setServiceDetails({});
+                setQuantity("");
+                setActiveTab("new-order");
+              }}
+            />
           )}
 
           {activeTab === "wallet" && (
@@ -441,11 +450,10 @@ export function CustomerWorkspaceClient({
               serviceType={serviceType}
               setServiceType={setServiceType}
               serviceDetails={serviceDetails}
+              setServiceDetails={setServiceDetails}
               updateServiceDetail={updateServiceDetail}
               quantity={quantity}
               setQuantity={setQuantity}
-              discountCents={discountCents}
-              setDiscountCents={setDiscountCents}
               orderTotal={orderTotal}
               submitOrder={submitOrder}
             />
@@ -460,6 +468,8 @@ export function CustomerWorkspaceClient({
               runAction={runAction}
             />
           )}
+
+          {activeTab === "projects" && <CustomerProjectsPanel />}
 
           {activeTab === "invoices" && <Invoices data={data} />}
 
@@ -495,62 +505,51 @@ export function CustomerWorkspaceClient({
 }
 
 function Dashboard({
-  onOpenNewOrder,
+  data,
+  onOpenProduct,
 }: {
-  onOpenNewOrder: () => void;
+  data: WorkspaceData;
+  onOpenProduct: (product: Product) => void;
 }) {
   return (
     <div className="customer-dashboard">
       <section className="customer-ideas-panel">
         <div className="customer-ideas-heading">
           <div>
-            <p className="customer-eyebrow">Digital opportunities</p>
-            <h2>Software ideas to sell</h2>
+            <p className="customer-eyebrow">Published catalog</p>
+            <h2>Explore products and services</h2>
             <p>
-              Launch-ready product directions built for customers who need
-              practical, high-value software.
+              Current offerings and prices from the NEXORA catalog.
             </p>
           </div>
-          <button type="button" onClick={onOpenNewOrder}>
-            Explore a service <ArrowRight />
-          </button>
+          <span className="customer-catalog-count">
+            {data.products.length} available
+          </span>
         </div>
-        <div className="customer-ideas-grid">
-          {[
-            {
-              number: "01",
-              title: "AI Client Workspace",
-              copy: "A branded portal for orders, documents, payments, and project updates.",
-              tag: "SaaS",
-            },
-            {
-              number: "02",
-              title: "Academic Project Hub",
-              copy: "Manage coursework, submissions, revisions, deadlines, and student support.",
-              tag: "Education",
-            },
-            {
-              number: "03",
-              title: "Digital Payment Ledger",
-              copy: "Track wallet credits, invoices, refunds, and transparent transaction history.",
-              tag: "Fintech",
-            },
-          ].map((idea) => (
+        {data.products.length ? (
+          <div className="customer-ideas-grid">
+            {data.products.slice(0, 3).map((product, index) => (
             <motion.article
-              key={idea.number}
+              key={product.id}
               whileHover={{ y: -5, rotateX: 1.5, rotateY: -1.5 }}
               transition={{ type: "spring", stiffness: 240, damping: 22 }}
             >
-              <span>{idea.number}</span>
-              <small>{idea.tag}</small>
-              <h3>{idea.title}</h3>
-              <p>{idea.copy}</p>
-              <button type="button" onClick={onOpenNewOrder}>
-                Build this idea <ArrowUpRight />
+              <span>{String(index + 1).padStart(2, "0")}</span>
+              <small>LIVE OFFERING</small>
+              <h3>{product.name}</h3>
+              <p>{product.description || "Details available in your order workspace."}</p>
+              <button type="button" onClick={() => onOpenProduct(product)}>
+                Start an order <ArrowUpRight />
               </button>
             </motion.article>
-          ))}
-        </div>
+            ))}
+          </div>
+        ) : (
+          <p className="customer-empty-state" role="status">
+            No published products are available right now. Please check back
+            later or contact NEXORA about a custom project.
+          </p>
+        )}
       </section>
 
       <section className="customer-ambient-panel">
@@ -566,8 +565,35 @@ function Dashboard({
             <span><Sparkles /> Real-time project access</span>
           </div>
         </div>
-        <div className="customer-ambient-scene">
-          <CustomerPortalScene />
+        <div className="customer-ambient-scene" aria-hidden="true">
+          <div className="mx-auto w-full max-w-sm -rotate-2 rounded-2xl border border-white/10 bg-[#0B1120] p-4 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-white/10 pb-3">
+              <span className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#F8FAFC]">
+                Workspace preview
+              </span>
+              <span className="rounded-full bg-[#22D3EE]/10 px-2 py-1 text-[9px] text-[#22D3EE]">
+                Preview
+              </span>
+            </div>
+            <div className="mt-4 rounded-xl border border-white/[0.07] bg-[#101827] p-4">
+              <div className="h-2 w-2/3 rounded-full bg-[#22D3EE]/60" />
+              <div className="mt-3 h-1.5 w-full rounded-full bg-white/10" />
+              <div className="mt-2 h-1.5 w-4/5 rounded-full bg-white/[0.07]" />
+              <div className="mt-5 h-1.5 overflow-hidden rounded-full bg-white/10">
+                <div className="h-full w-3/5 rounded-full bg-gradient-to-r from-[#1677FF] to-[#22D3EE]" />
+              </div>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <div className="rounded-lg border border-white/[0.07] bg-[#101827] p-3">
+                <div className="h-1.5 w-1/2 rounded-full bg-white/15" />
+                <div className="mt-3 h-2 w-3/4 rounded-full bg-[#8B5CF6]/60" />
+              </div>
+              <div className="rounded-lg border border-white/[0.07] bg-[#101827] p-3">
+                <div className="h-1.5 w-1/2 rounded-full bg-white/15" />
+                <div className="mt-3 h-2 w-3/4 rounded-full bg-[#1677FF]/70" />
+              </div>
+            </div>
+          </div>
           <div className="customer-ambient-label">
             <span>Live workspace</span>
             <strong>Protected</strong>
@@ -801,11 +827,10 @@ function NewOrder({
   serviceType,
   setServiceType,
   serviceDetails,
+  setServiceDetails,
   updateServiceDetail,
   quantity,
   setQuantity,
-  discountCents,
-  setDiscountCents,
   orderTotal,
   submitOrder,
 }: {
@@ -817,18 +842,37 @@ function NewOrder({
   serviceType: string;
   setServiceType: (value: string) => void;
   serviceDetails: Record<string, string>;
+  setServiceDetails: (value: Record<string, string>) => void;
   updateServiceDetail: (name: string, value: string) => void;
   quantity: number | "";
   setQuantity: (value: number | "") => void;
-  discountCents: number;
-  setDiscountCents: (value: number) => void;
   orderTotal: number;
   submitOrder: (event: React.FormEvent<HTMLFormElement>) => void;
 }) {
+  const [productSearch, setProductSearch] = useState("");
+  const visibleProducts = data.products.filter((product) =>
+    `${product.name} ${product.description}`
+      .toLocaleLowerCase()
+      .includes(productSearch.trim().toLocaleLowerCase())
+  );
+
   return (
     <div className="customer-order-builder">
+      <label className="customer-field customer-product-search">
+        <span>Find a product or service</span>
+        <span className="relative block">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#94A3B8]" />
+          <input
+            type="search"
+            value={productSearch}
+            onChange={(event) => setProductSearch(event.target.value)}
+            placeholder="Search the live catalog"
+            aria-label="Search products and services"
+          />
+        </span>
+      </label>
       <div className="customer-service-grid">
-        {data.products.map((product) => (
+        {visibleProducts.map((product) => (
           <motion.button
             type="button"
             key={product.id}
@@ -836,6 +880,7 @@ function NewOrder({
             onClick={() => {
               setSelectedProductId(product.id);
               setServiceType(product.slug);
+              setServiceDetails({});
               setQuantity("");
             }}
             className={`customer-service-card ${
@@ -852,31 +897,37 @@ function NewOrder({
           </motion.button>
         ))}
       </div>
+      {visibleProducts.length === 0 && (
+        <p className="customer-form-hint" role="status">
+          No products or services match that search.
+        </p>
+      )}
 
       <Panel title="Configure your order" className="customer-order-form">
         <form onSubmit={submitOrder} className="customer-order-form-layout">
           <div className="customer-form-grid">
-            {serviceType === "academic-assignment" && (
+            {serviceType === "website-creation" && (
               <>
-                <Field label="Course code" value={serviceDetails.courseCode ?? ""} onValueChange={(value) => updateServiceDetail("courseCode", value)} required />
-                <Field label="Course name" value={serviceDetails.courseName ?? ""} onValueChange={(value) => updateServiceDetail("courseName", value)} required />
-                <Field label="Assignment topic" value={serviceDetails.topic ?? ""} onValueChange={(value) => updateServiceDetail("topic", value)} required />
-                <Field label="Deadline" type="date" value={serviceDetails.deadline ?? ""} onValueChange={(value) => updateServiceDetail("deadline", value)} required />
+                <Field label="Website name" value={serviceDetails.websiteName ?? ""} onValueChange={(value) => updateServiceDetail("websiteName", value)} required />
+                <Field label="Website purpose" value={serviceDetails.websitePurpose ?? ""} onValueChange={(value) => updateServiceDetail("websitePurpose", value)} required />
+                <Field label="Reference URL" value={serviceDetails.referenceUrl ?? ""} onValueChange={(value) => updateServiceDetail("referenceUrl", value)} />
+                <Field label="Required features" value={serviceDetails.requirements ?? ""} onValueChange={(value) => updateServiceDetail("requirements", value)} required />
               </>
             )}
-            {serviceType === "course-project" && (
+            {serviceType === "exe-application" && (
               <>
-                <Field label="Course code" value={serviceDetails.courseCode ?? ""} onValueChange={(value) => updateServiceDetail("courseCode", value)} required />
-                <Field label="Project title" value={serviceDetails.projectTitle ?? ""} onValueChange={(value) => updateServiceDetail("projectTitle", value)} required />
-                <Field label="Course slot" value={serviceDetails.courseSlot ?? ""} onValueChange={(value) => updateServiceDetail("courseSlot", value)} required />
-                <Field label="Requirements" value={serviceDetails.requirements ?? ""} onValueChange={(value) => updateServiceDetail("requirements", value)} required />
+                <Field label="Application name" value={serviceDetails.applicationName ?? ""} onValueChange={(value) => updateServiceDetail("applicationName", value)} required />
+                <Field label="Application purpose" value={serviceDetails.applicationPurpose ?? ""} onValueChange={(value) => updateServiceDetail("applicationPurpose", value)} required />
+                <Field label="Operating system" value={serviceDetails.operatingSystem ?? ""} onValueChange={(value) => updateServiceDetail("operatingSystem", value)} required />
+                <Field label="Required features" value={serviceDetails.requirements ?? ""} onValueChange={(value) => updateServiceDetail("requirements", value)} required />
               </>
             )}
-            {serviceType === "document-editing" && (
+            {serviceType === "ppt-making" && (
               <>
-                <Field label="Document type" value={serviceDetails.documentType ?? ""} onValueChange={(value) => updateServiceDetail("documentType", value)} required />
-                <Field label="Page count" type="number" value={serviceDetails.pageCount ?? ""} onValueChange={(value) => updateServiceDetail("pageCount", value)} required />
-                <Field label="Required changes" value={serviceDetails.requiredChanges ?? ""} onValueChange={(value) => updateServiceDetail("requiredChanges", value)} required />
+                <Field label="Presentation topic" value={serviceDetails.topic ?? ""} onValueChange={(value) => updateServiceDetail("topic", value)} required />
+                <Field label="Number of slides" type="number" value={serviceDetails.slideCount ?? ""} onValueChange={(value) => updateServiceDetail("slideCount", value)} required />
+                <Field label="Presentation style" value={serviceDetails.presentationStyle ?? ""} onValueChange={(value) => updateServiceDetail("presentationStyle", value)} required />
+                <Field label="Content and requirements" value={serviceDetails.requirements ?? ""} onValueChange={(value) => updateServiceDetail("requirements", value)} required />
               </>
             )}
             <Field label="Quantity" type="number" min="1" max="20" value={quantity === "" ? "" : String(quantity)} onValueChange={(value) => setQuantity(value === "" ? "" : Math.max(1, Math.min(20, Number(value))))} required />
@@ -893,17 +944,6 @@ function NewOrder({
               <span>Quantity</span>
               <strong>{quantity === "" ? "—" : quantity}</strong>
             </div>
-            <div>
-              <span>Discount</span>
-              <strong>-{money(discountCents)}</strong>
-            </div>
-            <Field
-              label="Discount (₹)"
-              type="number"
-              min="0"
-              value={discountCents === 0 ? "" : String(discountCents / 100)}
-              onValueChange={(value) => setDiscountCents(Number(value || 0) * 100)}
-            />
             <div className="customer-order-total">
               <span>Pay from wallet</span>
               <strong>{money(orderTotal)}</strong>

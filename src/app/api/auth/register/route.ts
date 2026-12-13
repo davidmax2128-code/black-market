@@ -100,7 +100,7 @@ export async function POST(request: Request) {
     email,
     password: parsed.data.password,
     options: {
-      emailRedirectTo: `${baseUrl}/auth/callback?portal=CUSTOMER`,
+      emailRedirectTo: `${baseUrl}/customer/auth/callback?portal=CUSTOMER`,
       data: {
         full_name: parsed.data.fullName.trim(),
       },
@@ -115,31 +115,100 @@ export async function POST(request: Request) {
   }
 
   const adminClient = createSupabaseAdminClient();
-  await adminClient.from("profiles").upsert(
+  const [{ data: existingRole, error: roleReadError }, { data: existingProfile, error: profileReadError }] =
+    await Promise.all([
+      adminClient
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", data.user.id)
+        .maybeSingle(),
+      adminClient
+        .from("profiles")
+        .select("id")
+        .eq("id", data.user.id)
+        .maybeSingle(),
+    ]);
+
+  if (roleReadError || profileReadError) {
+    return NextResponse.json(
+      { error: "Unable to verify the account. Please try again." },
+      { status: 500 }
+    );
+  }
+
+  if (existingRole || existingProfile) {
+    return NextResponse.json({
+      ok: true,
+      requiresEmailVerification: true,
+      redirectTo: "/customer/login?reason=verify_email",
+    });
+  }
+
+  const { error: profileInsertError } = await adminClient.from("profiles").insert(
     {
       id: data.user.id,
       email,
       full_name: parsed.data.fullName.trim(),
       account_status: "ACTIVE",
-    },
-    { onConflict: "id" }
+    }
   );
 
-  await adminClient.from("user_roles").upsert(
-    {
-      user_id: data.user.id,
-      role: "CUSTOMER",
-    },
-    { onConflict: "user_id" }
-  );
+  if (profileInsertError) {
+    await adminClient.from("user_roles").delete().eq("user_id", data.user.id);
+    return NextResponse.json(
+      { error: "Unable to create the account profile. Please try again." },
+      { status: 500 }
+    );
+  }
 
-  await adminClient.from("customer_profiles").upsert(
+  const { error: roleInsertError } = await adminClient
+    .from("user_roles")
+    .insert({ user_id: data.user.id, role: "CUSTOMER" });
+  let createdCustomerRole = !roleInsertError;
+
+  if (roleInsertError) {
+    const { data: currentRole, error: currentRoleError } = await adminClient
+      .from("user_roles")
+      .select("role")
+      .eq("user_id", data.user.id)
+      .maybeSingle();
+    if (currentRoleError) {
+      await adminClient.from("profiles").delete().eq("id", data.user.id);
+      return NextResponse.json(
+        { error: "Unable to verify the account role. Please try again." },
+        { status: 500 }
+      );
+    }
+    if (currentRole?.role !== "CUSTOMER") {
+      await adminClient.from("profiles").delete().eq("id", data.user.id);
+      return NextResponse.json({
+        ok: true,
+        requiresEmailVerification: true,
+        redirectTo: "/customer/login?reason=verify_email",
+      });
+    }
+    createdCustomerRole = false;
+  }
+
+  const { error: customerProfileError } = await adminClient
+    .from("customer_profiles")
+    .insert(
     {
       user_id: data.user.id,
       company_name: parsed.data.companyName?.trim() || null,
-    },
-    { onConflict: "user_id" }
-  );
+    }
+    );
+
+  if (customerProfileError) {
+    await adminClient.from("profiles").delete().eq("id", data.user.id);
+    if (createdCustomerRole) {
+      await adminClient.from("user_roles").delete().eq("user_id", data.user.id);
+    }
+    return NextResponse.json(
+      { error: "Unable to create the customer profile. Please try again." },
+      { status: 500 }
+    );
+  }
 
   await recordAuditLog(adminClient, {
     actorId: data.user.id,
@@ -154,6 +223,8 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     requiresEmailVerification: !data.session,
-    redirectTo: data.session ? "/customer" : "/customer/login?reason=verify_email",
+    redirectTo: data.session
+      ? "/customer/dashboard"
+      : "/customer/login?reason=verify_email",
   });
 }

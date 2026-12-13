@@ -101,6 +101,26 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       path.join(migrationsDir, "003_storage_and_bootstrap.sql"),
       "utf8"
     );
+    const sql013 = fs.readFileSync(
+      path.join(migrationsDir, "013_worker_project_workflow.sql"),
+      "utf8"
+    );
+    const sql012 = fs.readFileSync(
+      path.join(migrationsDir, "012_employee_roles_require_aal2.sql"),
+      "utf8"
+    );
+    const sql014 = fs.readFileSync(
+      path.join(migrationsDir, "014_project_notification_realtime.sql"),
+      "utf8"
+    );
+    const sql015 = fs.readFileSync(
+      path.join(migrationsDir, "015_worker_access_without_totp.sql"),
+      "utf8"
+    );
+    const sql016 = fs.readFileSync(
+      path.join(migrationsDir, "016_project_communication.sql"),
+      "utf8"
+    );
 
     const requiredRlsTables = [
       "public.profiles",
@@ -150,5 +170,63 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(sql003).toContain("nexora-private-files");
     expect(sql003).toContain("nexora_storage_customer_downloads");
     expect(sql003).toContain("nexora_storage_worker_deliverables");
+
+    // Staff permissions and employee data access require AAL2.
+    expect(sql012).toContain("public.is_active_employee_staff()");
+    expect(sql012).toContain(
+      "ur.role IN ('ADMIN', 'FINANCE', 'HR', 'WORKER', 'SUPER_ADMIN')"
+    );
+    expect(sql012).toContain("public.current_aal() = 'aal2'");
+    expect(sql012).not.toContain("SET require_mfa_reset = FALSE");
+
+    // Paid development fulfilment is payment-verified and worker-scoped.
+    expect(sql013).toContain("queue_verified_development_order");
+    expect(sql013).toContain("i.order_id = o.id AND i.status = 'PAID'");
+    expect(sql013).toContain("wt.transaction_type = 'ORDER_PAYMENT'");
+    expect(sql013).toContain("wt.status = 'COMPLETED'");
+    expect(sql013).toContain("public.is_worker_aal2()");
+    expect(sql013).toContain("assigned_worker_id = auth.uid()");
+    expect(sql013).toContain("worker_projects_order_id_unique");
+    expect(sql013).toContain("Duplicate worker_projects.order_id values");
+    expect(sql013).toContain("customer_visible = TRUE");
+    expect(sql014).toContain("supabase_realtime");
+    expect(sql014).toContain("project_notifications");
+    expect(sql013).toContain("project_notifications_recipient_select");
+    expect(sql015).toContain("SELECT public.is_active_worker()");
+    expect(sql015).toContain("ur.role = 'WORKER'");
+    expect(sql015).toContain("public.current_aal() = 'aal2'");
+    expect(sql013).toContain("SET assigned_worker_id = p_worker_id, updated_at = NOW()");
+    expect(sql013).toContain("'REASSIGNED_FROM:'");
+    expect(sql013).toContain("REVOKE INSERT, UPDATE, DELETE ON public.project_fulfillment_queue");
+    expect(sql013).toContain("DROP POLICY IF EXISTS nexora_storage_project_files_insert");
+    expect(sql013).toContain("'IN_PROGRESS', 'WAITING_FOR_INFORMATION', 'BLOCKED'");
+    expect(sql016).toContain("project_id UUID NOT NULL UNIQUE");
+    expect(sql016).toContain("trg_sync_project_conversation");
+    expect(sql016).toContain("'CUSTOMER_VISIBLE', 'ADMIN_WORKER_INTERNAL', 'ADMIN_INTERNAL'");
+    expect(sql016).toContain("visibility = 'CUSTOMER_VISIBLE'");
+    expect(sql016).toContain("visibility IN ('CUSTOMER_VISIBLE', 'ADMIN_WORKER_INTERNAL')");
+    expect(sql016).toContain("public.is_worker_aal2()");
+    expect(sql016).toContain("consume_project_message_rate_limit");
+    expect(sql016).toContain("RETURN v_message_count <= 30");
+    expect(sql016).toContain("project_messages");
+  });
+
+  it("denies inactive Workers even when their session has AAL2", () => {
+    const inactiveWorker = buildAuthContext({
+      role: "WORKER",
+      aal: "aal2",
+      employeeStatus: "INACTIVE",
+    });
+
+    expect(
+      evaluateAuthorization(inactiveWorker, {
+        portal: "WORKER",
+        requiredPermission: "worker:view_assigned_projects",
+      })
+    ).toMatchObject({
+      allowed: false,
+      status: 403,
+      code: "EMPLOYEE_INACTIVE",
+    });
   });
 });

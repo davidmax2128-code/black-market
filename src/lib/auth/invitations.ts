@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordAuditLog, recordLoginEvent } from "@/lib/auth/audit";
 import { sendStaffInvitationEmail } from "@/lib/auth/email";
+import { ROLE_TO_DEFAULT_PORTAL } from "@/lib/auth/constants";
 import {
   generateSecureToken,
   getAppUrl,
@@ -32,7 +33,6 @@ export interface StaffInvitationRecord {
 const ALLOWED_INVITE_ROLES: readonly StaffRole[] = [
   "ADMIN",
   "FINANCE",
-  "HR",
   "WORKER",
   "SUPER_ADMIN",
 ];
@@ -59,9 +59,18 @@ export async function createStaffInvitation(
       inviteUrl: string;
       expiresAt: string;
       emailDelivered: boolean;
+      emailError?: string;
     }
   | { ok: false; error: string }
 > {
+  const fullName = params.fullName.trim();
+  if (fullName.length < 2 || fullName.length > 100) {
+    return {
+      ok: false,
+      error: "Employee name must be between 2 and 100 characters.",
+    };
+  }
+
   const email = normalizeEmail(params.email);
   if (!isValidEmail(email)) {
     return { ok: false, error: "Invalid employee email address." };
@@ -100,7 +109,7 @@ export async function createStaffInvitation(
     .insert({
       token_hash: tokenHash,
       email,
-      full_name: params.fullName.trim(),
+      full_name: fullName,
       assigned_role: params.assignedRole,
       department: params.department?.trim() || "Operations",
       job_title: params.jobTitle?.trim() || params.assignedRole,
@@ -124,7 +133,7 @@ export async function createStaffInvitation(
 
   const emailResult = await sendStaffInvitationEmail({
     to: email,
-    fullName: params.fullName.trim(),
+    fullName,
     role: params.assignedRole,
     inviteUrl,
     expiresAtIso: expiresAt,
@@ -149,6 +158,7 @@ export async function createStaffInvitation(
     inviteUrl,
     expiresAt,
     emailDelivered: emailResult.delivered,
+    ...(emailResult.error ? { emailError: emailResult.error } : {}),
   };
 }
 
@@ -255,18 +265,17 @@ export async function redeemStaffInvitation(
 
     if (existingInvitation) {
       const reusedInvitation = existingInvitation as StaffInvitationRecord;
+      const normalizedAuthEmail = normalizeEmail(params.authenticatedEmail);
+      const normalizedInviteEmail = normalizeEmail(reusedInvitation.email);
+
       if (
         reusedInvitation.status === "REDEEMED" &&
         reusedInvitation.redeemed_by === params.userId &&
         params.emailVerified !== false &&
-        normalizeEmail(params.authenticatedEmail) ===
-          normalizeEmail(reusedInvitation.email)
+        normalizedAuthEmail === normalizedInviteEmail
       ) {
         const portal: PortalType =
-          reusedInvitation.assigned_role === "SUPER_ADMIN" ||
-          reusedInvitation.assigned_role === "ADMIN"
-            ? "ADMIN"
-            : reusedInvitation.assigned_role;
+          ROLE_TO_DEFAULT_PORTAL[reusedInvitation.assigned_role];
 
         return {
           ok: true,
@@ -438,10 +447,7 @@ export async function redeemStaffInvitation(
   );
 
   const portal: PortalType =
-    invitation.assigned_role === "SUPER_ADMIN" ||
-    invitation.assigned_role === "ADMIN"
-      ? "ADMIN"
-      : invitation.assigned_role;
+    ROLE_TO_DEFAULT_PORTAL[invitation.assigned_role];
 
   await Promise.all([
     recordAuditLog(adminClient, {

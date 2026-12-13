@@ -13,7 +13,9 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 const forgotSchema = z.object({
   email: z.string().email(),
-  portal: z.enum(["ADMIN", "FINANCE", "HR", "WORKER", "CUSTOMER"]).optional(),
+  portal: z
+    .enum(["SUPER_ADMIN", "ADMIN", "FINANCE", "WORKER", "CUSTOMER"])
+    .optional(),
 });
 
 /**
@@ -40,6 +42,7 @@ export async function POST(request: Request) {
   }
 
   const email = normalizeEmail(parsed.data.email);
+  const portal = parsed.data.portal ?? "CUSTOMER";
   const rateCheck = checkRateLimit(
     `forgot:${ipAddress}:${email}`,
     4,
@@ -66,7 +69,11 @@ export async function POST(request: Request) {
 
     const supabase = await createSupabaseServerClient();
     await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${baseUrl}/auth/reset-password`,
+      redirectTo: `${baseUrl}${
+        portal === "CUSTOMER"
+          ? "/customer/reset-password"
+          : `/auth/reset-password?portal=${portal}`
+      }`,
     });
 
     await adminClient.from("account_recovery_requests").insert({
@@ -74,7 +81,7 @@ export async function POST(request: Request) {
       recovery_type: "PASSWORD_RESET",
       status: "PENDING",
       requested_ip: ipAddress,
-      notes: `Initiated from ${parsed.data.portal ?? "CUSTOMER"} portal`,
+      notes: `Initiated from ${portal} portal`,
     });
 
     await recordAuditLog(adminClient, {

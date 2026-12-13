@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 export async function GET() {
   const decision = await requireApiAuth({
@@ -16,29 +16,84 @@ export async function GET() {
     );
   }
 
-  const supabase = await createSupabaseServerClient();
-  // Strictly scoped to this worker's assigned projects (plus RLS defense-in-depth)
-  let query = supabase
+  const supabase = createSupabaseAdminClient();
+  const { data: projects, error } = await supabase
     .from("worker_projects")
-    .select("*")
+    .select(
+      "id, order_id, title, customer_requirements, progress_percent, status, deadline, service_name, project_category, priority, admin_instructions, customer_visible_progress, customer_visible_status, created_at"
+    )
+    .eq("assigned_worker_id", decision.context.userId)
     .order("created_at", { ascending: false });
 
-  if (decision.context.role === "WORKER") {
-    query = query.eq("assigned_worker_id", decision.context.userId);
-  }
-
-  const { data, error } = await query;
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  if (!projects?.length) {
+    return NextResponse.json({ projects: [] });
   }
 
-  return NextResponse.json({ projects: data ?? [] });
+  const projectIds = projects.map((project) => project.id);
+  const [tasksResult, milestonesResult, deliverablesResult] = await Promise.all([
+    supabase
+      .from("project_tasks")
+      .select("id, project_id, title, description, required_deliverable, status, priority, deadline, submitted_at, updated_at")
+      .eq("assigned_worker_id", decision.context.userId)
+      .in("project_id", projectIds)
+      .order("created_at", { ascending: true }),
+    supabase
+      .from("project_milestones")
+      .select("id, project_id, title, position, status, customer_visible")
+      .in("project_id", projectIds)
+      .order("position", { ascending: true }),
+    supabase
+      .from("worker_deliverables")
+      .select("id, project_id, file_name, summary, review_status, version_number, submitted_at, customer_visible")
+      .in("project_id", projectIds)
+      .order("submitted_at", { ascending: false }),
+  ]);
+  const errorResult = [tasksResult, milestonesResult, deliverablesResult].find(
+    (result) => result.error
+  );
+  if (errorResult?.error) {
+    return NextResponse.json({ error: errorResult.error.message }, { status: 500 });
+  }
+
+  const tasksByProject = new Map<string, typeof tasksResult.data>();
+  const milestonesByProject = new Map<string, typeof milestonesResult.data>();
+  const deliverablesByProject = new Map<string, typeof deliverablesResult.data>();
+  for (const task of tasksResult.data ?? []) {
+    tasksByProject.set(task.project_id, [
+      ...(tasksByProject.get(task.project_id) ?? []),
+      task,
+    ]);
+  }
+  for (const milestone of milestonesResult.data ?? []) {
+    milestonesByProject.set(milestone.project_id, [
+      ...(milestonesByProject.get(milestone.project_id) ?? []),
+      milestone,
+    ]);
+  }
+  for (const deliverable of deliverablesResult.data ?? []) {
+    deliverablesByProject.set(deliverable.project_id, [
+      ...(deliverablesByProject.get(deliverable.project_id) ?? []),
+      deliverable,
+    ]);
+  }
+
+  return NextResponse.json({
+    projects: projects.map((project) => ({
+      ...project,
+      tasks: tasksByProject.get(project.id) ?? [],
+      milestones: milestonesByProject.get(project.id) ?? [],
+      deliverables: deliverablesByProject.get(project.id) ?? [],
+    })),
+  });
 }
 
-const progressSchema = z.object({
+const customerUpdateSchema = z.object({
   projectId: z.string().uuid(),
-  progressPercent: z.number().int().min(0).max(100),
-  status: z.enum(["ASSIGNED", "IN_PROGRESS", "IN_REVIEW"]),
+  title: z.string().trim().min(2).max(160),
+  body: z.string().trim().min(2).max(4000),
 });
 
 export async function PATCH(request: Request) {
@@ -58,45 +113,78 @@ export async function PATCH(request: Request) {
   }
 
   const body = await request.json().catch(() => null);
-  const parsed = progressSchema.safeParse(body);
+  const parsed = customerUpdateSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid project update." }, { status: 400 });
-  }
-
-  const supabase = await createSupabaseServerClient();
-  const { data: project } = await supabase
-    .from("worker_projects")
-    .select("id, assigned_worker_id")
-    .eq("id", parsed.data.projectId)
-    .maybeSingle();
-
-  if (!project) {
-    return NextResponse.json({ error: "Project not found." }, { status: 404 });
-  }
-
-  if (
-    decision.context.role === "WORKER" &&
-    project.assigned_worker_id !== decision.context.userId
-  ) {
     return NextResponse.json(
-      { error: "Forbidden: you may only update projects assigned to you." },
-      { status: 403 }
+      { error: parsed.error.issues[0]?.message ?? "Invalid project update." },
+      { status: 400 }
     );
   }
 
-  const { data, error } = await supabase
+  const supabase = createSupabaseAdminClient();
+  const { data: project, error: projectError } = await supabase
     .from("worker_projects")
-    .update({
-      progress_percent: parsed.data.progressPercent,
-      status: parsed.data.status,
-    })
+    .select("id, title")
     .eq("id", parsed.data.projectId)
-    .select("*")
-    .single();
-
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    .eq("assigned_worker_id", decision.context.userId)
+    .maybeSingle();
+  if (projectError) {
+    return NextResponse.json({ error: projectError.message }, { status: 500 });
+  }
+  if (!project) {
+    return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
   }
 
-  return NextResponse.json({ project: data });
+  const { data: update, error: updateError } = await supabase
+    .from("customer_project_updates")
+    .insert({
+      project_id: project.id,
+      submitted_by: decision.context.userId,
+      title: parsed.data.title,
+      body: parsed.data.body,
+    })
+    .select("id, project_id, title, body, status, created_at")
+    .single();
+  if (updateError) {
+    return NextResponse.json({ error: updateError.message }, { status: 500 });
+  }
+
+  const { data: administrators, error: adminsError } = await supabase
+    .from("user_roles")
+    .select("user_id")
+    .in("role", ["ADMIN", "SUPER_ADMIN"]);
+  if (adminsError) {
+    return NextResponse.json({ error: adminsError.message }, { status: 500 });
+  }
+
+  if (administrators?.length) {
+    const { error: notificationError } = await supabase
+      .from("project_notifications")
+      .insert(
+        administrators.map(({ user_id }) => ({
+          recipient_id: user_id,
+          project_id: project.id,
+          event_key: `CUSTOMER_UPDATE_REVIEW:${update.id}:${user_id}`,
+          title: "Customer-visible update needs review",
+          body: `${project.title}: ${update.title}`,
+        }))
+      );
+    if (notificationError) {
+      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+    }
+  }
+
+  const { error: activityError } = await supabase
+    .from("worker_activity_logs")
+    .insert({
+      project_id: project.id,
+      actor_id: decision.context.userId,
+      action: "CUSTOMER_UPDATE_SUBMITTED",
+      details: { update_id: update.id },
+    });
+  if (activityError) {
+    return NextResponse.json({ error: activityError.message }, { status: 500 });
+  }
+
+  return NextResponse.json({ update }, { status: 201 });
 }

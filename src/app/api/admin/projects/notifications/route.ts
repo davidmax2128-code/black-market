@@ -1,0 +1,62 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { requireApiAuth } from "@/lib/auth/guards";
+import { isAllowedOrigin } from "@/lib/auth/security-utils";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+const readSchema = z.object({ notificationId: z.string().uuid() });
+
+export async function GET() {
+  const decision = await requireApiAuth({
+    portal: "ADMIN",
+    requiredPermission: "projects:assign",
+  });
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: decision.message, code: decision.code },
+      { status: decision.status }
+    );
+  }
+  const supabase = createSupabaseAdminClient();
+  const { data, error } = await supabase
+    .from("project_notifications")
+    .select("id, project_id, title, body, read_at, created_at")
+    .eq("recipient_id", decision.context.userId)
+    .order("created_at", { ascending: false })
+    .limit(50);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  return NextResponse.json({ notifications: data ?? [] });
+}
+
+export async function PATCH(request: Request) {
+  if (!isAllowedOrigin(request)) {
+    return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
+  }
+  const decision = await requireApiAuth({
+    portal: "ADMIN",
+    requiredPermission: "projects:assign",
+  });
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: decision.message, code: decision.code },
+      { status: decision.status }
+    );
+  }
+  const body = await request.json().catch(() => null);
+  const parsed = readSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid notification." }, { status: 400 });
+  }
+  const supabase = createSupabaseAdminClient();
+  const { error } = await supabase
+    .from("project_notifications")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", parsed.data.notificationId)
+    .eq("recipient_id", decision.context.userId);
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 });
+  }
+  return NextResponse.json({ ok: true });
+}

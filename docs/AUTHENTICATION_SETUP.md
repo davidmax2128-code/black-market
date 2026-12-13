@@ -6,10 +6,13 @@ NEXORA Digital Studio uses a single centralized identity provider powered by **S
 
 - **Admin Portal:** `/admin/login` → `/admin`
 - **Super Admin Portal:** `/super-admin/login` → `/admin` (and `/admin/security`)
-- **Finance Portal:** `/finance/login` → `/finance`
-- **HR Portal:** `/hr/login` → `/hr`
 - **Worker Portal:** `/worker/login` → `/worker`
-- **Customer Portal:** `/customer/login` → `/customer`
+- **Customer Portal:** `/customer/login` → `/customer/dashboard` → `/customer`
+
+Customer login uses an optional **Remember me** choice. When selected, the
+customer session is persisted for up to 30 days; without it, the standard
+session policy applies. This option does not change staff session or MFA
+requirements.
 
 ## Environment Variables
 
@@ -29,6 +32,11 @@ GEMINI_MODEL=gemini-2.5-flash
 # Alternatively, set NEXT_PUBLIC_SITE_URL to the canonical deployment URL
 ALLOWED_ORIGINS=http://localhost:3000
 STAFF_WORKSPACE_DOMAIN=nexoradigital.studio
+# Configure either Gmail (preferred when all values are present) or Resend.
+GMAIL_OAUTH_CLIENT_ID=YOUR_GOOGLE_OAUTH_CLIENT_ID
+GMAIL_OAUTH_CLIENT_SECRET=YOUR_GOOGLE_OAUTH_CLIENT_SECRET
+GMAIL_OAUTH_REFRESH_TOKEN=YOUR_GOOGLE_REFRESH_TOKEN
+GMAIL_SENDER_EMAIL=YOUR_GMAIL_ADDRESS
 RESEND_API_KEY=YOUR_RESEND_API_KEY
 EMAIL_FROM=NEXORA Security <security@nexoradigital.studio>
 SESSION_IDLE_TIMEOUT_SECONDS=1800
@@ -38,6 +46,15 @@ MFA_STEPUP_WINDOW_SECONDS=900
 
 > **Security Rule:** `SUPABASE_SERVICE_ROLE_KEY` must never be prefixed with `NEXT_PUBLIC_` and must never be imported in client components.
 
+Gmail invitation delivery uses the Gmail API with the `gmail.send` scope only.
+Enable the Gmail API in Google Cloud and create a dedicated OAuth client for
+mail sending (do not reuse Supabase sign-in credentials). Authorize the sender
+mailbox for only `https://www.googleapis.com/auth/gmail.send`, obtain a refresh
+token, and store the OAuth client ID, client secret, refresh token, and sender
+address as server-only environment variables. Never commit or paste OAuth
+secrets into chat. When Gmail settings are configured, Gmail is used instead
+of Resend; incomplete Gmail settings are reported rather than silently falling
+back to another provider.
 ### Wallet Receipt Evidence
 
 Set `NEXT_PUBLIC_UPI_ID` and `GEMINI_API_KEY` in Vercel before enabling wallet
@@ -48,6 +65,14 @@ Every submitted deposit remains `PENDING` until settlement is confirmed
 independently. A standard UPI QR code cannot force a payment app, so the portal
 instructs customers to pay using Google Pay and upload its receipt.
 
+For OAuth Playground token setup, add
+`https://developers.google.com/oauthplayground` as the OAuth client's redirect
+URI, select “Use your own OAuth credentials,” request only the `gmail.send`
+scope, authorize as the intended sender, and exchange the code for a refresh
+token. An external OAuth consent screen left in Testing may issue refresh
+tokens that expire after seven days; follow Google's publishing and
+verification requirements for ongoing production use. Add the values to
+Vercel's Production environment and redeploy.
 ## Database Migration Order
 
 Execute the SQL migrations in `supabase/migrations/` in order inside the Supabase SQL Editor or via `supabase db push`:
@@ -83,5 +108,5 @@ that route or use an existing Super Admin role to access protected portals.
 - [ ] Enable Supabase Auth **TOTP MFA** and **Google OAuth** providers.
 - [ ] Verify RLS is enabled on all tables and storage buckets (`001`, `002`, `003` migrations applied).
 - [ ] Confirm `SUPABASE_SERVICE_ROLE_KEY` is stored only in server secret storage.
-- [ ] Configure `RESEND_API_KEY` for automated staff invitation delivery.
+- [ ] Configure Gmail API credentials with the send-only `gmail.send` scope, or configure `RESEND_API_KEY` for automated staff invitation delivery.
 - [ ] Run `npm run typecheck`, `npm run build`, and `npm test` before release.

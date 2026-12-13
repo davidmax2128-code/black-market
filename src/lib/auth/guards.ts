@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import {
   PORTAL_CONFIG,
+  ROLE_TO_DEFAULT_PORTAL,
   ROLE_PERMISSIONS_MATRIX,
   isAuthorizedSuperAdminEmail,
 } from "@/lib/auth/constants";
@@ -21,9 +22,11 @@ export type AuthorizationDecision =
       code:
         | "UNAUTHENTICATED"
         | "ACCOUNT_SUSPENDED"
+        | "EMPLOYEE_INACTIVE"
         | "SESSION_REVOKED"
         | "SESSION_EXPIRED"
         | "MFA_ENROLLMENT_REQUIRED"
+        | "PASSKEY_ENROLLMENT_REQUIRED"
         | "MFA_VERIFICATION_REQUIRED"
         | "MFA_STEPUP_REQUIRED"
         | "FORBIDDEN_PORTAL"
@@ -33,7 +36,7 @@ export type AuthorizationDecision =
 
 /**
  * Pure server-side authorization evaluator (used by API routes, Server Actions, and security tests).
- * Enforces: active status -> portal role -> mandatory staff AAL2 -> permission -> recent step-up MFA.
+ * Enforces active status, portal role, Finance passkeys, staff MFA, permissions, and recent step-up verification.
  */
 export function evaluateAuthorization(
   context: AuthContext | null,
@@ -81,6 +84,15 @@ export function evaluateAuthorization(
     };
   }
 
+  if (context.role === "WORKER" && context.employeeStatus !== "ACTIVE") {
+    return {
+      allowed: false,
+      status: 403,
+      code: "EMPLOYEE_INACTIVE",
+      message: "Worker access is unavailable because the employee account is inactive.",
+    };
+  }
+
   if (
     context.role === "SUPER_ADMIN" &&
     !isAuthorizedSuperAdminEmail(context.email)
@@ -93,8 +105,25 @@ export function evaluateAuthorization(
     };
   }
 
-  // Mandatory AAL2 MFA enforcement for ALL staff roles
-  if (context.isStaff) {
+  if (context.role === "FINANCE") {
+    if (!context.hasFinancePasskey) {
+      return {
+        allowed: false,
+        status: 403,
+        code: "PASSKEY_ENROLLMENT_REQUIRED",
+        message: "A Finance passkey must be enrolled before portal access.",
+      };
+    }
+
+    if (context.aal !== "aal2") {
+      return {
+        allowed: false,
+        status: 403,
+        code: "MFA_VERIFICATION_REQUIRED",
+        message: "Verify your Finance passkey to continue.",
+      };
+    }
+  } else if (context.isStaff && context.role !== "WORKER") {
     if (context.profile.require_mfa_reset || !context.hasVerifiedTotpFactor) {
       return {
         allowed: false,
@@ -109,7 +138,7 @@ export function evaluateAuthorization(
         allowed: false,
         status: 403,
         code: "MFA_VERIFICATION_REQUIRED",
-        message: "AAL2 multi-factor verification is required for staff operations.",
+        message: "AAL2 multi-factor verification is required for staff access.",
       };
     }
   }
@@ -177,10 +206,26 @@ export async function requirePortalPageAccess(
         redirect(`${loginPath}?reason=session_expired`);
       case "ACCOUNT_SUSPENDED":
         redirect(`${loginPath}?reason=account_suspended`);
+      case "EMPLOYEE_INACTIVE":
+        redirect(`${loginPath}?reason=account_inactive`);
       case "MFA_ENROLLMENT_REQUIRED":
-        redirect(`/auth/mfa/enroll?portal=${portal}`);
+        redirect(
+          `/auth/mfa/enroll?portal=${
+            context?.role === "SUPER_ADMIN"
+              ? "SUPER_ADMIN"
+              : context
+                ? ROLE_TO_DEFAULT_PORTAL[context.role]
+                : portal
+          }`
+        );
+      case "PASSKEY_ENROLLMENT_REQUIRED":
+        redirect("/auth/passkey/enroll?portal=FINANCE");
       case "MFA_VERIFICATION_REQUIRED":
-        redirect(`/auth/mfa/verify?next=${encodeURIComponent(PORTAL_CONFIG[portal].dashboardPath)}`);
+        redirect(
+          context?.role === "FINANCE"
+            ? `/auth/passkey/verify?next=${encodeURIComponent(PORTAL_CONFIG[portal].dashboardPath)}`
+            : `/auth/mfa/verify?next=${encodeURIComponent(PORTAL_CONFIG[portal].dashboardPath)}`
+        );
       case "FORBIDDEN_PORTAL":
       case "FORBIDDEN_PERMISSION":
         redirect(`${loginPath}?reason=forbidden_portal`);

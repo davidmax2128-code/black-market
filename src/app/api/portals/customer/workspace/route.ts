@@ -267,7 +267,7 @@ export async function POST(request: Request) {
         p_product_id: data.productId,
         p_service_type: data.serviceType,
         p_service_details: data.serviceDetails,
-        p_discount_cents: data.discountCents ?? 0,
+        p_discount_cents: 0,
       }
     );
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
@@ -275,20 +275,12 @@ export async function POST(request: Request) {
   }
 
   if (data.action === "refund") {
-    const { data: wallet } = await adminClient
-      .from("wallet_accounts")
-      .select("balance_cents")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (!wallet || wallet.balance_cents < data.amountCents) {
-      return NextResponse.json({ error: "Refund amount exceeds wallet balance." }, { status: 400 });
-    }
-    const { error } = await adminClient.from("refund_requests").insert({
-      user_id: userId,
-      amount_cents: data.amountCents,
-      bank_account_name: data.bankAccountName,
-      bank_account_number: data.bankAccountNumber,
-      bank_ifsc: data.bankIfsc.toUpperCase(),
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("request_wallet_refund", {
+      p_amount_cents: data.amountCents,
+      p_bank_account_name: data.bankAccountName,
+      p_bank_account_number: data.bankAccountNumber,
+      p_bank_ifsc: data.bankIfsc,
     });
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true });
@@ -396,24 +388,23 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const { data: refundRequest, error: refundError } = await adminClient
-        .from("refund_requests")
-        .insert({
-          user_id: userId,
-          amount_cents: wallet.balance_cents,
-          bank_account_name: data.bankAccountName,
-          bank_account_number: data.bankAccountNumber,
-          bank_ifsc: data.bankIfsc.toUpperCase(),
-        })
-        .select("id")
-        .single();
-      if (refundError || !refundRequest) {
+      const supabase = await createSupabaseServerClient();
+      const { data: rpcRefundRequestId, error: refundError } = await supabase.rpc(
+        "request_wallet_refund",
+        {
+          p_amount_cents: wallet.balance_cents,
+          p_bank_account_name: data.bankAccountName,
+          p_bank_account_number: data.bankAccountNumber,
+          p_bank_ifsc: data.bankIfsc,
+        }
+      );
+      if (refundError || !rpcRefundRequestId) {
         return NextResponse.json(
           { error: refundError?.message ?? "Unable to create the automatic refund request." },
           { status: 400 }
         );
       }
-      refundRequestId = refundRequest.id;
+      refundRequestId = rpcRefundRequestId as string;
     }
     const { error } = await adminClient.from("account_deletion_requests").insert({
       user_id: userId,

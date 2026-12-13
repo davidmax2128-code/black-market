@@ -29,6 +29,8 @@ const REASON_MESSAGES: Record<string, string> = {
   password_updated: "Your password has been updated. Sign in with your new credentials.",
 };
 
+const SUCCESS_REASONS = new Set(["verify_email", "password_updated"]);
+
 function CinematicScene() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const reduceMotion = useReducedMotion();
@@ -44,11 +46,11 @@ function CinematicScene() {
     const renderer = new THREE.WebGLRenderer({
       canvas,
       alpha: true,
-      antialias: window.devicePixelRatio <= 1.5,
-      powerPreference: "high-performance",
+      antialias: window.devicePixelRatio <= 1,
+      powerPreference: "low-power",
     });
     renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -67,8 +69,8 @@ function CinematicScene() {
       clearcoat: 0.75,
       clearcoatRoughness: 0.16,
     });
-    const redEdgeMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
+    const accentEdgeMaterial = new THREE.MeshBasicMaterial({
+      color: 0x1677ff,
       transparent: true,
       opacity: 0.88,
     });
@@ -84,7 +86,7 @@ function CinematicScene() {
       new THREE.PlaneGeometry(4.34, 2.49),
       new THREE.MeshPhysicalMaterial({
         color: 0x090909,
-        emissive: 0x202020,
+        emissive: 0x102e6b,
         emissiveIntensity: 0.7,
         metalness: 0.18,
         roughness: 0.28,
@@ -96,7 +98,7 @@ function CinematicScene() {
     const screenGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.85, 1.92),
       new THREE.MeshBasicMaterial({
-        color: 0xffffff,
+        color: 0x8b5cf6,
         transparent: true,
         opacity: 0.11,
         blending: THREE.AdditiveBlending,
@@ -115,7 +117,7 @@ function CinematicScene() {
 
     const baseEdge = new THREE.Mesh(
       new THREE.BoxGeometry(5.15, 0.025, 0.035),
-      redEdgeMaterial
+      accentEdgeMaterial
     );
     baseEdge.position.set(0, -1.29, 1.93);
     laptop.add(baseEdge);
@@ -150,7 +152,7 @@ function CinematicScene() {
     const keyboard = new THREE.Points(
       keyboardGeometry,
       new THREE.PointsMaterial({
-        color: 0xffffff,
+        color: 0x1677ff,
         size: 0.045,
         transparent: true,
         opacity: 0.58,
@@ -182,12 +184,12 @@ function CinematicScene() {
 
     const orbitB = new THREE.Mesh(
       new THREE.TorusGeometry(2.45, 0.012, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.22 })
+      new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.25 })
     );
     orbitB.rotation.set(0.25, 1.18, 0.45);
     world.add(orbitB);
 
-    const particleCount = window.innerWidth < 768 ? 90 : 190;
+    const particleCount = window.innerWidth < 768 ? 50 : 120;
     const positions = new Float32Array(particleCount * 3);
     for (let i = 0; i < particleCount; i += 1) {
       const radius = 3 + Math.random() * 4;
@@ -211,10 +213,10 @@ function CinematicScene() {
     scene.add(particles);
 
     scene.add(new THREE.AmbientLight(0xffffff, 1.35));
-    const keyLight = new THREE.PointLight(0xffffff, 38, 16);
+    const keyLight = new THREE.PointLight(0x1677ff, 30, 16);
     keyLight.position.set(-4, 3, 5);
     scene.add(keyLight);
-    const rimLight = new THREE.PointLight(0xbdbdbd, 28, 14);
+    const rimLight = new THREE.PointLight(0x8b5cf6, 24, 14);
     rimLight.position.set(4, -2, 4);
     scene.add(rimLight);
 
@@ -238,10 +240,11 @@ function CinematicScene() {
     window.addEventListener("resize", resize);
 
     const startedAt = performance.now();
+    const animateScene = !reduceMotion && window.innerWidth >= 768;
     let frame = 0;
     const render = () => {
       const elapsed = (performance.now() - startedAt) / 1000;
-      const motionScale = reduceMotion ? 0.12 : 1;
+      const motionScale = animateScene ? 1 : 0;
       world.rotation.y += (pointer.x * 0.22 - world.rotation.y) * 0.025;
       world.rotation.x += (-pointer.y * 0.15 - world.rotation.x) * 0.025;
       laptop.position.y = Math.sin(elapsed * 0.55) * 0.08 * motionScale;
@@ -251,7 +254,9 @@ function CinematicScene() {
       orbitB.rotation.y = elapsed * 0.05 * motionScale;
       particles.rotation.y = elapsed * 0.018 * motionScale;
       renderer.render(scene, camera);
-      frame = window.requestAnimationFrame(render);
+      if (animateScene) {
+        frame = window.requestAnimationFrame(render);
+      }
     };
     render();
 
@@ -271,7 +276,7 @@ function CinematicScene() {
       orbitA.geometry.dispose();
       orbitB.geometry.dispose();
       chassisMaterial.dispose();
-      redEdgeMaterial.dispose();
+      accentEdgeMaterial.dispose();
       (screen.material as THREE.Material).dispose();
       (screenGlow.material as THREE.Material).dispose();
       (trackpad.material as THREE.Material).dispose();
@@ -291,9 +296,8 @@ export function CustomerLoginExperience() {
   const searchParams = useSearchParams();
   const reduceMotion = useReducedMotion();
   const rootRef = useRef<HTMLElement>(null);
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const reason = searchParams.get("reason");
@@ -319,7 +323,11 @@ export function CustomerLoginExperience() {
       const response = await fetch("/api/auth/oauth", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ portal: "CUSTOMER", next: "/customer" }),
+        body: JSON.stringify({
+          portal: "CUSTOMER",
+          next: "/customer/dashboard",
+          rememberMe,
+        }),
       });
       const data = await response.json();
       if (!response.ok || !data.url) {
@@ -332,11 +340,14 @@ export function CustomerLoginExperience() {
     }
   }
 
-  async function handleEmail(event: React.FormEvent) {
+  async function handleEmail(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
     setLoading("email");
     try {
+      const formData = new FormData(event.currentTarget);
+      const email = String(formData.get("email") ?? "").trim();
+      const password = String(formData.get("password") ?? "");
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -344,14 +355,15 @@ export function CustomerLoginExperience() {
           email,
           password,
           portal: "CUSTOMER",
-          next: "/customer",
+          next: "/customer/dashboard",
+          rememberMe,
         }),
       });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error ?? "Authentication failed.");
       }
-      router.push(data.redirectTo ?? "/customer");
+      router.push(data.redirectTo ?? "/customer/dashboard");
       router.refresh();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to sign in.");
@@ -360,11 +372,12 @@ export function CustomerLoginExperience() {
   }
 
   const reasonMessage = reason ? REASON_MESSAGES[reason] : null;
+  const isSuccessMessage = Boolean(reason && SUCCESS_REASONS.has(reason));
 
   return (
     <main
       ref={rootRef}
-      className="customer-login-shell relative min-h-screen overflow-hidden bg-[#050505] text-[#ffffff]"
+      className="customer-login-shell relative min-h-screen overflow-hidden bg-[#070B14] text-[#F8FAFC]"
       onPointerMove={(event) => {
         const rect = event.currentTarget.getBoundingClientRect();
         event.currentTarget.style.setProperty("--pointer-x", `${event.clientX - rect.left}px`);
@@ -377,8 +390,8 @@ export function CustomerLoginExperience() {
 
       <header className="relative z-20 mx-auto flex max-w-[1480px] items-center justify-between px-5 py-5 sm:px-8 lg:px-12 lg:py-7">
         <Link href="/" className="customer-login-reveal flex items-center gap-3">
-          <span className="flex h-11 w-11 items-center justify-center rounded-2xl border border-white/15 bg-white/[0.07] shadow-[0_0_35px_rgba(255,255,255,0.12)]">
-            <Sparkles className="h-5 w-5 text-white" />
+          <span className="customer-login-brand-mark flex h-11 w-11 items-center justify-center rounded-2xl shadow-[0_0_35px_rgba(22,119,255,0.2)]">
+            <Sparkles className="customer-login-accent-violet h-5 w-5" />
           </span>
           <span>
             <span className="block text-sm font-black tracking-[0.22em]">NEXORA</span>
@@ -389,28 +402,28 @@ export function CustomerLoginExperience() {
         </Link>
 
         <div className="customer-login-reveal hidden items-center gap-2 rounded-full border border-white/10 bg-white/[0.035] px-4 py-2 text-xs text-slate-300 backdrop-blur-xl sm:flex">
-          <ShieldCheck className="h-4 w-4 text-white" />
+          <ShieldCheck className="customer-login-accent-blue h-4 w-4" />
           Encrypted customer workspace
         </div>
       </header>
 
       <section className="relative z-10 mx-auto grid min-h-[calc(100vh-92px)] max-w-[1480px] items-center gap-8 px-5 pb-10 sm:px-8 lg:grid-cols-[1.12fr_0.88fr] lg:px-12 lg:pb-14">
-        <div className="customer-login-reveal relative min-h-[390px] overflow-hidden rounded-[2rem] border border-white/[0.08] bg-white/[0.025] shadow-[0_40px_120px_rgba(0,0,0,0.32)] sm:min-h-[500px] lg:min-h-[680px]">
+        <div className="customer-login-visual-panel customer-login-reveal order-2 relative min-h-[390px] overflow-hidden rounded-[2rem] border shadow-[0_40px_120px_rgba(0,0,0,0.32)] sm:min-h-[500px] lg:order-1 lg:min-h-[680px]">
           <CinematicScene />
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(5,5,5,0.2)_62%,rgba(5,5,5,0.92)_100%)]" />
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(7,11,20,0.2)_62%,rgba(7,11,20,0.92)_100%)]" />
           <div className="absolute inset-x-0 bottom-0 p-6 sm:p-9 lg:p-12">
             <motion.div
               initial={reduceMotion ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.35, duration: 0.7 }}
             >
-              <p className="mb-4 inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em] text-white">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-white" />
+              <p className="customer-login-kicker mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em]">
+                <span className="customer-login-kicker-dot h-1.5 w-1.5 animate-pulse rounded-full" />
                 Your digital workspace
               </p>
               <h1 className="max-w-3xl text-4xl font-bold leading-[1.05] tracking-[-0.045em] text-white sm:text-6xl lg:text-[4.6rem]">
                 Everything you need.
-                <span className="block bg-gradient-to-r from-white via-[#BDBDBD] to-[#777777] bg-clip-text text-transparent">
+                <span className="customer-login-hero-gradient block">
                   One secure place.
                 </span>
               </h1>
@@ -420,7 +433,7 @@ export function CustomerLoginExperience() {
               <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-xs text-slate-400">
                 {["Private account isolation", "Verified payments", "Real-time project access"].map((item) => (
                   <span key={item} className="flex items-center gap-2">
-                    <Check className="h-3.5 w-3.5 text-white" />
+                    <Check className="customer-login-accent-blue h-3.5 w-3.5" />
                     {item}
                   </span>
                 ))}
@@ -429,28 +442,30 @@ export function CustomerLoginExperience() {
           </div>
         </div>
 
-        <motion.section
-          initial={reduceMotion ? false : { opacity: 0, x: 32 }}
-          animate={{ opacity: 1, x: 0 }}
-          transition={{ duration: 0.8, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
-          className="customer-login-reveal relative mx-auto w-full max-w-xl rounded-[2rem] border border-white/10 bg-[#111111]/85 p-6 shadow-[0_35px_100px_rgba(0,0,0,0.55),0_0_70px_rgba(255,255,255,0.035)] backdrop-blur-2xl sm:p-9"
-        >
-          <div className="absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white/70 to-transparent" />
+        <section className="customer-login-card order-1 relative mx-auto w-full max-w-xl rounded-[2rem] border p-6 shadow-[0_35px_100px_rgba(0,0,0,0.55),0_0_70px_rgba(22,119,255,0.07)] backdrop-blur-2xl lg:order-2 sm:p-9">
+          <div className="customer-login-card-highlight absolute inset-x-10 top-0 h-px" />
           <div className="mb-8">
             <span className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.22em] text-white">
-              <Fingerprint className="h-4 w-4" />
+              <Fingerprint className="customer-login-accent-violet h-4 w-4" />
               Customer access
             </span>
             <h2 className="mt-3 text-3xl font-bold tracking-tight text-white sm:text-4xl">
-              Welcome back
+              Welcome Back.
             </h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">
-              Sign in to continue to your private workspace.
+              Your digital journey starts here. Sign in to explore software, manage your orders and track your projects.
             </p>
           </div>
 
           {(error || reasonMessage) && (
-            <div role="alert" className="mb-5 rounded-xl border border-rose-400/25 bg-rose-400/[0.07] px-4 py-3 text-sm leading-6 text-rose-100">
+            <div
+              role={error || !isSuccessMessage ? "alert" : "status"}
+              className={`customer-login-feedback mb-5 rounded-xl border px-4 py-3 text-sm leading-6 ${
+                error || !isSuccessMessage
+                  ? "customer-login-feedback-error"
+                  : "customer-login-feedback-success"
+              }`}
+            >
               {error ?? reasonMessage}
             </div>
           )}
@@ -459,10 +474,10 @@ export function CustomerLoginExperience() {
             type="button"
             onClick={handleGoogle}
             disabled={loading !== null}
-            className="customer-login-button group flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-black/50 px-4 py-3.5 text-sm font-semibold text-white transition hover:border-white/60 hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-60"
+            className="customer-login-button customer-login-google group flex w-full items-center justify-center gap-3 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-3.5 text-sm font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-60"
           >
             {loading === "google" ? (
-              <Loader2 className="h-4 w-4 animate-spin text-white" />
+              <Loader2 className="customer-login-accent-blue h-4 w-4 animate-spin" />
             ) : (
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z" />
@@ -484,14 +499,13 @@ export function CustomerLoginExperience() {
           <form onSubmit={handleEmail} className="space-y-5">
             <label className="block">
               <span className="mb-2 block text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
-                Account email
+                Email address
               </span>
               <input
                 type="email"
+                name="email"
                 required
                 autoComplete="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
                 className="customer-login-input"
               />
             </label>
@@ -499,17 +513,16 @@ export function CustomerLoginExperience() {
             <label className="block">
               <span className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
                 Password
-                <Link href="/auth/forgot-password?portal=CUSTOMER" className="normal-case tracking-normal text-white hover:text-[#BDBDBD]">
+                <Link href="/customer/forgot-password" className="customer-login-link normal-case tracking-normal">
                   Forgot password?
                 </Link>
               </span>
               <span className="relative block">
                 <input
                   type={showPassword ? "text" : "password"}
+                  name="password"
                   required
                   autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
                   className="customer-login-input pr-12"
                 />
                 <button
@@ -523,6 +536,19 @@ export function CustomerLoginExperience() {
               </span>
             </label>
 
+            <div className="flex items-center justify-between gap-4 text-sm">
+              <label className="inline-flex cursor-pointer items-center gap-2.5 text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(event) => setRememberMe(event.target.checked)}
+                  className="h-4 w-4 rounded border-white/20 bg-[#070B14] accent-[#1677FF] focus:ring-[#1677FF]"
+                />
+                Remember me
+              </label>
+              <span className="text-xs text-slate-500">30-day session</span>
+            </div>
+
             <button
               type="submit"
               disabled={loading !== null}
@@ -533,23 +559,23 @@ export function CustomerLoginExperience() {
               ) : (
                 <LockKeyhole className="h-4 w-4" />
               )}
-              Enter your workspace
+              Sign In
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
             </button>
           </form>
 
           <p className="mt-7 text-center text-sm text-slate-500">
             New to NEXORA?{" "}
-            <Link href="/customer/register" className="font-semibold text-white hover:text-[#BDBDBD]">
-              Create a customer account
+            <Link href="/customer/register" className="customer-login-link font-semibold">
+              Create Account
             </Link>
           </p>
 
           <div className="mt-7 flex items-center justify-center gap-2 border-t border-white/[0.07] pt-6 text-[11px] text-slate-600">
-            <ShieldCheck className="h-3.5 w-3.5 text-white" />
+            <ShieldCheck className="customer-login-accent-blue h-3.5 w-3.5" />
             Protected by server-verified access controls
           </div>
-        </motion.section>
+        </section>
       </section>
     </main>
   );

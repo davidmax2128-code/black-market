@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import QRCode from "qrcode";
 import { z } from "zod";
 import { PORTAL_CONFIG, ROLE_TO_DEFAULT_PORTAL } from "@/lib/auth/constants";
@@ -43,7 +44,24 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
-
+  if (context.role === "WORKER" && context.employeeStatus !== "ACTIVE") {
+    return NextResponse.json(
+      { error: "Worker access is inactive.", code: "EMPLOYEE_INACTIVE" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "WORKER") {
+    return NextResponse.json(
+      { error: "TOTP enrollment is not available for Worker accounts.", code: "WORKER_MFA_DISABLED" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "FINANCE") {
+    return NextResponse.json(
+      { error: "Finance accounts use passkeys instead of TOTP.", code: "FINANCE_PASSKEY_REQUIRED" },
+      { status: 403 }
+    );
+  }
   const body = await request.json().catch(() => null);
   const parsed = enrollSchema.safeParse(body);
   if (!parsed.success) {
@@ -67,7 +85,8 @@ export async function POST(request: Request) {
     }
 
     const friendlyName =
-      parsed.data.friendlyName ?? `NEXORA Authenticator (${context.email})`;
+      parsed.data.friendlyName ??
+      `NEXORA Authenticator - ${randomUUID().slice(0, 12)}`;
 
     const { data: enrollData, error: enrollError } =
       await supabase.auth.mfa.enroll({

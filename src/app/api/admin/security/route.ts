@@ -38,6 +38,7 @@ export async function GET() {
     { data: alerts },
     { data: auditLogs },
     { data: recoveryRequests },
+    { data: financePasskeys },
   ] = await Promise.all([
     adminClient
       .from("profiles")
@@ -80,10 +81,25 @@ export async function GET() {
       .select("*")
       .order("created_at", { ascending: false })
       .limit(50),
+    adminClient
+      .from("finance_passkeys")
+      .select("user_id")
+      .order("created_at", { ascending: false }),
   ]);
 
+  const financePasskeyCounts = new Map<string, number>();
+  for (const passkey of financePasskeys ?? []) {
+    financePasskeyCounts.set(
+      passkey.user_id,
+      (financePasskeyCounts.get(passkey.user_id) ?? 0) + 1
+    );
+  }
+
   return NextResponse.json({
-    employees: employees ?? [],
+    employees: (employees ?? []).map((employee) => ({
+      ...employee,
+      finance_passkey_count: financePasskeyCounts.get(employee.id) ?? 0,
+    })),
     sessions: sessions ?? [],
     loginEvents: loginEvents ?? [],
     invitations: invitations ?? [],
@@ -97,8 +113,8 @@ const securityActionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("invite_employee"),
     email: z.string().email(),
-    fullName: z.string().min(2).max(100),
-    assignedRole: z.enum(["ADMIN", "FINANCE", "HR", "WORKER", "SUPER_ADMIN"]),
+    fullName: z.string().trim().min(2).max(100),
+    assignedRole: z.enum(["ADMIN", "FINANCE", "WORKER", "SUPER_ADMIN"]),
     department: z.string().max(80).optional(),
     jobTitle: z.string().max(80).optional(),
     workspaceDomainHint: z.string().max(80).optional(),
@@ -115,7 +131,6 @@ const securityActionSchema = z.discriminatedUnion("action", [
       "SUPER_ADMIN",
       "ADMIN",
       "FINANCE",
-      "HR",
       "WORKER",
       "CUSTOMER",
     ]),
@@ -361,6 +376,28 @@ export async function POST(request: Request) {
     }
 
     case "reset_employee_mfa": {
+      const { data: targetRole, error: targetRoleError } = await adminClient
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", payload.targetUserId)
+        .maybeSingle();
+
+      if (targetRoleError) {
+        return NextResponse.json(
+          { error: "Unable to verify the target employee role." },
+          { status: 500 }
+        );
+      }
+      if (
+        !targetRole ||
+        !["ADMIN", "FINANCE", "WORKER"].includes(targetRole.role)
+      ) {
+        return NextResponse.json(
+          { error: "MFA or passkeys can only be reset for staff accounts." },
+          { status: 400 }
+        );
+      }
+
       const res = await initiateAdminMfaReset(adminClient, {
         actorId: context.userId,
         targetUserId: payload.targetUserId,

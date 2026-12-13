@@ -2,19 +2,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { InMemorySupabaseMock, buildAuthContext } from "./helpers/mock-supabase";
 import { resetRateLimitForTests } from "@/lib/auth/security-utils";
+import { SUPER_ADMIN_EMAIL } from "@/lib/auth/constants";
 
 vi.mock("server-only", () => ({}));
 
 const mfaState = {
   db: new InMemorySupabaseMock(),
   authContext: buildAuthContext({
-    userId: "staff-1",
-    role: "ADMIN",
+    userId: "sa-1",
+    email: SUPER_ADMIN_EMAIL,
+    role: "SUPER_ADMIN",
     aal: "aal1",
     hasVerifiedTotpFactor: false,
   }),
   verifyShouldFail: false,
   challengeShouldFail: false,
+  enrollmentFriendlyNames: [] as string[],
   factorsList: [{ id: "factor-1", status: "verified" }] as Array<{
     id: string;
     status: string;
@@ -43,16 +46,19 @@ vi.mock("@/lib/supabase/server", () => ({
           error: null,
         }),
         unenroll: async () => ({ error: null }),
-        enroll: async () => ({
-          data: {
-            id: "factor-new-1",
-            totp: {
-              uri: "otpauth://totp/NEXORA:staff-1?secret=JBSWY3DPEHPK3PXP&issuer=NEXORA",
-              secret: "JBSWY3DPEHPK3PXP",
+        enroll: async (options: { friendlyName?: string }) => {
+          mfaState.enrollmentFriendlyNames.push(options.friendlyName ?? "");
+          return {
+            data: {
+              id: "factor-new-1",
+              totp: {
+                uri: "otpauth://totp/NEXORA:staff-1?secret=JBSWY3DPEHPK3PXP&issuer=NEXORA",
+                secret: "JBSWY3DPEHPK3PXP",
+              },
             },
-          },
-          error: null,
-        }),
+            error: null,
+          };
+        },
         challenge: async () =>
           mfaState.challengeShouldFail
             ? { data: null, error: { message: "Challenge expired" } }
@@ -77,11 +83,19 @@ import {
 import { revokeSingleSession, validateAndTouchSession } from "@/lib/auth/session";
 import { sha256Hex } from "@/lib/auth/security-utils";
 
-describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
+describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
   beforeEach(() => {
     mfaState.db = new InMemorySupabaseMock();
+    mfaState.authContext = buildAuthContext({
+      userId: "sa-1",
+      email: SUPER_ADMIN_EMAIL,
+      role: "SUPER_ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+    });
     mfaState.verifyShouldFail = false;
     mfaState.challengeShouldFail = false;
+    mfaState.enrollmentFriendlyNames = [];
     mfaState.factorsList = [{ id: "factor-1", status: "verified" }];
     resetRateLimitForTests();
     mfaState.db.tables.profiles.push({
@@ -92,32 +106,135 @@ describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
     });
   });
 
-  it("enforces staff AAL2 and denies staff access at AAL1 or missing MFA factor", () => {
+  it("requires enrolled TOTP and AAL2 for staff but not Workers", () => {
     const missingMfaStaff = buildAuthContext({
       role: "WORKER",
       aal: "aal1",
       hasVerifiedTotpFactor: false,
+      requireMfaReset: true,
     });
     const d1 = evaluateAuthorization(missingMfaStaff, { portal: "WORKER" });
-    expect(d1.allowed).toBe(false);
-    if (!d1.allowed) expect(d1.code).toBe("MFA_ENROLLMENT_REQUIRED");
+    expect(d1).toMatchObject({ allowed: true });
 
-    const aal1Staff = buildAuthContext({
+    const adminAtAal1 = buildAuthContext({
+      role: "ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+      requireMfaReset: true,
+    });
+    expect(evaluateAuthorization(adminAtAal1, { portal: "ADMIN" })).toMatchObject({
+      allowed: false,
+      code: "MFA_ENROLLMENT_REQUIRED",
+    });
+
+    const adminWithMfaAtAal1 = buildAuthContext({
+      role: "ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: true,
+    });
+    expect(
+      evaluateAuthorization(adminWithMfaAtAal1, { portal: "ADMIN" })
+    ).toMatchObject({ allowed: false, code: "MFA_VERIFICATION_REQUIRED" });
+
+    const superAdminWithoutMfa = buildAuthContext({
+      email: SUPER_ADMIN_EMAIL,
+      role: "SUPER_ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+    });
+    const d2 = evaluateAuthorization(superAdminWithoutMfa, {
+      portal: "SUPER_ADMIN",
+    });
+    expect(d2.allowed).toBe(false);
+    if (!d2.allowed) expect(d2.code).toBe("MFA_ENROLLMENT_REQUIRED");
+
+    const superAdminWithMfa = buildAuthContext({
+      email: SUPER_ADMIN_EMAIL,
+      role: "SUPER_ADMIN",
+      aal: "aal2",
+      hasVerifiedTotpFactor: true,
+    });
+    const d3 = evaluateAuthorization(superAdminWithMfa, {
+      portal: "SUPER_ADMIN",
+    });
+    expect(d3.allowed).toBe(true);
+  });
+
+  it("blocks Worker TOTP enrollment while allowing Admin enrollment", async () => {
+    mfaState.authContext = buildAuthContext({
+      userId: "worker-1",
+      role: "WORKER",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+    });
+
+    const enrollRes = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(enrollRes.status).toBe(403);
+    expect(await enrollRes.json()).toMatchObject({
+      code: "WORKER_MFA_DISABLED",
+    });
+    const verifyRes = await verifyPost(
+      new Request("http://localhost:3000/api/auth/mfa/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "totp", code: "123456" }),
+      })
+    );
+    expect(verifyRes.status).toBe(403);
+    expect(await verifyRes.json()).toMatchObject({
+      code: "WORKER_MFA_DISABLED",
+    });
+
+    mfaState.authContext = buildAuthContext({
+      userId: "admin-1",
+      role: "ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: false,
+    });
+    const adminEnrollRes = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(adminEnrollRes.status).toBe(200);
+
+    mfaState.authContext = buildAuthContext({
+      userId: "finance-1",
       role: "FINANCE",
       aal: "aal1",
       hasVerifiedTotpFactor: true,
     });
-    const d2 = evaluateAuthorization(aal1Staff, { portal: "FINANCE" });
-    expect(d2.allowed).toBe(false);
-    if (!d2.allowed) expect(d2.code).toBe("MFA_VERIFICATION_REQUIRED");
-
-    const aal2Staff = buildAuthContext({
-      role: "FINANCE",
-      aal: "aal2",
-      hasVerifiedTotpFactor: true,
+    const financeEnrollRes = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(financeEnrollRes.status).toBe(403);
+    expect(await financeEnrollRes.json()).toMatchObject({
+      code: "FINANCE_PASSKEY_REQUIRED",
     });
-    const d3 = evaluateAuthorization(aal2Staff, { portal: "FINANCE" });
-    expect(d3.allowed).toBe(true);
+
+    const financeVerifyRes = await verifyPost(
+      new Request("http://localhost:3000/api/auth/mfa/verify", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ mode: "totp", code: "123456" }),
+      })
+    );
+    expect(financeVerifyRes.status).toBe(403);
+    expect(await financeVerifyRes.json()).toMatchObject({
+      code: "FINANCE_PASSKEY_REQUIRED",
+    });
   });
 
   it("completes first-time MFA enrollment with QR, secret, and hashed single-use recovery codes", async () => {
@@ -131,6 +248,17 @@ describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
     const startJson = await startRes.json();
     expect(startJson.qrCodeDataUrl).toContain("data:image/png;base64");
     expect(startJson.secret).toBe("JBSWY3DPEHPK3PXP");
+
+    const retryRes = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(retryRes.status).toBe(200);
+    expect(mfaState.enrollmentFriendlyNames).toHaveLength(2);
+    expect(new Set(mfaState.enrollmentFriendlyNames).size).toBe(2);
 
     const verifyReq = new Request("http://localhost:3000/api/auth/mfa/enroll", {
       method: "POST",
@@ -199,7 +327,7 @@ describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
     expect(missingRes.status).toBe(403);
   });
 
-  it("supports single-use MFA recovery codes and Super Admin MFA reset + session revocation", async () => {
+  it("supports recovery codes and Super Admin removal of legacy employee MFA", async () => {
     const adminClient = mfaState.db as unknown as SupabaseClient;
     const codes = await issueRecoveryCodesForUser(adminClient, {
       userId: "staff-1",
@@ -228,6 +356,11 @@ describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
       idle_timeout_at: new Date(Date.now() + 60_000).toISOString(),
       expires_at: new Date(Date.now() + 3600_000).toISOString(),
     });
+    mfaState.db.tables.finance_passkeys.push({
+      id: "finance-passkey-1",
+      user_id: "staff-1",
+      credential_id: "credential-1",
+    });
 
     const resetRes = await initiateAdminMfaReset(adminClient, {
       actorId: "sa-1",
@@ -236,7 +369,9 @@ describe("MODULE 12 — MANDATORY TOTP MFA & SESSION SECURITY", () => {
     });
     expect(resetRes.ok).toBe(true);
     expect(resetRes.deletedFactors).toBe(1);
+    expect(mfaState.db.tables.finance_passkeys).toHaveLength(0);
     expect(mfaState.db.tables.active_sessions[0].revoked_at).toBeTruthy();
+    expect(mfaState.db.tables.profiles[0].require_mfa_reset).toBe(false);
 
     await revokeSingleSession(adminClient, {
       sessionId: "sess-rev-1",

@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { PORTAL_CONFIG } from "@/lib/auth/constants";
 import {
   redeemStaffInvitation,
   validateInvitationToken,
@@ -92,6 +93,6 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     assignedRole: redemption.assignedRole,
-    redirectTo: `/auth/mfa/enroll?portal=${redemption.portal}`,
+    redirectTo: PORTAL_CONFIG[redemption.portal].dashboardPath,
   });
 }

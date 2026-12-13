@@ -41,7 +41,24 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
-
+  if (context.role === "WORKER" && context.employeeStatus !== "ACTIVE") {
+    return NextResponse.json(
+      { error: "Worker access is inactive.", code: "EMPLOYEE_INACTIVE" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "WORKER") {
+    return NextResponse.json(
+      { error: "TOTP verification is not available for Worker accounts.", code: "WORKER_MFA_DISABLED" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "FINANCE") {
+    return NextResponse.json(
+      { error: "Finance accounts use passkeys instead of TOTP.", code: "FINANCE_PASSKEY_REQUIRED" },
+      { status: 403 }
+    );
+  }
   const body = await request.json().catch(() => null);
   const parsed = verifySchema.safeParse(body);
   if (!parsed.success) {
@@ -95,7 +112,7 @@ export async function POST(request: Request) {
       );
     }
 
-    // Recovery code verified: for staff, require re-enrollment of TOTP factor so AAL2 is preserved
+    // Recovery-code recovery requires a fresh factor before returning to the portal.
     await adminClient
       .from("profiles")
       .update({ require_mfa_reset: true })
@@ -114,7 +131,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       ok: true,
-      redirectTo: `/auth/mfa/enroll?portal=${defaultPortal}&reason=recovery_reenroll`,
+      redirectTo: `/auth/mfa/enroll?portal=${context.role === "SUPER_ADMIN" ? context.role : defaultPortal}&reason=recovery_reenroll`,
     });
   }
 
