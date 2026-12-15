@@ -6,11 +6,12 @@ import { checkRateLimit, isAllowedOrigin } from "@/lib/auth/security-utils";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { compareReceiptEvidence, extractGpayReceipt } from "@/lib/payments/gemini-receipt";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getOptionalEnv } from "@/lib/env";
 
 const MAX_RECEIPT_BYTES = 5 * 1024 * 1024;
 const depositSchema = z.object({
   amountCents: z.coerce.number().int().positive().max(10_000_000),
-  utr: z.string().trim().min(6).max(80),
+  utr: z.string().trim().min(6).max(80).transform((value) => value.toUpperCase()),
   geminiConsent: z.literal("true"),
 });
 
@@ -73,7 +74,11 @@ export async function POST(request: Request) {
   }
 
   const userId = decision.context.userId;
-  const rateCheck = checkRateLimit(`wallet-deposit:${userId}`, 5, 10 * 60 * 1000);
+  const rateCheck = await checkRateLimit(
+    `wallet-deposit:${userId}`,
+    5,
+    10 * 60 * 1000
+  );
   if (!rateCheck.allowed) {
     return NextResponse.json(
       { error: "Too many top-up submissions. Please try again later." },
@@ -108,7 +113,8 @@ export async function POST(request: Request) {
     );
   }
 
-  const recipientUpiId = process.env.NEXT_PUBLIC_UPI_ID?.trim();
+  const env = getOptionalEnv();
+  const recipientUpiId = env.NEXT_PUBLIC_UPI_ID?.trim();
   if (!recipientUpiId) {
     return NextResponse.json(
       { error: "Google Pay top-ups are unavailable until the recipient UPI ID is configured." },
@@ -153,7 +159,7 @@ export async function POST(request: Request) {
   }
 
   const checkedAt = new Date().toISOString();
-  const geminiApiKey = process.env.GEMINI_API_KEY?.trim();
+  const geminiApiKey = env.GEMINI_API_KEY?.trim();
   let aiReview: AiReview = {
     provider: "gemini",
     status: geminiApiKey ? "UNAVAILABLE" : "NOT_CONFIGURED",
@@ -238,10 +244,29 @@ export async function POST(request: Request) {
     .select("id")
     .single();
 
-  if (insertError) {
+  if (insertError || !transaction?.id) {
     const { error: cleanupError } = await adminClient.storage
       .from("nexora-project-files")
       .remove([proofPath]);
+    if (insertError?.code === "23505") {
+      if (cleanupError) {
+        console.error("Duplicate deposit receipt cleanup failed.", {
+          userId,
+          transactionCode: insertError.code,
+          cleanupCode: cleanupError.name,
+        });
+      }
+      return NextResponse.json(
+        {
+          error: "This payment reference has already been submitted.",
+          code: "DUPLICATE_UTR",
+        },
+        { status: 409 }
+      );
+    }
+    if (!insertError) {
+      console.error("Wallet deposit insert returned no transaction.", { userId });
+    }
     return NextResponse.json(
       {
         error: cleanupError

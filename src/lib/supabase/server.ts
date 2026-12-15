@@ -6,11 +6,13 @@ import {
 } from "@/lib/auth/constants";
 import { getAppUrl } from "@/lib/auth/security-utils";
 import { getSupabasePublicKey } from "@/lib/supabase/config";
+import { getPublicEnv } from "@/lib/public-env";
+import { getOptionalEnv } from "@/lib/env";
 
 export async function createSupabaseServerClient(clientOptions?: {
   rememberCustomerSession?: boolean;
 }) {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const { NEXT_PUBLIC_SUPABASE_URL: url } = getPublicEnv();
   const anonKey = getSupabasePublicKey();
 
   if (!url || !anonKey) {
@@ -20,9 +22,10 @@ export async function createSupabaseServerClient(clientOptions?: {
   }
 
   const cookieStore = await cookies();
+  const env = getOptionalEnv();
   const isSecure =
     getAppUrl("").startsWith("https://") &&
-    process.env.NODE_ENV === "production";
+    env.NODE_ENV === "production";
   const rememberCookie = cookieStore.get(CUSTOMER_REMEMBER_COOKIE);
   const rememberCustomerSession =
     clientOptions?.rememberCustomerSession ??

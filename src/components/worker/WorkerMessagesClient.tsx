@@ -257,7 +257,7 @@ export function WorkerMessagesClient({
               className="rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-xs text-white"
             >
               <option value="CUSTOMER">Customer-visible</option>
-              <option value="ADMIN_WORKER">Private to NEXORA team</option>
+              <option value="ADMIN_WORKER">Private to Black Market team</option>
             </select>
           </div>
           <div className="flex items-end gap-2">

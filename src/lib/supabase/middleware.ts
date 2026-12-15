@@ -5,11 +5,12 @@ import {
   CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
   PORTAL_CONFIG,
   ROLE_TO_DEFAULT_PORTAL,
-  isAuthorizedSuperAdminEmail,
   isStaffRole,
 } from "@/lib/auth/constants";
+import { isAuthorizedSuperAdminEmail } from "@/lib/auth/super-admin";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getSupabasePublicKey } from "@/lib/supabase/config";
+import { getOptionalEnv } from "@/lib/env";
 import type { AppRole, PortalType } from "@/lib/types/auth";
 
 const NEXORA_SESSION_COOKIE = "nexora_sid";
@@ -70,7 +71,7 @@ export async function updateSessionAndEnforcePortals(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
   const { pathname } = request.nextUrl;
 
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const url = getOptionalEnv().NEXT_PUBLIC_SUPABASE_URL;
   const anonKey = getSupabasePublicKey();
   if (!url || !anonKey) {
     return supabaseResponse;

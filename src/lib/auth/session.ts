@@ -5,12 +5,13 @@ import {
   CUSTOMER_REMEMBER_COOKIE,
   CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
   ROLE_PERMISSIONS_MATRIX,
-  SESSION_POLICY,
   isStaffRole,
 } from "@/lib/auth/constants";
+import { SESSION_POLICY } from "@/lib/auth/session-policy";
 import { generateSecureToken, sha256Hex } from "@/lib/auth/security-utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getOptionalEnv } from "@/lib/env";
 import type {
   AalLevel,
   AppRole,
@@ -74,7 +75,7 @@ export async function registerActiveSession(
       const cookieStore = await cookies();
       cookieStore.set(NEXORA_SESSION_COOKIE, rawSessionToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: getOptionalEnv().NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
         maxAge: sessionLifetimeSeconds,

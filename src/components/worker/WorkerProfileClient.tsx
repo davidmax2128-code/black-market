@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Image from "next/image";
 import { BadgeCheck, Camera, CircleUserRound, LoaderCircle, ShieldCheck } from "lucide-react";
 
 interface WorkerProfileData {
@@ -141,7 +142,15 @@ export function WorkerProfileClient() {
       <header className="nexora-card flex flex-col gap-5 rounded-2xl p-6 sm:flex-row sm:items-center">
         <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border border-cyan-300/30 bg-cyan-300/10">
           {avatarUrl ? (
-            <img className="h-full w-full object-cover" src={avatarUrl} alt={`${data.profile.full_name || "Worker"} profile`} referrerPolicy="no-referrer" />
+            <Image
+              className="h-full w-full object-cover"
+              src={avatarUrl}
+              alt={`${data.profile.full_name || "Worker"} profile`}
+              referrerPolicy="no-referrer"
+              width={80}
+              height={80}
+              unoptimized
+            />
           ) : data.profile.full_name ? (
             <span className="text-2xl font-bold text-cyan-200">
               {data.profile.full_name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase()}

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -36,7 +37,7 @@ export async function POST(request: Request) {
     .eq("id", parsed.data.projectId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/admin/projects/messages", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
     { p_user_id: decision.context.userId, p_project_id: project.id }
   );
   if (rateError) {
-    return NextResponse.json({ error: rateError.message }, { status: 500 });
+    return apiErrorResponse(rateError, "api/admin/projects/messages", 500);
   }
   if (!rateAllowed) {
     return NextResponse.json(
@@ -65,7 +66,7 @@ export async function POST(request: Request) {
     .select("id, project_id, sender_id, message_type, body, created_at")
     .single();
   if (messageError) {
-    return NextResponse.json({ error: messageError.message }, { status: 500 });
+    return apiErrorResponse(messageError, "api/admin/projects/messages", 500);
   }
   const recipientId = parsed.data.messageType === "CUSTOMER"
     ? project.customer_id
@@ -83,7 +84,7 @@ export async function POST(request: Request) {
         body: project.title,
       }, { onConflict: "recipient_id,event_key", ignoreDuplicates: true });
     if (notificationError) {
-      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+      return apiErrorResponse(notificationError, "api/admin/projects/messages", 500);
     }
   }
   return NextResponse.json({ message }, { status: 201 });

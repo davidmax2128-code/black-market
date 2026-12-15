@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
+import { motion } from "framer-motion";
 import {
   AlertTriangle,
   Building2,
@@ -17,10 +17,13 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { getPasswordStrength } from "@/lib/auth/password-strength";
+import { MOTION_TOKENS } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/use-motion-safe";
 
 export default function CustomerRegisterPage() {
   const router = useRouter();
-  const reduceMotion = useReducedMotion();
+  const { reducedMotion: reduceMotion } = useMotionSafe();
   const [fullName, setFullName] = useState("");
   const [companyName, setCompanyName] = useState("");
   const [email, setEmail] = useState("");
@@ -31,6 +34,7 @@ export default function CustomerRegisterPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+  const passwordStrength = getPasswordStrength(password);
 
   async function handleGoogleSignup() {
     setError(null);
@@ -98,7 +102,7 @@ export default function CustomerRegisterPage() {
             <Building2 className="h-4 w-4" />
           </span>
           <span>
-            <strong>NEXORA</strong>
+            <strong>Black Market</strong>
             <small>Digital Studio</small>
           </span>
         </Link>
@@ -113,7 +117,12 @@ export default function CustomerRegisterPage() {
           <motion.div
             initial={reduceMotion ? false : { opacity: 0, y: 18 }}
             animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.65, ease: [0.22, 1, 0.36, 1] }}
+            transition={{
+              duration: reduceMotion
+                ? MOTION_TOKENS.duration.instant
+                : MOTION_TOKENS.duration.hero,
+              ease: MOTION_TOKENS.easing.standard,
+            }}
             className="customer-register-showcase-copy"
           >
             <span className="customer-register-kicker">
@@ -163,7 +172,13 @@ export default function CustomerRegisterPage() {
             <motion.div
               initial={reduceMotion ? false : { opacity: 0, x: -18 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.55, delay: 0.5 }}
+              transition={{
+                duration: reduceMotion
+                  ? MOTION_TOKENS.duration.instant
+                  : MOTION_TOKENS.duration.reveal,
+                delay: MOTION_TOKENS.duration.standard * 2,
+                ease: MOTION_TOKENS.easing.standard,
+              }}
               className="customer-register-float-card customer-register-float-card-one"
             >
               <span className="customer-register-float-icon">
@@ -178,7 +193,13 @@ export default function CustomerRegisterPage() {
             <motion.div
               initial={reduceMotion ? false : { opacity: 0, x: 18 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.55, delay: 0.65 }}
+              transition={{
+                duration: reduceMotion
+                  ? MOTION_TOKENS.duration.instant
+                  : MOTION_TOKENS.duration.reveal,
+                delay: MOTION_TOKENS.duration.hero,
+                ease: MOTION_TOKENS.easing.standard,
+              }}
               className="customer-register-float-card customer-register-float-card-two"
             >
               <span className="customer-register-float-avatar">N</span>
@@ -204,7 +225,13 @@ export default function CustomerRegisterPage() {
         <motion.section
           initial={reduceMotion ? false : { opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+          transition={{
+            duration: reduceMotion
+              ? MOTION_TOKENS.duration.instant
+              : MOTION_TOKENS.duration.cinematic,
+            delay: MOTION_TOKENS.duration.micro,
+            ease: MOTION_TOKENS.easing.standard,
+          }}
           className="customer-register-form-panel"
         >
           <div className="customer-register-form-card">
@@ -213,7 +240,7 @@ export default function CustomerRegisterPage() {
                 Start your workspace
               </span>
               <h1>Create your account</h1>
-              <p>Set up your NEXORA customer account in a few steps.</p>
+              <p>Set up your Black Market customer account in a few steps.</p>
             </div>
 
             {error && (
@@ -345,6 +372,7 @@ export default function CustomerRegisterPage() {
                     minLength={10}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    aria-describedby="register-password-feedback"
                   />
                   <button
                     type="button"
@@ -357,6 +385,37 @@ export default function CustomerRegisterPage() {
                       <Eye className="h-4 w-4" />
                     )}
                   </button>
+                </div>
+                <p
+                  id="register-password-feedback"
+                  className="mt-2 text-xs text-slate-400"
+                  aria-live="polite"
+                >
+                  Password strength: {passwordStrength.label}. Use at least 10
+                  characters with a mix of letters, numbers, and symbols.
+                </p>
+                <div
+                  className="mt-2 flex gap-1"
+                  role="img"
+                  aria-label={`Password strength: ${passwordStrength.label}`}
+                >
+                  {Array.from({ length: 5 }, (_, index) => (
+                    <span
+                      key={index}
+                      aria-hidden="true"
+                      className={`h-1 flex-1 rounded-full ${
+                        index < passwordStrength.score
+                          ? passwordStrength.score <= 1
+                            ? "bg-red-400"
+                            : passwordStrength.score === 2
+                              ? "bg-orange-300"
+                              : passwordStrength.score <= 4
+                                ? "bg-amber-300"
+                                : "bg-emerald-300"
+                          : "bg-white/10"
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
 

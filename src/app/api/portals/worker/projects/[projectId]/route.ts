@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -24,7 +25,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/projects/[projectId]", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -87,7 +88,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     requirementsResult,
   ].find((result) => result.error);
   if (failed?.error) {
-    return NextResponse.json({ error: failed.error.message }, { status: 500 });
+    return apiErrorResponse(failed.error, "api/portals/worker/projects/[projectId]", 500);
   }
   const attachments = Array.isArray(requirementsResult.data?.customer_attachments)
     ? requirementsResult.data.customer_attachments as Array<{
@@ -103,9 +104,11 @@ export async function GET(_request: Request, { params }: RouteContext) {
       const { data: signed, error: signedError } = await supabase.storage
         .from("nexora-private-files")
         .createSignedUrl(attachment.filePath, 60, { download: attachment.fileName });
-      return signedError
-        ? { error: signedError.message, attachment: null }
-        : { error: null, attachment: {
+      if (signedError) {
+        console.error("[api/portals/worker/projects/[projectId]]", signedError);
+        return { error: "Could not create a signed file URL.", attachment: null };
+      }
+      return { error: null, attachment: {
         id: attachment.fileId,
         fileName: attachment.fileName,
         kind: attachment.kind,
@@ -116,9 +119,9 @@ export async function GET(_request: Request, { params }: RouteContext) {
   );
   const attachmentUrlError = attachmentUrlResults.find((result) => result.error);
   if (attachmentUrlError?.error) {
-    return NextResponse.json(
-      { error: `Could not create a reference-file URL: ${attachmentUrlError.error}` },
-      { status: 500 }
+    return apiErrorResponse(
+      attachmentUrlError.error,
+      "api/portals/worker/projects/[projectId]"
     );
   }
   const signedAttachments = attachmentUrlResults.flatMap((result) =>

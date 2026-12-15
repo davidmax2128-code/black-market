@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -26,7 +27,7 @@ export async function GET() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/worker/projects", 500);
   }
   if (!projects?.length) {
     return NextResponse.json({ projects: [] });
@@ -55,7 +56,7 @@ export async function GET() {
     (result) => result.error
   );
   if (errorResult?.error) {
-    return NextResponse.json({ error: errorResult.error.message }, { status: 500 });
+    return apiErrorResponse(errorResult.error, "api/portals/worker/projects", 500);
   }
 
   const tasksByProject = new Map<string, typeof tasksResult.data>();
@@ -129,7 +130,7 @@ export async function PATCH(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/projects", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -146,7 +147,7 @@ export async function PATCH(request: Request) {
     .select("id, project_id, title, body, status, created_at")
     .single();
   if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+    return apiErrorResponse(updateError, "api/portals/worker/projects", 500);
   }
 
   const { data: administrators, error: adminsError } = await supabase
@@ -154,7 +155,7 @@ export async function PATCH(request: Request) {
     .select("user_id")
     .in("role", ["ADMIN", "SUPER_ADMIN"]);
   if (adminsError) {
-    return NextResponse.json({ error: adminsError.message }, { status: 500 });
+    return apiErrorResponse(adminsError, "api/portals/worker/projects", 500);
   }
 
   if (administrators?.length) {
@@ -170,7 +171,7 @@ export async function PATCH(request: Request) {
         }))
       );
     if (notificationError) {
-      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+      return apiErrorResponse(notificationError, "api/portals/worker/projects", 500);
     }
   }
 
@@ -183,7 +184,7 @@ export async function PATCH(request: Request) {
       details: { update_id: update.id },
     });
   if (activityError) {
-    return NextResponse.json({ error: activityError.message }, { status: 500 });
+    return apiErrorResponse(activityError, "api/portals/worker/projects", 500);
   }
 
   return NextResponse.json({ update }, { status: 201 });

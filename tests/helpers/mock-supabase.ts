@@ -81,7 +81,7 @@ class InMemoryQueryBuilder {
     this.rows = rows;
   }
 
-  select(_cols?: string, _opts?: Record<string, unknown>) {
+  select() {
     if (this.op === "select") {
       return this;
     }

@@ -1,11 +1,25 @@
 import { CustomerWorkspaceClient } from "@/components/customer/CustomerWorkspaceClient";
+import { getOptionalEnv } from "@/lib/env";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/portals/PortalShell";
+import {
+  isCustomerWorkspaceTab,
+  type CustomerWorkspaceTab,
+} from "@/lib/customer/navigation";
 
 export const dynamic = "force-dynamic";
 
-export default async function CustomerPortalPage() {
+export default async function CustomerPortalPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tab?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  const initialTab: CustomerWorkspaceTab = isCustomerWorkspaceTab(requestedTab)
+    ? requestedTab
+    : "dashboard";
   const context = await requirePortalPageAccess("CUSTOMER", "portal:customer");
   const adminClient = createSupabaseAdminClient();
   const userId = context.userId;
@@ -89,12 +103,14 @@ export default async function CustomerPortalPage() {
       role={context.role}
       aal={context.aal}
       notificationCount={(notifications ?? []).filter((item) => !item.is_read).length}
+      initialCustomerTab={initialTab}
     >
       <CustomerWorkspaceClient
         initialData={initialData}
         email={context.email}
         fullName={context.profile.full_name}
-        upiId={process.env.NEXT_PUBLIC_UPI_ID ?? ""}
+        upiId={getOptionalEnv().NEXT_PUBLIC_UPI_ID ?? ""}
+        initialTab={initialTab}
       />
     </PortalShell>
   );

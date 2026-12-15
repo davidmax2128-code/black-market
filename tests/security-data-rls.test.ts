@@ -284,4 +284,30 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       code: "EMPLOYEE_INACTIVE",
     });
   });
+
+  it("restricts refund account data and configures serverless-safe rate limiting", () => {
+    const migration = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/023_distributed_rate_limits_and_financial_privacy.sql"
+      ),
+      "utf8"
+    );
+    const safeView =
+      migration.split("CREATE VIEW public.customer_refund_request_status")[1] ?? "";
+
+    expect(migration).toContain(
+      "CREATE UNIQUE INDEX IF NOT EXISTS wallet_transactions_utr_unique"
+    );
+    expect(migration).toContain("lower(btrim(utr))");
+    expect(migration).toContain(
+      "REVOKE SELECT ON TABLE public.refund_requests FROM PUBLIC, anon, authenticated"
+    );
+    expect(safeView).toContain("WHERE user_id = (SELECT auth.uid())");
+    expect(safeView).not.toContain("bank_account_number");
+    expect(safeView).not.toContain("bank_account_name");
+    expect(safeView).not.toContain("bank_ifsc");
+    expect(migration).toContain("pg_advisory_xact_lock");
+    expect(migration).toContain("consume_api_rate_limit");
+  });
 });

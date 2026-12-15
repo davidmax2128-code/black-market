@@ -15,6 +15,7 @@ export default async function CustomerProfilePage() {
       fullName={context.profile.full_name}
       role={context.role}
       aal={context.aal}
+      initialCustomerTab="profile"
     >
       <main className="mx-auto max-w-4xl space-y-5 p-6 sm:p-10">
         <header>

@@ -2,6 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -188,7 +189,7 @@ function MfaEnrollContent() {
               <ShieldCheck className="h-4 w-4" />
             </span>
             <span>
-              <strong>NEXORA</strong>
+              <strong>Black Market</strong>
               <small>ACCOUNT SECURITY</small>
             </span>
           </div>
@@ -275,11 +276,15 @@ function MfaEnrollContent() {
                       SCAN WITH YOUR AUTHENTICATOR
                     </p>
                     <div className="mfa-enroll-qr-frame">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={qrCodeDataUrl ?? undefined}
-                        alt="QR code for authenticator setup"
-                      />
+                      {qrCodeDataUrl && (
+                        <Image
+                          src={qrCodeDataUrl}
+                          alt="QR code for authenticator setup"
+                          width={240}
+                          height={240}
+                          unoptimized
+                        />
+                      )}
                     </div>
                     <p className="mfa-enroll-qr-help">
                       Open your authenticator app and scan this code.

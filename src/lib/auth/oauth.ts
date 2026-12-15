@@ -3,9 +3,9 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   PORTAL_CONFIG,
   ROLE_TO_DEFAULT_PORTAL,
-  isAuthorizedSuperAdminEmail,
   isStaffRole,
 } from "@/lib/auth/constants";
+import { isAuthorizedSuperAdminEmail } from "@/lib/auth/super-admin";
 import {
   createSecurityAlert,
   recordAuditLog,

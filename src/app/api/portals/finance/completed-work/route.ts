@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -97,10 +98,7 @@ export async function GET() {
     walletPaymentsResult,
   ].find((result) => result.error);
   if (failed?.error) {
-    return NextResponse.json(
-      { error: "Could not load Finance completion details: " + failed.error.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(failed.error, "api/portals/finance/completed-work");
   }
 
   const claimIds = (claimsResult.data ?? []).map((item) => item.id);
@@ -120,10 +118,7 @@ export async function GET() {
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (payoutsResult.error || deliverablesResult.error) {
-    return NextResponse.json(
-      { error: payoutsResult.error?.message ?? deliverablesResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(payoutsResult.error?.message ?? deliverablesResult.error?.message, "api/portals/finance/completed-work", 500);
   }
 
   const projectById = new Map((projectsResult.data ?? []).map((item) => [item.id, item]));
@@ -222,7 +217,7 @@ export async function PATCH(request: Request) {
     p_actor_id: decision.context.userId,
   });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/portals/finance/completed-work", 409);
   }
   return NextResponse.json({
     ok: true,

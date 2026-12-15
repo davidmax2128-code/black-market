@@ -216,6 +216,7 @@ export async function POST(request: Request) {
         jobTitle: payload.jobTitle,
         workspaceDomainHint: payload.workspaceDomainHint,
         expiresInHours: payload.expiresInHours,
+        appUrl: new URL(request.url).origin,
         ipAddress,
         userAgent,
       });

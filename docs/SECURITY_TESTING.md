@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Security Testing Guide
+# Black Market Digital Studio — Security Testing Guide
 
 ## Automated Test Suite
 

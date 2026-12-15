@@ -1,4 +1,5 @@
 import "server-only";
+import { getOptionalEnv } from "@/lib/env";
 
 export interface SendInvitationEmailParams {
   to: string;
@@ -12,6 +13,71 @@ export interface SendInvitationEmailResult {
   delivered: boolean;
   provider: "gmail" | "resend" | "dev_console";
   error?: string;
+}
+
+export interface SendContactEmailParams {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}
+
+function getBrandedSender(fallback: string): string {
+  const configured = getOptionalEnv().EMAIL_FROM?.trim() ?? fallback;
+  return configured.replace(/\bNEXORA\b/gi, "Black Market");
+}
+
+export async function sendContactEmail(
+  params: SendContactEmailParams
+): Promise<void> {
+  const env = getOptionalEnv();
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const recipient = env.CONTACT_EMAIL?.trim();
+  const from = getBrandedSender(
+    "Black Market Digital Studio <security@nexoradigital.studio>"
+  );
+
+  const senderAddress = /<([^<>]+)>$/.exec(from)?.[1] ?? from;
+  if (
+    !apiKey ||
+    !recipient ||
+    !isSafeEmailAddress(recipient) ||
+    !from ||
+    /[\r\n]/.test(from) ||
+    !isSafeEmailAddress(senderAddress)
+  ) {
+    throw new Error("Contact email delivery is not configured.");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [recipient],
+        reply_to: params.email,
+        subject: `Black Market website inquiry: ${params.subject}`,
+        text: [
+          `Name: ${params.name}`,
+          `Email: ${params.email}`,
+          `Subject: ${params.subject}`,
+          "",
+          params.message,
+        ].join("\n"),
+      }),
+    });
+  } catch {
+    throw new Error("Could not connect to the contact email service.");
+  }
+
+  if (!response.ok) {
+    throw new Error(`Contact email provider returned HTTP ${response.status}.`);
+  }
 }
 
 interface GmailConfig {
@@ -37,14 +103,16 @@ export async function sendStaffInvitationEmail(
     return sendWithGmail(params, gmailConfig.config);
   }
 
-  const apiKey = process.env.RESEND_API_KEY;
-  const from =
-    process.env.EMAIL_FROM ?? "NEXORA Security <security@nexoradigital.studio>";
+  const env = getOptionalEnv();
+  const apiKey = env.RESEND_API_KEY;
+  const from = getBrandedSender(
+    "Black Market Security <security@nexoradigital.studio>"
+  );
 
   if (!apiKey) {
-    if (process.env.NODE_ENV !== "production") {
+    if (env.NODE_ENV !== "production") {
       console.info(
-        `[NEXORA DEV EMAIL] Staff invitation prepared for ${params.to} (role=${params.role}, expires=${params.expiresAtIso})`
+        `[BLACK MARKET DEV EMAIL] Staff invitation prepared for ${params.to} (role=${params.role}, expires=${params.expiresAtIso})`
       );
     }
     return {
@@ -66,7 +134,7 @@ export async function sendStaffInvitationEmail(
       body: JSON.stringify({
         from,
         to: [params.to],
-        subject: `NEXORA — Authorized Staff Invitation (${params.role})`,
+        subject: `Black Market — Authorized Staff Invitation (${params.role})`,
         html,
       }),
     });
@@ -91,11 +159,12 @@ function getGmailConfig():
   | { configured: false }
   | { configured: true; config: GmailConfig; missing: [] }
   | { configured: true; config: null; missing: string[] } {
+  const env = getOptionalEnv();
   const values = {
-    GMAIL_OAUTH_CLIENT_ID: process.env.GMAIL_OAUTH_CLIENT_ID?.trim(),
-    GMAIL_OAUTH_CLIENT_SECRET: process.env.GMAIL_OAUTH_CLIENT_SECRET?.trim(),
-    GMAIL_OAUTH_REFRESH_TOKEN: process.env.GMAIL_OAUTH_REFRESH_TOKEN?.trim(),
-    GMAIL_SENDER_EMAIL: process.env.GMAIL_SENDER_EMAIL?.trim(),
+    GMAIL_OAUTH_CLIENT_ID: env.GMAIL_OAUTH_CLIENT_ID?.trim(),
+    GMAIL_OAUTH_CLIENT_SECRET: env.GMAIL_OAUTH_CLIENT_SECRET?.trim(),
+    GMAIL_OAUTH_REFRESH_TOKEN: env.GMAIL_OAUTH_REFRESH_TOKEN?.trim(),
+    GMAIL_SENDER_EMAIL: env.GMAIL_SENDER_EMAIL?.trim(),
   };
   const configured = Object.values(values).some(Boolean);
   if (!configured) {
@@ -222,9 +291,9 @@ async function sendWithGmail(
 function createInvitationHtml(params: SendInvitationEmailParams): string {
   return `
     <div style="background:#070B14;color:#F8FAFC;font-family:Inter,Arial,sans-serif;padding:32px;border-radius:12px;">
-      <h2 style="color:#22D3EE;margin-top:0;">NEXORA DIGITAL STUDIO</h2>
+      <h2 style="color:#22D3EE;margin-top:0;">BLACK MARKET DIGITAL STUDIO</h2>
       <p>Hello ${escapeHtml(params.fullName)},</p>
-      <p>You have been invited to join <strong>NEXORA Digital Studio</strong> with the authorized role of <strong>${escapeHtml(params.role)}</strong>.</p>
+      <p>You have been invited to join <strong>Black Market Digital Studio</strong> with the authorized role of <strong>${escapeHtml(params.role)}</strong>.</p>
       <p>${params.role === "SUPER_ADMIN" ? "Super Admin accounts require TOTP setup and verification." : "Your employee account activates as soon as you accept this invitation and sign in with this exact email. No separate account-activation approval is required."}</p>
       <p style="margin:24px 0;">
         <a href="${escapeHtml(params.inviteUrl)}" style="background:#1677FF;color:#F8FAFC;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:600;">
@@ -240,10 +309,10 @@ function createRawMessage(
   params: SendInvitationEmailParams,
   senderEmail: string
 ): string {
-  const subject = `NEXORA — Authorized Staff Invitation (${params.role})`;
+  const subject = `Black Market — Authorized Staff Invitation (${params.role})`;
   const html = createInvitationHtml(params);
   const message = [
-    `From: NEXORA Security <${senderEmail}>`,
+    `From: Black Market Security <${senderEmail}>`,
     `To: ${params.to}`,
     `Subject: =?UTF-8?B?${Buffer.from(subject, "utf8").toString("base64")}?=`,
     "MIME-Version: 1.0",

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowUpRight, MessageCircle, Send, Wifi, WifiOff } from "lucide-react";
 import { useProjectMessageRealtime } from "@/lib/realtime/useProjectMessageRealtime";
+import { Skeleton } from "@/components/ui";
 
 interface CustomerProject {
   id: string;
@@ -153,7 +154,19 @@ export function CustomerMessagesClient({
   }
 
   if (loading) {
-    return <section className="customer-panel p-6 text-sm text-white/60">Loading your secure project conversations…</section>;
+    return (
+      <section
+        className="customer-panel space-y-4 p-6"
+        role="status"
+        aria-label="Loading secure project conversations"
+      >
+        <span className="sr-only">Loading secure project conversations…</span>
+        <Skeleton className="h-8 w-48" />
+        <Skeleton className="h-20 w-3/4 rounded-xl" />
+        <Skeleton className="ml-auto h-16 w-2/3 rounded-xl" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+      </section>
+    );
   }
   if (error && !projects.length) {
     return <p className="customer-form-error" role="alert">{error}</p>;

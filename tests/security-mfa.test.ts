@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { InMemorySupabaseMock, buildAuthContext } from "./helpers/mock-supabase";
 import { resetRateLimitForTests } from "@/lib/auth/security-utils";
-import { SUPER_ADMIN_EMAIL } from "@/lib/auth/constants";
 
 vi.mock("server-only", () => ({}));
 
+const SUPER_ADMIN_EMAIL = "super.admin@example.com";
 const mfaState = {
   db: new InMemorySupabaseMock(),
   authContext: buildAuthContext({
@@ -52,7 +52,7 @@ vi.mock("@/lib/supabase/server", () => ({
             data: {
               id: "factor-new-1",
               totp: {
-                uri: "otpauth://totp/NEXORA:staff-1?secret=JBSWY3DPEHPK3PXP&issuer=NEXORA",
+                uri: "otpauth://totp/Black%20Market:staff-1?secret=JBSWY3DPEHPK3PXP&issuer=Black%20Market",
                 secret: "JBSWY3DPEHPK3PXP",
               },
             },
@@ -85,6 +85,10 @@ import { sha256Hex } from "@/lib/auth/security-utils";
 
 describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
   beforeEach(() => {
+    process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "mock-anon-key";
+    process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-service-role-key";
+    process.env.SUPER_ADMIN_EMAIL = SUPER_ADMIN_EMAIL;
     mfaState.db = new InMemorySupabaseMock();
     mfaState.authContext = buildAuthContext({
       userId: "sa-1",

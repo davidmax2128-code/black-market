@@ -1,8 +1,8 @@
-# NEXORA Digital Studio — Centralized Authentication Setup
+# Black Market Digital Studio — Centralized Authentication Setup
 
 ## Overview
 
-NEXORA Digital Studio uses a single centralized identity provider powered by **Supabase Auth**, **Supabase SSR cookie sessions**, and **PostgreSQL Row Level Security (RLS)** across five independent portals:
+Black Market Digital Studio uses a single centralized identity provider powered by **Supabase Auth**, **Supabase SSR cookie sessions**, and **PostgreSQL Row Level Security (RLS)** across five independent portals:
 
 - **Admin Portal:** `/admin/login` → `/admin`
 - **Super Admin Portal:** `/super-admin/login` → `/admin` (and `/admin/security`)
@@ -38,7 +38,7 @@ GMAIL_OAUTH_CLIENT_SECRET=YOUR_GOOGLE_OAUTH_CLIENT_SECRET
 GMAIL_OAUTH_REFRESH_TOKEN=YOUR_GOOGLE_REFRESH_TOKEN
 GMAIL_SENDER_EMAIL=YOUR_GMAIL_ADDRESS
 RESEND_API_KEY=YOUR_RESEND_API_KEY
-EMAIL_FROM=NEXORA Security <security@nexoradigital.studio>
+EMAIL_FROM=Black Market Security <security@nexoradigital.studio>
 SESSION_IDLE_TIMEOUT_SECONDS=1800
 SESSION_ABSOLUTE_LIFETIME_SECONDS=43200
 MFA_STEPUP_WINDOW_SECONDS=900

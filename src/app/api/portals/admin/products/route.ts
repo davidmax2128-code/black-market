@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordAuditLog } from "@/lib/auth/audit";
@@ -25,7 +26,7 @@ export async function GET() {
     .order("created_at", { ascending: false });
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/admin/products", 400);
   }
   return NextResponse.json({ products: data ?? [] });
 }
@@ -105,7 +106,7 @@ export async function PATCH(request: Request) {
     .maybeSingle();
 
   if (currentError) {
-    return NextResponse.json({ error: currentError.message }, { status: 400 });
+    return apiErrorResponse(currentError, "api/portals/admin/products", 400);
   }
   if (!current) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
@@ -147,7 +148,7 @@ export async function PATCH(request: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/admin/products", 400);
   }
 
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
@@ -246,7 +247,7 @@ export async function POST(request: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/admin/products", 400);
   }
 
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
@@ -295,7 +296,7 @@ export async function DELETE(request: Request) {
     .maybeSingle();
 
   if (productError) {
-    return NextResponse.json({ error: productError.message }, { status: 400 });
+    return apiErrorResponse(productError, "api/portals/admin/products", 400);
   }
   if (!product) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
@@ -309,7 +310,7 @@ export async function DELETE(request: Request) {
     .maybeSingle();
 
   if (linkedOrderError) {
-    return NextResponse.json({ error: linkedOrderError.message }, { status: 400 });
+    return apiErrorResponse(linkedOrderError, "api/portals/admin/products", 400);
   }
   if (linkedOrder) {
     return NextResponse.json(
@@ -335,7 +336,7 @@ export async function DELETE(request: Request) {
         { status: 409 }
       );
     }
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/admin/products", 400);
   }
   if (!data) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -27,7 +28,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("deliverable_id", deliverableId)
     .maybeSingle();
   if (linkError) {
-    return NextResponse.json({ error: linkError.message }, { status: 500 });
+    return apiErrorResponse(linkError, "api/portals/finance/completed-work/[submissionId]/deliverables/[deliverableId]", 500);
   }
   if (!link) {
     return NextResponse.json(
@@ -42,7 +43,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("id", deliverableId)
     .maybeSingle();
   if (fileError) {
-    return NextResponse.json({ error: fileError.message }, { status: 500 });
+    return apiErrorResponse(fileError, "api/portals/finance/completed-work/[submissionId]/deliverables/[deliverableId]", 500);
   }
   if (!file) {
     return NextResponse.json({ error: "Deliverable not found." }, { status: 404 });
@@ -54,7 +55,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       download: file.file_name || true,
     });
   if (signedError) {
-    return NextResponse.json({ error: signedError.message }, { status: 500 });
+    return apiErrorResponse(signedError, "api/portals/finance/completed-work/[submissionId]/deliverables/[deliverableId]", 500);
   }
   return NextResponse.redirect(signed.signedUrl);
 }

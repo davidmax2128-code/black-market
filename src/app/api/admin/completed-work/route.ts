@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -147,10 +148,7 @@ export async function GET() {
     walletPaymentsResult,
   ].find((result) => result.error);
   if (failed?.error) {
-    return NextResponse.json(
-      { error: "Could not load completion details: " + failed.error.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(failed.error, "api/admin/completed-work");
   }
 
   const deliverableIds = [...new Set((linksResult.data ?? []).map((item) => item.deliverable_id))];
@@ -170,10 +168,7 @@ export async function GET() {
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (deliverablesResult.error || payoutsResult.error) {
-    return NextResponse.json(
-      { error: deliverablesResult.error?.message ?? payoutsResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(deliverablesResult.error?.message ?? payoutsResult.error?.message, "api/admin/completed-work", 500);
   }
 
   const projectById = new Map((projectsResult.data ?? []).map((item) => [item.id, item]));
@@ -296,7 +291,7 @@ export async function PATCH(request: Request) {
             p_reason: parsed.data.reason,
           });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/admin/completed-work", 409);
   }
   return NextResponse.json({ ok: true });
 }

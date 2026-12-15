@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -43,7 +44,7 @@ export async function GET(request: Request) {
     ? await projectQuery.eq("id", projectId)
     : await projectQuery;
   if (projectsError) {
-    return NextResponse.json({ error: projectsError.message }, { status: 500 });
+    return apiErrorResponse(projectsError, "api/portals/customer/messages", 500);
   }
   if (projectId && !projects?.length) {
     return NextResponse.json({ error: "Project conversation not found." }, { status: 404 });
@@ -56,13 +57,13 @@ export async function GET(request: Request) {
     ? await supabase.from("profiles").select("id, full_name").in("id", workerIds)
     : { data: [], error: null };
   if (workersError) {
-    return NextResponse.json({ error: workersError.message }, { status: 500 });
+    return apiErrorResponse(workersError, "api/portals/customer/messages", 500);
   }
   const workerNames = new Map((workers ?? []).map((worker) => [worker.id, worker.full_name]));
   const projectRows = (projects ?? []).map((project) => ({
     ...project,
     worker_name: project.assigned_worker_id
-      ? workerNames.get(project.assigned_worker_id) ?? "NEXORA project team"
+      ? workerNames.get(project.assigned_worker_id) ?? "Black Market project team"
       : null,
   }));
   if (!projectId || !projectRows.length) {
@@ -79,7 +80,7 @@ export async function GET(request: Request) {
   if (before) messagesQuery = messagesQuery.lt("created_at", before);
   const { data: messages, error: messagesError } = await messagesQuery;
   if (messagesError) {
-    return NextResponse.json({ error: messagesError.message }, { status: 500 });
+    return apiErrorResponse(messagesError, "api/portals/customer/messages", 500);
   }
   const senderIds = [...new Set((messages ?? []).map((message) => message.sender_id))];
   const pageMessages = (messages ?? []).slice(0, 50);
@@ -87,7 +88,7 @@ export async function GET(request: Request) {
     ? await supabase.from("profiles").select("id, full_name").in("id", senderIds)
     : { data: [], error: null };
   if (sendersError) {
-    return NextResponse.json({ error: sendersError.message }, { status: 500 });
+    return apiErrorResponse(sendersError, "api/portals/customer/messages", 500);
   }
   const senderNames = new Map((senders ?? []).map((sender) => [sender.id, sender.full_name]));
   return NextResponse.json({
@@ -135,7 +136,7 @@ export async function POST(request: Request) {
     .not("assigned_worker_id", "is", null)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/customer/messages", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Project conversation not found." }, { status: 404 });
@@ -192,7 +193,7 @@ export async function POST(request: Request) {
     { p_user_id: decision.context.userId, p_project_id: project.id }
   );
   if (rateError) {
-    return NextResponse.json({ error: rateError.message }, { status: 500 });
+    return apiErrorResponse(rateError, "api/portals/customer/messages", 500);
   }
   if (!rateAllowed) {
     return NextResponse.json(
@@ -223,7 +224,7 @@ export async function POST(request: Request) {
         .select("id, project_id, sender_id, message_type, body, created_at")
         .single();
   if (messageError) {
-    return NextResponse.json({ error: messageError.message }, { status: 500 });
+    return apiErrorResponse(messageError, "api/portals/customer/messages", 500);
   }
   let savedMessage = message;
   if (!savedMessage && parsed.data.clientMessageId) {
@@ -235,7 +236,7 @@ export async function POST(request: Request) {
       .eq("client_message_id", parsed.data.clientMessageId)
       .single();
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse(error, "api/portals/customer/messages", 500);
     }
     savedMessage = data;
   }
@@ -248,7 +249,7 @@ export async function POST(request: Request) {
     .select("user_id")
     .in("role", ["ADMIN", "SUPER_ADMIN"]);
   if (adminsError) {
-    return NextResponse.json({ error: adminsError.message }, { status: 500 });
+    return apiErrorResponse(adminsError, "api/portals/customer/messages", 500);
   }
   const recipients = [...new Set([
     ...(project.assigned_worker_id ? [project.assigned_worker_id] : []),
@@ -268,7 +269,7 @@ export async function POST(request: Request) {
         { onConflict: "recipient_id,event_key", ignoreDuplicates: true }
       );
     if (notificationError) {
-      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+      return apiErrorResponse(notificationError, "api/portals/customer/messages", 500);
     }
   }
   return NextResponse.json({ message: savedMessage }, { status: 201 });

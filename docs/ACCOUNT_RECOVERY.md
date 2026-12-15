@@ -1,8 +1,8 @@
-# NEXORA Digital Studio — Account & MFA Recovery Guide
+# Black Market Digital Studio — Account & MFA Recovery Guide
 
 ## Zero-Bypass Policy
 
-NEXORA Digital Studio contains **no master passwords, hardcoded emergency credentials, or universal recovery bypasses**. All recovery flows require verified identity ownership or authorized Super Admin intervention.
+Black Market Digital Studio contains **no master passwords, hardcoded emergency credentials, or universal recovery bypasses**. All recovery flows require verified identity ownership or authorized Super Admin intervention.
 
 ## 1. Customer Password & Account Recovery
 

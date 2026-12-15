@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Loader2, MessageCircle, Package } from "lucide-react";
 import { useProjectNotificationRealtime } from "@/lib/realtime/useProjectNotificationRealtime";
+import { Skeleton } from "@/components/ui";
 
 interface CustomerProject {
   id: string;
@@ -162,6 +163,14 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
   }
 
   async function markNotificationRead(notificationId: string) {
+    const previousNotifications = notifications;
+    setNotifications((current) =>
+      current.map((notification) =>
+        notification.id === notificationId
+          ? { ...notification, read_at: new Date().toISOString() }
+          : notification
+      )
+    );
     setBusyNotification(notificationId);
     setError(null);
     try {
@@ -172,14 +181,8 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not update notification.");
-      setNotifications((current) =>
-        current.map((notification) =>
-          notification.id === notificationId
-            ? { ...notification, read_at: new Date().toISOString() }
-            : notification
-        )
-      );
     } catch (cause) {
+      setNotifications(previousNotifications);
       setError(cause instanceof Error ? cause.message : "Could not update notification.");
     } finally {
       setBusyNotification(null);
@@ -187,7 +190,17 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
   }
 
   if (loading) {
-    return <p className="customer-empty-copy">Loading your project updates…</p>;
+    return (
+      <div
+        className="grid gap-4 md:grid-cols-2"
+        role="status"
+        aria-label="Loading project updates"
+      >
+        <span className="sr-only">Loading project updates…</span>
+        <Skeleton className="h-52 rounded-2xl" />
+        <Skeleton className="h-52 rounded-2xl" />
+      </div>
+    );
   }
   if (error && !projects.length) {
     return <p className="customer-form-error" role="alert">{error}</p>;

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -25,7 +26,7 @@ export async function GET() {
     .order("created_at", { ascending: false })
     .limit(50);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/admin/projects/notifications", 500);
   }
   return NextResponse.json({ notifications: data ?? [] });
 }
@@ -56,7 +57,7 @@ export async function PATCH(request: Request) {
     .eq("id", parsed.data.notificationId)
     .eq("recipient_id", decision.context.userId);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/admin/projects/notifications", 500);
   }
   return NextResponse.json({ ok: true });
 }

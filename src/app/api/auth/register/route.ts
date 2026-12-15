@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { createSecurityAlert, recordAuditLog } from "@/lib/auth/audit";
 import { normalizePhoneNumber } from "@/lib/auth/worker-phone";
 import {
@@ -10,8 +11,8 @@ import {
   normalizeEmail,
 } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getSupabasePublicKey } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getOptionalEnv } from "@/lib/env";
 
 const registerSchema = z.object({
   email: z.string().email(),
@@ -81,7 +82,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const rateCheck = checkRateLimit(`register:${ipAddress}`, 5, 10 * 60 * 1000);
+  const rateCheck = await checkRateLimit(`register:${ipAddress}`, 5, 10 * 60 * 1000);
   if (!rateCheck.allowed) {
     return NextResponse.json(
       { error: "Too many registration attempts. Please try again later." },
@@ -89,10 +90,12 @@ export async function POST(request: Request) {
     );
   }
 
+  const env = getOptionalEnv();
   if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !getSupabasePublicKey() ||
-    !process.env.SUPABASE_SERVICE_ROLE_KEY
+    !env.NEXT_PUBLIC_SUPABASE_URL ||
+    (!env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
+      !env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
   ) {
     return NextResponse.json(
       {
@@ -118,9 +121,10 @@ export async function POST(request: Request) {
   });
 
   if (error || !data.user) {
-    return NextResponse.json(
-      { error: error?.message ?? "Unable to register customer account." },
-      { status: 400 }
+    return apiErrorResponse(
+      error ?? new Error("Customer registration returned no user."),
+      "api/auth/register",
+      400
     );
   }
 

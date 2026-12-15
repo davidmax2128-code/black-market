@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   const email = normalizeEmail(parsed.data.email);
   const portal = parsed.data.portal ?? "CUSTOMER";
-  const rateCheck = checkRateLimit(
+  const rateCheck = await checkRateLimit(
     `forgot:${ipAddress}:${email}`,
     4,
     10 * 60 * 1000

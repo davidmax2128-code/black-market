@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -30,7 +31,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("customer_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -86,7 +87,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     completionResult,
   ].find((result) => result.error);
   if (failed?.error) {
-    return NextResponse.json({ error: failed.error.message }, { status: 500 });
+    return apiErrorResponse(failed.error, "api/portals/customer/projects/[projectId]", 500);
   }
 
   return NextResponse.json({
@@ -130,7 +131,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .eq("customer_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -147,7 +148,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .select("id, sender_id, body, created_at")
     .single();
   if (messageError) {
-    return NextResponse.json({ error: messageError.message }, { status: 500 });
+    return apiErrorResponse(messageError, "api/portals/customer/projects/[projectId]", 500);
   }
 
   const recipientIds = project.assigned_worker_id
@@ -158,7 +159,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .select("user_id")
     .in("role", ["ADMIN", "SUPER_ADMIN"]);
   if (adminsError) {
-    return NextResponse.json({ error: adminsError.message }, { status: 500 });
+    return apiErrorResponse(adminsError, "api/portals/customer/projects/[projectId]", 500);
   }
   const recipients = [...new Set([...recipientIds, ...(admins ?? []).map((r) => r.user_id)])];
   if (recipients.length) {
@@ -174,7 +175,7 @@ export async function POST(request: Request, { params }: RouteContext) {
         }))
       );
     if (notificationError) {
-      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+      return apiErrorResponse(notificationError, "api/portals/customer/projects/[projectId]", 500);
     }
   }
   return NextResponse.json({ message }, { status: 201 });

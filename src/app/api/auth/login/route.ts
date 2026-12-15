@@ -14,9 +14,9 @@ import {
   normalizeEmail,
 } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getSupabasePublicKey } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PortalType } from "@/lib/types/auth";
+import { getOptionalEnv } from "@/lib/env";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -56,7 +56,7 @@ export async function POST(request: Request) {
   const portal = parsed.data.portal as PortalType;
 
   // Brute-force protection: max 8 attempts per 5 minutes per IP+email
-  const rateCheck = checkRateLimit(
+  const rateCheck = await checkRateLimit(
     `login:${ipAddress}:${email}`,
     8,
     5 * 60 * 1000
@@ -70,10 +70,12 @@ export async function POST(request: Request) {
     );
   }
 
+  const env = getOptionalEnv();
   if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !getSupabasePublicKey() ||
-    !process.env.SUPABASE_SERVICE_ROLE_KEY
+    !env.NEXT_PUBLIC_SUPABASE_URL ||
+    (!env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
+      !env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
   ) {
     return NextResponse.json(
       {

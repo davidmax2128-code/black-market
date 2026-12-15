@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -315,7 +316,7 @@ export async function POST(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/completions", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -340,7 +341,7 @@ export async function POST(request: Request) {
     .eq("idempotency_key", idempotencyKey)
     .maybeSingle();
   if (existingError) {
-    return NextResponse.json({ error: existingError.message }, { status: 500 });
+    return apiErrorResponse(existingError, "api/portals/worker/completions", 500);
   }
   if (existingSubmission) {
     if (existingSubmission.payload_digest !== payloadDigest) {
@@ -372,9 +373,9 @@ export async function POST(request: Request) {
       .maybeSingle();
     if (priorError) {
       const cleanupError = await cleanupUploadedFiles(supabase, uploaded);
-      return NextResponse.json(
-        { error: cleanupError ? `${priorError.message}; ${cleanupError}` : priorError.message },
-        { status: 500 }
+      return apiErrorResponse(
+        { priorError, cleanupError },
+        "api/portals/worker/completions"
       );
     }
 
@@ -390,9 +391,9 @@ export async function POST(request: Request) {
       });
     if (uploadError) {
       const cleanupError = await cleanupUploadedFiles(supabase, uploaded);
-      return NextResponse.json(
-        { error: cleanupError ? `${uploadError.message}; ${cleanupError}` : uploadError.message },
-        { status: 500 }
+      return apiErrorResponse(
+        { uploadError, cleanupError },
+        "api/portals/worker/completions"
       );
     }
 
@@ -423,9 +424,9 @@ export async function POST(request: Request) {
         fileCleanupError ? `current file cleanup failed: ${fileCleanupError.message}` : null,
         cleanupError,
       ].filter(Boolean);
-      return NextResponse.json(
-        { error: [insertError.message, ...details].join("; ") },
-        { status: 500 }
+      return apiErrorResponse(
+        { insertError, details },
+        "api/portals/worker/completions"
       );
     }
 
@@ -439,9 +440,9 @@ export async function POST(request: Request) {
       });
     if (scanError) {
       const cleanupError = await cleanupUploadedFiles(supabase, uploaded);
-      return NextResponse.json(
-        { error: cleanupError ? `${scanError.message}; ${cleanupError}` : scanError.message },
-        { status: 500 }
+      return apiErrorResponse(
+        { scanError, cleanupError },
+        "api/portals/worker/completions"
       );
     }
   }
@@ -463,9 +464,10 @@ export async function POST(request: Request) {
   );
   if (submitError) {
     const cleanupError = await cleanupUploadedFiles(supabase, uploaded);
-    return NextResponse.json(
-      { error: cleanupError ? `${submitError.message}; ${cleanupError}` : submitError.message },
-      { status: 409 }
+    return apiErrorResponse(
+      { submitError, cleanupError },
+      "api/portals/worker/completions",
+      409
     );
   }
 
@@ -474,18 +476,18 @@ export async function POST(request: Request) {
     .select("deliverable_id")
     .eq("submission_id", submissionId);
   if (linksError) {
-    return NextResponse.json(
-      { error: `Submission ${submissionId} was saved, but its file links could not be verified: ${linksError.message}` },
-      { status: 500 }
+    return apiErrorResponse(
+      linksError,
+      "api/portals/worker/completions"
     );
   }
   const linkedIds = new Set((linkedFiles ?? []).map((item) => item.deliverable_id));
   if (!uploaded.every((item) => linkedIds.has(item.id))) {
     const cleanupError = await cleanupUploadedFiles(supabase, uploaded);
     if (cleanupError) {
-      return NextResponse.json(
-        { error: `A duplicate submission was saved, but duplicate files could not be removed: ${cleanupError}` },
-        { status: 500 }
+      return apiErrorResponse(
+        cleanupError,
+        "api/portals/worker/completions"
       );
     }
   }

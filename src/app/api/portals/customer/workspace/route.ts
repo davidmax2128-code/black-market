@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -213,7 +214,7 @@ export async function POST(request: Request) {
       .update({ is_read: true })
       .eq("id", data.notificationId)
       .eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -223,7 +224,7 @@ export async function POST(request: Request) {
       .update({ is_read: true })
       .eq("user_id", userId)
       .eq("is_read", false);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -233,7 +234,7 @@ export async function POST(request: Request) {
       .delete()
       .eq("id", data.notificationId)
       .eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -254,7 +255,7 @@ export async function POST(request: Request) {
       .eq("user_id", userId)
       .neq("id", decision.context.sessionId)
       .is("revoked_at", null);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -288,7 +289,7 @@ export async function POST(request: Request) {
         p_discount_cents: 0,
       }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true, orderId });
   }
 
@@ -300,7 +301,7 @@ export async function POST(request: Request) {
       p_bank_account_number: data.bankAccountNumber,
       p_bank_ifsc: data.bankIfsc,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -314,7 +315,7 @@ export async function POST(request: Request) {
       },
       { onConflict: "user_id" }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     await adminClient.from("profiles").update({ full_name: data.fullName }).eq("id", userId);
     return NextResponse.json({ ok: true });
   }
@@ -325,7 +326,7 @@ export async function POST(request: Request) {
       email_notifications: data.emailNotifications,
       telegram_notifications: data.telegramNotifications,
     }).eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -335,7 +336,7 @@ export async function POST(request: Request) {
       subject: data.subject,
       description: data.description,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -346,7 +347,7 @@ export async function POST(request: Request) {
       rating: data.rating ?? null,
       message: data.message,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -363,7 +364,7 @@ export async function POST(request: Request) {
       sender_id: userId,
       message: data.message,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     if (data.action === "revision") {
       await adminClient.from("order_status_history").insert({
         order_id: data.orderId,
@@ -387,7 +388,7 @@ export async function POST(request: Request) {
       { order_id: data.orderId, customer_id: userId, rating: data.rating, comment: data.comment },
       { onConflict: "order_id" }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -416,9 +417,10 @@ export async function POST(request: Request) {
         }
       );
       if (refundError || !rpcRefundRequestId) {
-        return NextResponse.json(
-          { error: refundError?.message ?? "Unable to create the automatic refund request." },
-          { status: 400 }
+        return apiErrorResponse(
+          refundError ?? new Error("Refund request returned no identifier."),
+          "api/portals/customer/workspace",
+          400
         );
       }
       refundRequestId = rpcRefundRequestId as string;
@@ -429,7 +431,7 @@ export async function POST(request: Request) {
       status: refundRequestId ? "PENDING_REFUND" : "PENDING_ADMIN",
       refund_request_id: refundRequestId,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -29,7 +30,7 @@ export async function GET() {
     .in("review_status", ["AWAITING_REVIEW", "SUBMITTED", "REVISION_REQUIRED"])
     .order("submitted_at", { ascending: true });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/admin/projects/deliverables", 500);
   }
   const projectIds = [...new Set((data ?? []).map((item) => item.project_id))];
   const workerIds = [...new Set((data ?? []).map((item) => item.worker_id))];
@@ -45,10 +46,7 @@ export async function GET() {
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (projectsResult.error || workersResult.error) {
-    return NextResponse.json(
-      { error: projectsResult.error?.message ?? workersResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(projectsResult.error?.message ?? workersResult.error?.message, "api/admin/projects/deliverables", 500);
   }
 
   const projects = new Map((projectsResult.data ?? []).map((row) => [row.id, row]));
@@ -60,7 +58,7 @@ export async function GET() {
         .in("deliverable_id", data.map((item) => item.id))
     : { data: [], error: null };
   if (scansError) {
-    return NextResponse.json({ error: scansError.message }, { status: 500 });
+    return apiErrorResponse(scansError, "api/admin/projects/deliverables", 500);
   }
   const scans = new Map(
     (scanStatuses ?? []).map((row) => [row.deliverable_id, row])
@@ -115,7 +113,7 @@ export async function PATCH(request: Request) {
     p_reason: parsed.data.reason,
   });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/admin/projects/deliverables", 409);
   }
   return NextResponse.json({ ok: true });
 }

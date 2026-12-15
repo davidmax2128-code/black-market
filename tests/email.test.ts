@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { sendStaffInvitationEmail } from "@/lib/auth/email";
+import { sendContactEmail, sendStaffInvitationEmail } from "@/lib/auth/email";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -24,6 +24,61 @@ describe("staff invitation email delivery", () => {
     vi.stubEnv("RESEND_API_KEY", "resend-api-key");
     vi.stubGlobal("fetch", fetchMock);
     fetchMock.mockReset();
+  });
+
+  describe("public contact email delivery", () => {
+    beforeEach(() => {
+      vi.stubEnv("RESEND_API_KEY", "resend-contact-key");
+      vi.stubEnv("CONTACT_EMAIL", "studio@example.com");
+      vi.stubEnv("EMAIL_FROM", "NEXORA Studio <studio-sender@example.com>");
+      vi.stubGlobal("fetch", fetchMock);
+      fetchMock.mockReset();
+    });
+
+    afterEach(() => {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    });
+
+    it("sends a plain-text message to the configured inbox with reply-to", async () => {
+      fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+      await sendContactEmail({
+        name: "Alex Doe",
+        email: "alex@example.com",
+        subject: "Website project",
+        message: "I would like to discuss a new company website.",
+      });
+
+      expect(fetchMock).toHaveBeenCalledWith(
+        "https://api.resend.com/emails",
+        expect.objectContaining({
+          method: "POST",
+          headers: expect.objectContaining({
+            Authorization: "Bearer resend-contact-key",
+          }),
+        })
+      );
+      const request = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(JSON.parse(String(request.body))).toMatchObject({
+        from: "Black Market Studio <studio-sender@example.com>",
+        to: ["studio@example.com"],
+        reply_to: "alex@example.com",
+        text: expect.stringContaining("I would like to discuss"),
+      });
+    });
+
+    it("fails explicitly when the recipient is not configured", async () => {
+      vi.stubEnv("CONTACT_EMAIL", "");
+      await expect(
+        sendContactEmail({
+          name: "Alex Doe",
+          email: "alex@example.com",
+          subject: "Website project",
+          message: "I would like to discuss a new company website.",
+        })
+      ).rejects.toThrow("Contact email delivery is not configured.");
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
   });
 
   afterEach(() => {
@@ -69,7 +124,7 @@ describe("staff invitation email delivery", () => {
       "base64"
     ).toString("utf8");
 
-    expect(mimeMessage).toContain("From: NEXORA Security <owner@gmail.com>");
+    expect(mimeMessage).toContain("From: Black Market Security <owner@gmail.com>");
     expect(mimeMessage).toContain("To: worker@example.com");
     expect(messageHtml).toContain("token=secret&amp;source=email");
     expect(messageHtml).toContain(

@@ -71,7 +71,7 @@ export async function POST(request: Request) {
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
 
   // Brute-force lock on MFA verification
-  const rateCheck = checkRateLimit(
+  const rateCheck = await checkRateLimit(
     `mfa-verify:${context.userId}`,
     6,
     5 * 60 * 1000

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -21,7 +22,7 @@ export async function GET() {
     .eq("customer_id", decision.context.userId)
     .order("created_at", { ascending: false });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/customer/projects", 500);
   }
   if (!projects?.length) {
     return NextResponse.json({ projects: [] });
@@ -75,7 +76,7 @@ export async function GET() {
     completionsResult,
   ].find((result) => result.error);
   if (queryError?.error) {
-    return NextResponse.json({ error: queryError.error.message }, { status: 500 });
+    return apiErrorResponse(queryError.error, "api/portals/customer/projects", 500);
   }
 
   const groupByProject = <T extends { project_id: string }>(rows: T[]) => {

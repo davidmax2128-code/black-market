@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
     .eq("id", parsed.data.projectId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/admin/projects/tasks", 500);
   }
   if (!project?.assigned_worker_id) {
     return NextResponse.json(
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
     .select("id, project_id, title, status, priority, deadline")
     .single();
   if (taskError) {
-    return NextResponse.json({ error: taskError.message }, { status: 500 });
+    return apiErrorResponse(taskError, "api/admin/projects/tasks", 500);
   }
 
   const [notificationResult, activityResult] = await Promise.all([
@@ -92,10 +93,7 @@ export async function POST(request: Request) {
     }),
   ]);
   if (notificationResult.error || activityResult.error) {
-    return NextResponse.json(
-      { error: notificationResult.error?.message ?? activityResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(notificationResult.error?.message ?? activityResult.error?.message, "api/admin/projects/tasks", 500);
   }
   return NextResponse.json({ task }, { status: 201 });
 }

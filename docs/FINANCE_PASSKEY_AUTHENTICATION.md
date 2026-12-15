@@ -7,7 +7,7 @@ Super Admin, Admin, and HR accounts.
 ## Passkey behavior
 
 - Enrollment and verification require user verification by the authenticator.
-- The authenticator may ask for the device's PIN or biometrics. NEXORA cannot
+- The authenticator may ask for the device's PIN or biometrics. Black Market cannot
   set, read, or recover that local PIN.
 - WebAuthn challenges are stored per user and action, expire after five
   minutes, and are consumed once.

@@ -3,8 +3,8 @@ import {
   PORTAL_CONFIG,
   ROLE_TO_DEFAULT_PORTAL,
   ROLE_PERMISSIONS_MATRIX,
-  isAuthorizedSuperAdminEmail,
 } from "@/lib/auth/constants";
+import { isAuthorizedSuperAdminEmail } from "@/lib/auth/super-admin";
 import { getAuthContext, isRecentMfaVerified } from "@/lib/auth/session";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import type { AuthContext, Permission, PortalType } from "@/lib/types/auth";

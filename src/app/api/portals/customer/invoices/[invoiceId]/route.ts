@@ -53,7 +53,7 @@ export async function GET(
   document.setTextColor(248, 250, 252);
   document.setFont("helvetica", "bold");
   document.setFontSize(19);
-  document.text("NEXORA DIGITAL STUDIO", 18, 17);
+  document.text("BLACK MARKET DIGITAL STUDIO", 18, 17);
   document.setFontSize(10);
   document.setFont("helvetica", "normal");
   document.text("Tax Invoice", 18, 27);
@@ -99,7 +99,7 @@ export async function GET(
   document.setFontSize(9);
   document.setTextColor(71, 85, 105);
   document.text("Payment source: Customer wallet", 18, 276);
-  document.text("NEXORA Digital Studio • Secure customer invoice", 18, 283);
+  document.text("Black Market Digital Studio • Secure customer invoice", 18, 283);
 
   const bytes = document.output("arraybuffer");
   return new NextResponse(bytes, {

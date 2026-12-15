@@ -2,9 +2,9 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
-import { motion, useReducedMotion } from "framer-motion";
-import gsap from "gsap";
+import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
+import { motion } from "framer-motion";
 import {
   ArrowRight,
   Check,
@@ -16,11 +16,23 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
-import * as THREE from "three";
+import { getPasswordStrength } from "@/lib/auth/password-strength";
+import { MOTION_TOKENS } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/use-motion-safe";
+import { SceneStaticFallback } from "@/components/three/SceneStaticFallback";
+import { use3DCapability } from "@/components/three/use3DCapability";
+
+const CinematicScene = dynamic(
+  () => import("@/components/three/scenes/CustomerLoginScene"),
+  {
+    ssr: false,
+    loading: () => <SceneStaticFallback />,
+  }
+);
 
 const REASON_MESSAGES: Record<string, string> = {
   auth_required: "Secure authentication is required to access your workspace.",
-  account_suspended: "This account is suspended. Contact NEXORA support.",
+  account_suspended: "This account is suspended. Contact Black Market support.",
   forbidden_portal: "Your account is not authorized for the Customer Portal.",
   invalid_oauth_callback: "Google authentication could not be verified. Please try again.",
   oauth_denied: "Google sign-in was cancelled. Choose your account to continue.",
@@ -31,290 +43,41 @@ const REASON_MESSAGES: Record<string, string> = {
 
 const SUCCESS_REASONS = new Set(["verify_email", "password_updated"]);
 
-function CinematicScene() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const reduceMotion = useReducedMotion();
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
-    camera.position.set(0, 0.15, 7.5);
-
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      alpha: true,
-      antialias: window.devicePixelRatio <= 1,
-      powerPreference: "low-power",
-    });
-    renderer.setClearColor(0x000000, 0);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
-
-    const world = new THREE.Group();
-    scene.add(world);
-
-    const laptop = new THREE.Group();
-    laptop.rotation.set(-0.08, -0.42, -0.04);
-    world.add(laptop);
-
-    const chassisMaterial = new THREE.MeshPhysicalMaterial({
-      color: 0x151515,
-      metalness: 0.92,
-      roughness: 0.19,
-      clearcoat: 0.75,
-      clearcoatRoughness: 0.16,
-    });
-    const accentEdgeMaterial = new THREE.MeshBasicMaterial({
-      color: 0x1677ff,
-      transparent: true,
-      opacity: 0.88,
-    });
-
-    const screenFrame = new THREE.Mesh(
-      new THREE.BoxGeometry(4.7, 2.85, 0.16),
-      chassisMaterial
-    );
-    screenFrame.position.set(0, 0.72, 0);
-    laptop.add(screenFrame);
-
-    const screen = new THREE.Mesh(
-      new THREE.PlaneGeometry(4.34, 2.49),
-      new THREE.MeshPhysicalMaterial({
-        color: 0x090909,
-        emissive: 0x102e6b,
-        emissiveIntensity: 0.7,
-        metalness: 0.18,
-        roughness: 0.28,
-      })
-    );
-    screen.position.set(0, 0.72, 0.091);
-    laptop.add(screen);
-
-    const screenGlow = new THREE.Mesh(
-      new THREE.PlaneGeometry(3.85, 1.92),
-      new THREE.MeshBasicMaterial({
-        color: 0x8b5cf6,
-        transparent: true,
-        opacity: 0.11,
-        blending: THREE.AdditiveBlending,
-      })
-    );
-    screenGlow.position.set(0, 0.72, 0.096);
-    laptop.add(screenGlow);
-
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(5.25, 0.18, 2.45),
-      chassisMaterial
-    );
-    base.position.set(0, -1.15, 0.72);
-    base.rotation.x = -0.08;
-    laptop.add(base);
-
-    const baseEdge = new THREE.Mesh(
-      new THREE.BoxGeometry(5.15, 0.025, 0.035),
-      accentEdgeMaterial
-    );
-    baseEdge.position.set(0, -1.29, 1.93);
-    laptop.add(baseEdge);
-
-    const trackpad = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.45, 0.78),
-      new THREE.MeshBasicMaterial({
-        color: 0x1a1a1a,
-        transparent: true,
-        opacity: 0.82,
-      })
-    );
-    trackpad.rotation.x = -Math.PI / 2;
-    trackpad.position.set(0, -1.045, 0.94);
-    laptop.add(trackpad);
-
-    const keyboardGeometry = new THREE.BufferGeometry();
-    const keyboardPositions: number[] = [];
-    for (let row = 0; row < 4; row += 1) {
-      for (let column = 0; column < 14; column += 1) {
-        keyboardPositions.push(
-          -1.85 + column * 0.285,
-          -1.045,
-          0.05 + row * 0.24
-        );
-      }
-    }
-    keyboardGeometry.setAttribute(
-      "position",
-      new THREE.Float32BufferAttribute(keyboardPositions, 3)
-    );
-    const keyboard = new THREE.Points(
-      keyboardGeometry,
-      new THREE.PointsMaterial({
-        color: 0x1677ff,
-        size: 0.045,
-        transparent: true,
-        opacity: 0.58,
-        sizeAttenuation: true,
-      })
-    );
-    laptop.add(keyboard);
-
-    const logo = new THREE.Mesh(
-      new THREE.RingGeometry(0.18, 0.22, 32),
-      new THREE.MeshBasicMaterial({
-        color: 0xffffff,
-        transparent: true,
-        opacity: 0.9,
-      })
-    );
-    logo.position.set(0, -1.31, 1.08);
-    logo.rotation.x = -Math.PI / 2;
-    laptop.add(logo);
-
-    const orbitMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffffff,
-      transparent: true,
-      opacity: 0.32,
-    });
-    const orbitA = new THREE.Mesh(new THREE.TorusGeometry(2.75, 0.018, 8, 96), orbitMaterial);
-    orbitA.rotation.set(1.15, 0.2, -0.35);
-    world.add(orbitA);
-
-    const orbitB = new THREE.Mesh(
-      new THREE.TorusGeometry(2.45, 0.012, 8, 96),
-      new THREE.MeshBasicMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.25 })
-    );
-    orbitB.rotation.set(0.25, 1.18, 0.45);
-    world.add(orbitB);
-
-    const particleCount = window.innerWidth < 768 ? 50 : 120;
-    const positions = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount; i += 1) {
-      const radius = 3 + Math.random() * 4;
-      const angle = Math.random() * Math.PI * 2;
-      positions[i * 3] = Math.cos(angle) * radius;
-      positions[i * 3 + 1] = (Math.random() - 0.5) * 6;
-      positions[i * 3 + 2] = Math.sin(angle) * radius - 1;
-    }
-    const particlesGeometry = new THREE.BufferGeometry();
-    particlesGeometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
-    const particles = new THREE.Points(
-      particlesGeometry,
-      new THREE.PointsMaterial({
-        color: 0xffffff,
-        size: 0.028,
-        transparent: true,
-        opacity: 0.55,
-        sizeAttenuation: true,
-      })
-    );
-    scene.add(particles);
-
-    scene.add(new THREE.AmbientLight(0xffffff, 1.35));
-    const keyLight = new THREE.PointLight(0x1677ff, 30, 16);
-    keyLight.position.set(-4, 3, 5);
-    scene.add(keyLight);
-    const rimLight = new THREE.PointLight(0x8b5cf6, 24, 14);
-    rimLight.position.set(4, -2, 4);
-    scene.add(rimLight);
-
-    const pointer = { x: 0, y: 0 };
-    const onPointerMove = (event: PointerEvent) => {
-      pointer.x = (event.clientX / window.innerWidth - 0.5) * 2;
-      pointer.y = (event.clientY / window.innerHeight - 0.5) * 2;
-    };
-    window.addEventListener("pointermove", onPointerMove, { passive: true });
-
-    const resize = () => {
-      const parent = canvas.parentElement;
-      if (!parent) return;
-      const width = parent.clientWidth;
-      const height = parent.clientHeight;
-      renderer.setSize(width, height, false);
-      camera.aspect = width / Math.max(height, 1);
-      camera.updateProjectionMatrix();
-    };
-    resize();
-    window.addEventListener("resize", resize);
-
-    const startedAt = performance.now();
-    const animateScene = !reduceMotion && window.innerWidth >= 768;
-    let frame = 0;
-    const render = () => {
-      const elapsed = (performance.now() - startedAt) / 1000;
-      const motionScale = animateScene ? 1 : 0;
-      world.rotation.y += (pointer.x * 0.22 - world.rotation.y) * 0.025;
-      world.rotation.x += (-pointer.y * 0.15 - world.rotation.x) * 0.025;
-      laptop.position.y = Math.sin(elapsed * 0.55) * 0.08 * motionScale;
-      laptop.rotation.y = -0.42 + Math.sin(elapsed * 0.24) * 0.055 * motionScale;
-      laptop.rotation.z = -0.04 + Math.sin(elapsed * 0.31) * 0.018 * motionScale;
-      orbitA.rotation.z = elapsed * 0.06 * motionScale;
-      orbitB.rotation.y = elapsed * 0.05 * motionScale;
-      particles.rotation.y = elapsed * 0.018 * motionScale;
-      renderer.render(scene, camera);
-      if (animateScene) {
-        frame = window.requestAnimationFrame(render);
-      }
-    };
-    render();
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("resize", resize);
-      particlesGeometry.dispose();
-      screenFrame.geometry.dispose();
-      screen.geometry.dispose();
-      screenGlow.geometry.dispose();
-      base.geometry.dispose();
-      baseEdge.geometry.dispose();
-      trackpad.geometry.dispose();
-      keyboardGeometry.dispose();
-      logo.geometry.dispose();
-      orbitA.geometry.dispose();
-      orbitB.geometry.dispose();
-      chassisMaterial.dispose();
-      accentEdgeMaterial.dispose();
-      (screen.material as THREE.Material).dispose();
-      (screenGlow.material as THREE.Material).dispose();
-      (trackpad.material as THREE.Material).dispose();
-      (keyboard.material as THREE.Material).dispose();
-      (logo.material as THREE.Material).dispose();
-      orbitMaterial.dispose();
-      (particles.material as THREE.Material).dispose();
-      renderer.dispose();
-    };
-  }, [reduceMotion]);
-
-  return <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />;
-}
-
-export function CustomerLoginExperience() {
+export function CustomerLoginExperience({ reason }: { reason: string | null }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const reduceMotion = useReducedMotion();
+  const { reducedMotion } = useMotionSafe();
+  const capability = use3DCapability();
   const rootRef = useRef<HTMLElement>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const [passwordDraft, setPasswordDraft] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const reason = searchParams.get("reason");
-
   useEffect(() => {
-    if (!rootRef.current || reduceMotion) return;
-    const context = gsap.context(() => {
-      gsap.from(".customer-login-reveal", {
-        y: 26,
-        opacity: 0,
-        duration: 0.85,
-        stagger: 0.1,
-        ease: "power3.out",
+    if (!rootRef.current || reducedMotion) return;
+    let active = true;
+    let revert: (() => void) | undefined;
+    void import("gsap").then(({ default: gsap }) => {
+      if (!active || !rootRef.current) return;
+      const matchMedia = gsap.matchMedia(rootRef.current);
+      matchMedia.add("(prefers-reduced-motion: no-preference)", () => {
+        gsap.from(".customer-login-reveal", {
+          y: 26,
+          opacity: 0,
+          duration: MOTION_TOKENS.duration.gsapReveal,
+          stagger: MOTION_TOKENS.stagger.relaxed,
+          ease: MOTION_TOKENS.gsap.ease,
+        });
       });
-    }, rootRef);
-    return () => context.revert();
-  }, [reduceMotion]);
+      revert = () => matchMedia.revert();
+    }).catch((error: unknown) => {
+      if (active) console.error("Unable to load customer login animations.", error);
+    });
+    return () => {
+      active = false;
+      revert?.();
+    };
+  }, [reducedMotion]);
 
   async function handleGoogle() {
     setError(null);
@@ -378,11 +141,21 @@ export function CustomerLoginExperience() {
     <main
       ref={rootRef}
       className="customer-login-shell relative min-h-screen overflow-hidden bg-[#070B14] text-[#F8FAFC]"
-      onPointerMove={(event) => {
-        const rect = event.currentTarget.getBoundingClientRect();
-        event.currentTarget.style.setProperty("--pointer-x", `${event.clientX - rect.left}px`);
-        event.currentTarget.style.setProperty("--pointer-y", `${event.clientY - rect.top}px`);
-      }}
+      onPointerMove={
+        reducedMotion
+          ? undefined
+          : (event) => {
+              const rect = event.currentTarget.getBoundingClientRect();
+              event.currentTarget.style.setProperty(
+                "--pointer-x",
+                `${event.clientX - rect.left}px`
+              );
+              event.currentTarget.style.setProperty(
+                "--pointer-y",
+                `${event.clientY - rect.top}px`
+              );
+            }
+      }
     >
       <div className="customer-login-aurora" />
       <div className="customer-login-grid" />
@@ -394,7 +167,7 @@ export function CustomerLoginExperience() {
             <Sparkles className="customer-login-accent-violet h-5 w-5" />
           </span>
           <span>
-            <span className="block text-sm font-black tracking-[0.22em]">NEXORA</span>
+            <span className="block text-sm font-black tracking-[0.22em]">Black Market</span>
             <span className="mt-1 block text-[9px] font-semibold uppercase tracking-[0.22em] text-slate-500">
               Digital Studio
             </span>
@@ -409,13 +182,23 @@ export function CustomerLoginExperience() {
 
       <section className="relative z-10 mx-auto grid min-h-[calc(100vh-92px)] max-w-[1480px] items-center gap-8 px-5 pb-10 sm:px-8 lg:grid-cols-[1.12fr_0.88fr] lg:px-12 lg:pb-14">
         <div className="customer-login-visual-panel customer-login-reveal order-2 relative min-h-[390px] overflow-hidden rounded-[2rem] border shadow-[0_40px_120px_rgba(0,0,0,0.32)] sm:min-h-[500px] lg:order-1 lg:min-h-[680px]">
-          <CinematicScene />
+          {capability === "none" ? (
+            <SceneStaticFallback />
+          ) : (
+            <CinematicScene capability={capability} />
+          )}
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(7,11,20,0.2)_62%,rgba(7,11,20,0.92)_100%)]" />
           <div className="absolute inset-x-0 bottom-0 p-6 sm:p-9 lg:p-12">
             <motion.div
-              initial={reduceMotion ? false : { opacity: 0, y: 24 }}
+              initial={reducedMotion ? false : { opacity: 0, y: 24 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.35, duration: 0.7 }}
+              transition={{
+                delay: MOTION_TOKENS.duration.fast * 2,
+                duration: reducedMotion
+                  ? MOTION_TOKENS.duration.instant
+                  : MOTION_TOKENS.duration.cinematic,
+                ease: MOTION_TOKENS.easing.standard,
+              }}
             >
               <p className="customer-login-kicker mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em]">
                 <span className="customer-login-kicker-dot h-1.5 w-1.5 animate-pulse rounded-full" />
@@ -510,19 +293,23 @@ export function CustomerLoginExperience() {
               />
             </label>
 
-            <label className="block">
-              <span className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
-                Password
+            <div className="block">
+              <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+                <label htmlFor="customer-login-password">Password</label>
                 <Link href="/customer/forgot-password" className="customer-login-link normal-case tracking-normal">
                   Forgot password?
                 </Link>
-              </span>
+              </div>
               <span className="relative block">
                 <input
+                  id="customer-login-password"
                   type={showPassword ? "text" : "password"}
                   name="password"
                   required
                   autoComplete="current-password"
+                  value={passwordDraft}
+                  onChange={(event) => setPasswordDraft(event.target.value)}
+                  aria-describedby="login-password-feedback"
                   className="customer-login-input pr-12"
                 />
                 <button
@@ -534,7 +321,8 @@ export function CustomerLoginExperience() {
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
               </span>
-            </label>
+              <PasswordFeedback value={passwordDraft} id="login-password-feedback" />
+            </div>
 
             <div className="flex items-center justify-between gap-4 text-sm">
               <label className="inline-flex cursor-pointer items-center gap-2.5 text-slate-300">
@@ -565,7 +353,7 @@ export function CustomerLoginExperience() {
           </form>
 
           <p className="mt-7 text-center text-sm text-slate-500">
-            New to NEXORA?{" "}
+            New to Black Market?{" "}
             <Link href="/customer/register" className="customer-login-link font-semibold">
               Create Account
             </Link>
@@ -578,5 +366,37 @@ export function CustomerLoginExperience() {
         </section>
       </section>
     </main>
+  );
+}
+
+function PasswordFeedback({ value, id }: { value: string; id: string }) {
+  if (!value) return null;
+  const strength = getPasswordStrength(value);
+  const barColor =
+    strength.score <= 1
+      ? "bg-red-400"
+      : strength.score === 2
+        ? "bg-orange-300"
+        : strength.score <= 4
+          ? "bg-amber-300"
+          : "bg-emerald-300";
+
+  return (
+    <span id={id} className="mt-2 block" aria-live="polite">
+      <span className="flex gap-1" aria-hidden="true">
+        {Array.from({ length: 5 }, (_, index) => (
+          <span
+            key={index}
+            className={`h-1 flex-1 rounded-full ${
+              index < strength.score ? barColor : "bg-white/10"
+            }`}
+          />
+        ))}
+      </span>
+      <span className="mt-1 block text-[11px] text-slate-400">
+        Password strength: {strength.label}
+        {!strength.valid && " · use at least 10 characters"}
+      </span>
+    </span>
   );
 }

@@ -8,13 +8,8 @@ export const STAFF_ROLES: readonly StaffRole[] = [
   "WORKER",
 ] as const;
 
-export const SUPER_ADMIN_EMAIL = "pauldavidson2008year@gmail.com";
 export const CUSTOMER_REMEMBER_COOKIE = "nexora_customer_remember";
 export const CUSTOMER_REMEMBER_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
-
-export function isAuthorizedSuperAdminEmail(email: string): boolean {
-  return email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
-}
 
 export function isStaffRole(role: AppRole): role is StaffRole {
   return role !== "CUSTOMER";
@@ -181,13 +176,3 @@ export const ALLOWED_REDIRECT_PREFIXES = [
   "/auth",
   "/settings",
 ] as const;
-
-export const SESSION_POLICY = {
-  IDLE_TIMEOUT_SECONDS: Number(process.env.SESSION_IDLE_TIMEOUT_SECONDS ?? 1800),
-  ABSOLUTE_LIFETIME_SECONDS: Number(
-    process.env.SESSION_ABSOLUTE_LIFETIME_SECONDS ?? 43200
-  ),
-  MFA_STEPUP_WINDOW_SECONDS: Number(
-    process.env.MFA_STEPUP_WINDOW_SECONDS ?? 900
-  ),
-} as const;

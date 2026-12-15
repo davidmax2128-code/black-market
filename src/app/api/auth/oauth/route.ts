@@ -2,6 +2,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api/error-response";
 import {
   getAppUrl,
   getAllowedOrigins,
@@ -12,7 +13,7 @@ import {
   CUSTOMER_REMEMBER_COOKIE,
   CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
 } from "@/lib/auth/constants";
-import { getSupabasePublicKey } from "@/lib/supabase/config";
+import { getOptionalEnv } from "@/lib/env";
 
 const oauthSchema = z.object({
   portal: z.enum([
@@ -39,8 +40,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = getSupabasePublicKey();
+  const env = getOptionalEnv();
+  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey =
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (
     !supabaseUrl ||
     !supabaseAnonKey ||
@@ -140,13 +144,9 @@ export async function POST(request: Request) {
   });
 
   if (error || !data?.url) {
-    return NextResponse.json(
-      {
-        error:
-          error?.message ??
-          "Failed to initialize Google OAuth authentication.",
-      },
-      { status: 500 }
+    return apiErrorResponse(
+      error ?? new Error("Google OAuth returned no authorization URL."),
+      "api/auth/oauth"
     );
   }
 

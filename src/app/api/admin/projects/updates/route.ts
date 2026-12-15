@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -27,7 +28,7 @@ export async function GET() {
     .eq("status", "PENDING_REVIEW")
     .order("created_at", { ascending: true });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/admin/projects/updates", 500);
   }
   const projectIds = [...new Set((data ?? []).map((item) => item.project_id))];
   const { data: projects, error: projectError } = projectIds.length
@@ -37,7 +38,7 @@ export async function GET() {
         .in("id", projectIds)
     : { data: [], error: null };
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/admin/projects/updates", 500);
   }
   const projectMap = new Map((projects ?? []).map((project) => [project.id, project]));
   return NextResponse.json({
@@ -75,7 +76,7 @@ export async function PATCH(request: Request) {
     p_approved: parsed.data.approved,
   });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/admin/projects/updates", 409);
   }
   return NextResponse.json({ ok: true });
 }

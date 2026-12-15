@@ -60,7 +60,7 @@ function ForgotPasswordContent() {
     <main className="nexora-grid-bg min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md nexora-card rounded-2xl p-8 border-[#1677FF]/35">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
-          NEXORA
+          Black Market
         </p>
         <h1 className="mt-2 text-2xl font-bold text-[#F8FAFC]">
           Verified Account Recovery

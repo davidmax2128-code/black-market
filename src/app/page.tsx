@@ -10,13 +10,16 @@ import {
   Sparkles,
 } from "lucide-react";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { ContactForm } from "@/components/public/ContactForm";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { getOptionalEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "NEXORA Digital Studio | Turning Vision Into Technology",
+  title: "Black Market Digital Studio | Turning Vision Into Technology",
   description:
-    "We turn ideas into thoughtful websites, useful software, and polished digital experiences. Explore NEXORA services and start a project.",
+    "We turn ideas into thoughtful websites, useful software, and polished digital experiences. Explore Black Market services and start a project.",
 };
 
 interface PublishedProduct {
@@ -83,7 +86,7 @@ function HeroArtwork() {
             <div className="relative flex h-full flex-col">
               <div className="flex items-center justify-between border-b border-white/10 pb-[4%]">
                 <span className="text-[clamp(7px,1vw,11px)] font-extrabold tracking-[0.22em] text-white">
-                  NEXORA
+                  Black Market
                 </span>
                 <div className="flex gap-2">
                   <span className="h-1 w-5 rounded-full bg-white/20" />
@@ -128,10 +131,11 @@ function HeroArtwork() {
 export default async function HomePage() {
   let products: PublishedProduct[] = [];
   let catalogUnavailable = false;
+  const env = getOptionalEnv();
 
   if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !process.env.SUPABASE_SERVICE_ROLE_KEY
+    !env.NEXT_PUBLIC_SUPABASE_URL ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
   ) {
     console.error(
       "Public product catalog is unavailable because server-side Supabase configuration is missing."
@@ -161,14 +165,14 @@ export default async function HomePage() {
           <Link
             href="/"
             className="flex shrink-0 items-center gap-3 rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
-            aria-label="NEXORA Digital Studio home"
+            aria-label="Black Market Digital Studio home"
           >
             <span className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#22D3EE]/25 bg-gradient-to-br from-[#1677FF]/30 to-[#8B5CF6]/20 text-sm font-black text-[#22D3EE]">
-              N
+              BM
             </span>
             <span>
               <span className="block text-xs font-extrabold tracking-[0.22em]">
-                NEXORA
+                Black Market
               </span>
               <span className="block text-[9px] font-medium uppercase tracking-[0.17em] text-[#94A3B8]">
                 Digital Studio
@@ -178,28 +182,60 @@ export default async function HomePage() {
 
           <nav
             aria-label="Main navigation"
-            className="hidden items-center gap-8 text-sm text-[#94A3B8] md:flex"
+            className="hidden items-center gap-6 text-sm text-[#94A3B8] lg:flex"
           >
             <a className="transition-colors hover:text-white" href="#services">
               Services
             </a>
+            <a className="transition-colors hover:text-white" href="#work">
+              Work
+            </a>
             <a className="transition-colors hover:text-white" href="#software">
               Software
             </a>
-            <a className="transition-colors hover:text-white" href="#approach">
-              Our approach
+            <a className="transition-colors hover:text-white" href="#pricing">
+              Pricing
+            </a>
+            <a className="transition-colors hover:text-white" href="#contact">
+              Contact
             </a>
           </nav>
 
-          <Link
-            href="/customer/login"
-            className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold transition-colors hover:border-[#22D3EE]/40 hover:bg-[#22D3EE]/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE] sm:px-5 sm:text-sm"
-          >
-            Sign in
-            <ArrowUpRight className="h-4 w-4 text-[#22D3EE]" />
-          </Link>
+          <div className="flex items-center gap-2">
+            <Link
+              href="/customer/login"
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] px-4 text-xs font-semibold transition-colors hover:border-[#22D3EE]/40 hover:bg-[#22D3EE]/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE] sm:px-5 sm:text-sm"
+            >
+              Sign in
+              <ArrowUpRight className="h-4 w-4 text-[#22D3EE]" />
+            </Link>
+            <ThemeToggle />
+          </div>
         </div>
       </header>
+
+      <nav
+        aria-label="Mobile page navigation"
+        className="flex gap-5 overflow-x-auto border-b border-white/[0.07] bg-[#070B14] px-5 py-3 text-xs text-[#CBD5E1] lg:hidden"
+      >
+        {[
+          ["Services", "#services"],
+          ["Work", "#work"],
+          ["Software", "#software"],
+          ["Approach", "#approach"],
+          ["Pricing", "#pricing"],
+          ["FAQ", "#faq"],
+          ["Contact", "#contact"],
+        ].map(([label, href]) => (
+          <a
+            key={href}
+            className="shrink-0 rounded-sm transition-colors hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#22D3EE]"
+            href={href}
+          >
+            {label}
+          </a>
+        ))}
+      </nav>
 
       <section className="relative mx-auto grid min-h-[calc(100svh-4.5rem)] max-w-7xl items-center gap-4 px-5 py-12 sm:px-8 lg:grid-cols-[0.92fr_1.08fr] lg:py-16">
         <div className="relative z-10 max-w-2xl">
@@ -319,6 +355,67 @@ export default async function HomePage() {
                   Explore the studio
                   <ArrowRight className="h-3.5 w-3.5" />
                 </a>
+              </article>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="work" className="scroll-mt-24">
+        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-24">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+              WORK &amp; CAPABILITIES
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              Made for the way your business works.
+            </h2>
+            <p className="mt-4 leading-7 text-[#94A3B8]">
+              A snapshot of the kinds of digital outcomes we design and build.
+              We share named client case studies only with permission.
+            </p>
+          </div>
+          <div className="mt-9 grid gap-4 md:grid-cols-3">
+            {[
+              {
+                category: "WEB EXPERIENCES",
+                title: "A clearer path to conversion",
+                detail: "Responsive marketing sites, landing pages, and customer journeys.",
+                color: "from-[#1677FF]/40 to-[#22D3EE]/10",
+              },
+              {
+                category: "BUSINESS SOFTWARE",
+                title: "Less friction in daily work",
+                detail: "Purpose-built dashboards, portals, and workflow applications.",
+                color: "from-[#8B5CF6]/40 to-[#1677FF]/10",
+              },
+              {
+                category: "DIGITAL OPERATIONS",
+                title: "Connected tools and teams",
+                detail: "Integrations, admin systems, and clear operational interfaces.",
+                color: "from-[#22D3EE]/35 to-[#8B5CF6]/10",
+              },
+            ].map((item) => (
+              <article
+                key={item.category}
+                className="overflow-hidden rounded-2xl border border-white/[0.08] bg-[#101827]/80"
+              >
+                <div className={`h-36 bg-gradient-to-br ${item.color} p-5`}>
+                  <span className="inline-flex rounded-full border border-white/20 bg-[#070B14]/45 px-3 py-1 text-[10px] font-semibold tracking-[0.16em] text-white">
+                    {item.category}
+                  </span>
+                  <div className="mt-7 grid grid-cols-3 gap-2" aria-hidden="true">
+                    <span className="h-7 rounded-lg border border-white/20 bg-white/10" />
+                    <span className="h-7 rounded-lg border border-white/20 bg-white/15" />
+                    <span className="h-7 rounded-lg border border-white/20 bg-white/10" />
+                  </div>
+                </div>
+                <div className="p-5">
+                  <h3 className="font-semibold">{item.title}</h3>
+                  <p className="mt-2 text-sm leading-6 text-[#94A3B8]">
+                    {item.detail}
+                  </p>
+                </div>
               </article>
             ))}
           </div>
@@ -449,6 +546,114 @@ export default async function HomePage() {
         </div>
       </section>
 
+      <section id="pricing" className="scroll-mt-24 border-y border-white/[0.06]">
+        <div className="mx-auto max-w-7xl px-5 py-20 sm:px-8 lg:py-24">
+          <div className="max-w-2xl">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+              PRICING &amp; ENGAGEMENT
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              Clear scope before work begins.
+            </h2>
+            <p className="mt-4 leading-7 text-[#94A3B8]">
+              Every project is scoped around its requirements. We agree on
+              deliverables, milestones, and a written quote before kickoff.
+            </p>
+          </div>
+          <div className="mt-9 grid gap-4 md:grid-cols-3">
+            {[
+              ["Fixed-scope build", "A defined outcome, timeline, and price for a focused project."],
+              ["Phased delivery", "A larger product broken into reviewable, budget-aware milestones."],
+              ["Ongoing partnership", "Planned design and engineering support for evolving needs."],
+            ].map(([title, detail]) => (
+              <article key={title} className="rounded-2xl border border-white/[0.08] bg-[#101827]/80 p-6">
+                <h3 className="font-semibold">{title}</h3>
+                <p className="mt-3 min-h-12 text-sm leading-6 text-[#94A3B8]">{detail}</p>
+                <p className="mt-5 border-t border-white/10 pt-4 text-xs font-semibold text-[#22D3EE]">
+                  Scoped to your project
+                </p>
+              </article>
+            ))}
+          </div>
+          <a
+            href="#contact"
+            className="mt-7 inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#1677FF] px-4 text-sm font-semibold text-white hover:bg-[#3B91FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#22D3EE]"
+          >
+            Request a project estimate <ArrowRight className="h-4 w-4" />
+          </a>
+        </div>
+      </section>
+
+      <section id="testimonials" className="scroll-mt-24">
+        <div className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-20">
+          <div className="rounded-2xl border border-white/[0.08] bg-[#101827]/65 p-7 sm:p-10">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+              CLIENT STORIES
+            </p>
+            <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
+              Good work starts with a good conversation.
+            </h2>
+            <p className="mt-3 max-w-2xl text-sm leading-6 text-[#94A3B8]">
+              We are preparing permissioned client stories. Until then, we
+              would rather share our process than publish unattributed or
+              unverified testimonials.
+            </p>
+            <a href="#contact" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#22D3EE] hover:text-white">
+              Tell us what you need <ArrowRight className="h-4 w-4" />
+            </a>
+          </div>
+        </div>
+      </section>
+
+      <section id="faq" className="scroll-mt-24 border-y border-white/[0.06] bg-[#0B1120]/70">
+        <div className="mx-auto max-w-4xl px-5 py-20 sm:px-8 lg:py-24">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+            FAQ
+          </p>
+          <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+            A few useful answers.
+          </h2>
+          <div className="mt-8 divide-y divide-white/10">
+            {[
+              ["How does a project get started?", "Send a short description through the contact form. We will follow up to understand your goals and discuss fit, scope, and next steps."],
+              ["How much will my project cost?", "Pricing depends on requirements and delivery scope. You receive a written estimate and agreed milestones before work begins."],
+              ["Can I follow progress online?", "Customer accounts provide a secure place to review project updates, files, and support conversations when your workspace is set up."],
+              ["Do you work with existing products?", "Yes. Share the current state and what you want to improve, and we can discuss a focused next step."],
+            ].map(([question, answer]) => (
+              <details key={question} className="group py-5">
+                <summary className="cursor-pointer list-none text-base font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#22D3EE]">
+                  <span className="flex items-center justify-between gap-4">
+                    {question}
+                    <span aria-hidden="true" className="text-[#22D3EE] transition-transform group-open:rotate-45">+</span>
+                  </span>
+                </summary>
+                <p className="mt-3 max-w-3xl text-sm leading-6 text-[#94A3B8]">{answer}</p>
+              </details>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section id="contact" className="scroll-mt-24">
+        <div className="mx-auto grid max-w-7xl gap-10 px-5 py-20 sm:px-8 lg:grid-cols-[0.8fr_1.2fr] lg:py-24">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
+              CONTACT THE STUDIO
+            </p>
+            <h2 className="mt-3 text-3xl font-semibold tracking-tight sm:text-4xl">
+              Tell us what you have in mind.
+            </h2>
+            <p className="mt-4 max-w-md text-sm leading-7 text-[#94A3B8]">
+              Share the challenge, the idea, or the question. We will use your
+              details only to reply to this inquiry.
+            </p>
+          </div>
+          <div className="rounded-2xl border border-white/[0.08] bg-[#101827]/80 p-5 sm:p-7">
+            <ContactForm />
+          </div>
+        </div>
+      </section>
+
       <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-20">
         <div className="flex flex-col items-start justify-between gap-6 rounded-3xl border border-[#22D3EE]/20 bg-[radial-gradient(ellipse_at_90%_15%,rgba(22,119,255,0.18),transparent_50%),linear-gradient(120deg,#101827,#0B1120)] p-7 sm:p-10 md:flex-row md:items-center">
           <div>
@@ -475,8 +680,14 @@ export default async function HomePage() {
 
       <footer className="border-t border-white/[0.07] bg-[#070B14]">
         <div className="mx-auto flex max-w-7xl flex-col gap-5 px-5 py-7 text-xs text-[#94A3B8] sm:flex-row sm:items-center sm:justify-between sm:px-8">
-          <p>&copy; {new Date().getFullYear()} NEXORA Digital Studio.</p>
+          <p>&copy; {new Date().getFullYear()} Black Market Digital Studio.</p>
           <div className="flex flex-wrap gap-x-5 gap-y-2">
+            <a className="transition hover:text-white" href="#faq">
+              FAQ
+            </a>
+            <a className="transition hover:text-white" href="#contact">
+              Contact
+            </a>
             <Link className="transition hover:text-white" href="/customer/login">
               Customer sign in
             </Link>

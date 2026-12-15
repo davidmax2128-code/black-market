@@ -25,6 +25,25 @@ export function getPasskeyErrorMessage(error: unknown): string {
   return "The passkey request could not be completed. Try again or use a compatible security key.";
 }
 
+export function getPasskeyReauthenticationPath(status: number): string | null {
+  return status === 401 ? "/finance/login?reason=auth_required" : null;
+}
+
+export function FinancePasskeyLoading() {
+  return (
+    <main className="nexora-grid-bg flex min-h-screen items-center justify-center px-4 py-10">
+      <section
+        role="status"
+        aria-live="polite"
+        className="nexora-card flex w-full max-w-lg items-center justify-center gap-3 rounded-2xl p-7 text-sm text-[#F8FAFC]/75"
+      >
+        <Loader2 className="h-4 w-4 animate-spin text-[#22D3EE]" />
+        Loading your secure Finance passkey screen...
+      </section>
+    </main>
+  );
+}
+
 export function FinancePasskeyFlow({ mode }: FinancePasskeyFlowProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -55,6 +74,12 @@ export function FinancePasskeyFlow({ mode }: FinancePasskeyFlowProps) {
         const data = await response.json();
         if (!active) return;
 
+        const reauthenticationPath =
+          mode === "verify" ? getPasskeyReauthenticationPath(response.status) : null;
+        if (reauthenticationPath) {
+          router.replace(reauthenticationPath);
+          return;
+        }
         if (response.status === 409 && mode === "verify") {
           router.replace("/auth/passkey/enroll?portal=FINANCE");
           return;
@@ -155,7 +180,7 @@ export function FinancePasskeyFlow({ mode }: FinancePasskeyFlowProps) {
             : "Confirm your identity with a registered Finance passkey to continue."}
         </p>
         <p className="mt-3 text-xs leading-5 text-[#F8FAFC]/55">
-          Your device may ask for its own screen-lock PIN or biometrics. NEXORA
+          Your device may ask for its own screen-lock PIN or biometrics. Black Market
           does not set or receive that PIN.
         </p>
 

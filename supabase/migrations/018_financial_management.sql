@@ -444,6 +444,7 @@ GRANT ALL ON TABLE
 TO service_role;
 
 DROP POLICY IF EXISTS refund_requests_own ON public.refund_requests;
+DROP POLICY IF EXISTS refund_requests_select_own ON public.refund_requests;
 CREATE POLICY refund_requests_select_own ON public.refund_requests
   FOR SELECT TO authenticated
   USING (user_id = auth.uid());

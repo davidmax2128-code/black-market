@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Staff MFA Setup
+# Black Market Digital Studio — Staff MFA Setup
 
 ## Policy Summary
 
@@ -20,7 +20,7 @@ Workers do not require TOTP, and customer MFA is optional.
 
 Finance staff sign in with their account first, then register and verify a
 passkey at `/auth/passkey/enroll`. The browser asks the user's device to verify
-them with its own PIN or biometrics; NEXORA does not set or store that PIN.
+them with its own PIN or biometrics; Black Market does not set or store that PIN.
 Passkey challenges are short-lived and single-use. After verification, the
 Finance session is marked as passkey-verified and legacy TOTP factors are
 removed for that Finance account. Other staff roles continue using TOTP.

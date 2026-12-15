@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -23,7 +24,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("id", deliverableId)
     .maybeSingle();
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/worker/deliverables/[deliverableId]", 500);
   }
   if (!deliverable) {
     return NextResponse.json({ error: "Deliverable not found." }, { status: 404 });
@@ -35,7 +36,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/deliverables/[deliverableId]", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -46,7 +47,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       download: deliverable.file_name || true,
     });
   if (signedError) {
-    return NextResponse.json({ error: signedError.message }, { status: 500 });
+    return apiErrorResponse(signedError, "api/portals/worker/deliverables/[deliverableId]", 500);
   }
   return NextResponse.redirect(signed.signedUrl);
 }

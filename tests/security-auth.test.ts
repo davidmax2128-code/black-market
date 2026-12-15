@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { InMemorySupabaseMock, buildAuthContext } from "./helpers/mock-supabase";
 
@@ -47,7 +47,7 @@ import { registerActiveSession } from "@/lib/auth/session";
 import { resolvePostAuthFlow } from "@/lib/auth/oauth";
 import { evaluateAuthorization } from "@/lib/auth/guards";
 import { resetRateLimitForTests } from "@/lib/auth/security-utils";
-import { SUPER_ADMIN_EMAIL } from "@/lib/auth/constants";
+const SUPER_ADMIN_EMAIL = "super.admin@example.com";
 
 function makeGoogleUser(id: string, email: string): User {
   return {
@@ -62,10 +62,15 @@ function makeGoogleUser(id: string, email: string): User {
 }
 
 describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   beforeEach(() => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = "https://mock.supabase.co";
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = "mock-anon-key";
     process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-service-role-key";
+    process.env.SUPER_ADMIN_EMAIL = SUPER_ADMIN_EMAIL;
     mockState.db = new InMemorySupabaseMock();
     resetRateLimitForTests();
     mockState.db.tables.profiles.push({
@@ -530,6 +535,30 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       );
     }
     expect(mockState.db.tables.staff_invitations).toHaveLength(0);
+  });
+
+  it("uses the current deployment origin for invite links when no canonical URL is configured", async () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+
+    const result = await createStaffInvitation(
+      mockState.db as unknown as SupabaseClient,
+      {
+        actorId: "sa-1",
+        actorRole: "SUPER_ADMIN",
+        email: "worker@example.com",
+        fullName: "Worker Example",
+        assignedRole: "WORKER",
+        appUrl: "https://nexora-digital-studio-five.vercel.app",
+      }
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(new URL(result.inviteUrl).origin).toBe(
+        "https://nexora-digital-studio-five.vercel.app"
+      );
+    }
   });
 
   it("allows invited Workers into their portal without TOTP enrollment", async () => {

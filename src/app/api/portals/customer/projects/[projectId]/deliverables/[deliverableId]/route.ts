@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -28,7 +29,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("customer_visible", true)
     .maybeSingle();
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/customer/projects/[projectId]/deliverables/[deliverableId]", 500);
   }
   if (!deliverable) {
     return NextResponse.json({ error: "Approved deliverable not found." }, { status: 404 });
@@ -40,7 +41,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .eq("customer_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]/deliverables/[deliverableId]", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Project not found." }, { status: 404 });
@@ -51,7 +52,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
       download: deliverable.file_name || true,
     });
   if (signedError) {
-    return NextResponse.json({ error: signedError.message }, { status: 500 });
+    return apiErrorResponse(signedError, "api/portals/customer/projects/[projectId]/deliverables/[deliverableId]", 500);
   }
   return NextResponse.redirect(signed.signedUrl);
 }

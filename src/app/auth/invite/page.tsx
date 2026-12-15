@@ -59,7 +59,7 @@ function InviteAcceptanceContent() {
     async function load() {
       if (!token) {
         setError(
-          "Open the complete single-use invitation link sent to your email, or ask your NEXORA administrator to resend it."
+          "Open the complete single-use invitation link sent to your email, or ask your Black Market administrator to resend it."
         );
         setChecking(false);
         return;
@@ -137,7 +137,7 @@ function InviteAcceptanceContent() {
             <span className="staff-invite-brand-icon">
               <Building2 className="h-4 w-4" />
             </span>
-            <span>NEXORA</span>
+            <span>Black Market</span>
           </Link>
           <span className="staff-invite-badge">
             <Lock className="h-3.5 w-3.5" />
@@ -170,7 +170,7 @@ function InviteAcceptanceContent() {
               onClick={() => router.push("/")}
               className="staff-invite-home-button"
             >
-              Return to NEXORA Home
+              Return to Black Market Home
             </button>
             {invite && (
               <button
@@ -248,7 +248,22 @@ function InviteAcceptanceContent() {
 
 export default function InvitePage() {
   return (
-    <Suspense fallback={<div className="staff-invite-page" />}>
+    <Suspense
+      fallback={
+        <main className="staff-invite-page">
+          <div className="staff-invite-card">
+            <div
+              className="staff-invite-loading"
+              role="status"
+              aria-live="polite"
+            >
+              <Loader2 className="h-6 w-6 animate-spin" />
+              <span>Loading your secure invitation...</span>
+            </div>
+          </div>
+        </main>
+      }
+    >
       <InviteAcceptanceContent />
     </Suspense>
   );

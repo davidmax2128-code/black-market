@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Role Permissions Matrix (RBAC)
+# Black Market Digital Studio — Role Permissions Matrix (RBAC)
 
 Roles are stored in `public.user_roles` and enforced identically by server-side TypeScript guards (`src/lib/auth/constants.ts`, `src/lib/auth/guards.ts`) and PostgreSQL RLS policies (`supabase/migrations/001_nexora_auth_security.sql`, `002_nexora_business_tables_rls.sql`).
 

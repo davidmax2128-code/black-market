@@ -63,7 +63,7 @@ export async function POST(request: Request) {
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
 
   if (parsed.data.action === "options") {
-    const rateLimit = checkRateLimit(
+    const rateLimit = await checkRateLimit(
       `finance-passkey-options:${context.userId}:${ipAddress}`,
       10,
       5 * 60 * 1000
@@ -119,7 +119,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const rateLimit = checkRateLimit(
+  const rateLimit = await checkRateLimit(
     `finance-passkey-verify:${context.userId}:${ipAddress}`,
     6,
     5 * 60 * 1000

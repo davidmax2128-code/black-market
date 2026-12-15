@@ -24,6 +24,11 @@ interface PortalLoginViewProps {
   themeVariant: "command" | "ledger" | "people" | "studio" | "client";
 }
 
+interface PortalLoginFormProps extends PortalLoginViewProps {
+  reasonKey: string;
+  inviteToken?: string;
+}
+
 const REASON_MESSAGES: Record<string, { tone: "warn" | "error" | "info"; text: string }> = {
   session_expired: {
     tone: "warn",
@@ -39,7 +44,7 @@ const REASON_MESSAGES: Record<string, { tone: "warn" | "error" | "info"; text: s
   },
   account_suspended: {
     tone: "error",
-    text: "This account is suspended. Contact NEXORA Security Administration.",
+    text: "This account is suspended. Contact Black Market Security Administration.",
   },
   account_inactive: {
     tone: "error",
@@ -84,15 +89,30 @@ const REASON_MESSAGES: Record<string, { tone: "warn" | "error" | "info"; text: s
 };
 
 export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) {
+  const searchParams = useSearchParams();
+
+  return (
+    <PortalLoginForm
+      portal={portal}
+      themeVariant={themeVariant}
+      reasonKey={searchParams.get("reason") ?? ""}
+      inviteToken={searchParams.get("invite") ?? undefined}
+    />
+  );
+}
+
+export function PortalLoginForm({
+  portal,
+  themeVariant,
+  reasonKey,
+  inviteToken,
+}: PortalLoginFormProps) {
   const config = PORTAL_CONFIG[portal];
   const isSuperAdmin = portal === "SUPER_ADMIN";
   const isWorker = portal === "WORKER";
   const isFinanceLedger = portal === "FINANCE";
   const isAdminCommand = portal === "ADMIN" && themeVariant === "command";
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const reasonKey = searchParams.get("reason") ?? "";
-  const inviteToken = searchParams.get("invite") ?? undefined;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -294,7 +314,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
             <Building2 className="h-5 w-5" />
           </span>
           <span className="leading-tight">
-            <span className="block font-extrabold tracking-[0.18em]">NEXORA</span>
+            <span className="block font-extrabold tracking-[0.18em]">Black Market</span>
             <span className="mt-1 block text-[9px] font-medium uppercase tracking-[0.2em] text-slate-500">
               Digital Studio
             </span>
@@ -430,7 +450,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
                     : "text-[#22D3EE]"
                 }`}
               >
-                NEXORA DIGITAL STUDIO
+                BLACK MARKET DIGITAL STUDIO
               </p>
               <h1 className={`max-w-2xl text-3xl font-bold tracking-tight text-[#F8FAFC] sm:text-4xl lg:text-[2.75rem] lg:leading-[1.12] ${
                 isWorker ? "worker-hero-title" : ""
@@ -555,10 +575,12 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
 
           {reasonBanner && (
             <div
-              role="status"
+              role={reasonBanner.tone === "error" ? "alert" : "status"}
               className={`mb-5 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
                 isAdminCommand
                   ? `admin-command-alert admin-command-alert-${reasonBanner.tone}`
+                  : isFinanceLedger
+                  ? `finance-ledger-alert finance-ledger-alert-${reasonBanner.tone}`
                   : reasonBanner.tone === "error"
                   ? "border-red-500/40 bg-red-500/10 text-red-200"
                   : reasonBanner.tone === "warn"
@@ -577,6 +599,8 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
               className={`mb-5 flex items-start gap-2.5 rounded-xl border px-4 py-3 text-sm ${
                 isAdminCommand
                   ? "admin-command-alert admin-command-alert-error"
+                  : isFinanceLedger
+                  ? "finance-ledger-alert finance-ledger-alert-error"
                   : "border-red-500/40 bg-red-500/10 text-red-200"
               }`}
             >
@@ -739,7 +763,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
 
           {config.allowSelfRegistration ? (
             <p className="mt-6 text-center text-sm text-[#F8FAFC]/70">
-              New to NEXORA?{" "}
+              New to Black Market?{" "}
               <Link
                 href="/customer/register"
                 className="font-semibold text-[#22D3EE] hover:underline"
@@ -764,7 +788,7 @@ export function PortalLoginView({ portal, themeVariant }: PortalLoginViewProps) 
       </div>
 
       <footer className="mx-auto w-full max-w-6xl flex flex-wrap items-center justify-between gap-4 text-xs text-[#F8FAFC]/50">
-        <span>© {new Date().getFullYear()} NEXORA Digital Studio. Secure access for every workspace.</span>
+        <span>© {new Date().getFullYear()} Black Market Digital Studio. Secure access for every workspace.</span>
         <div className="flex flex-wrap gap-4">
           <Link href="/customer/login" className={isAdminCommand ? "admin-command-footer-link" : "hover:text-[#22D3EE]"}>
             Customer

@@ -22,7 +22,7 @@ export default async function CustomerMessagesPage() {
           </p>
           <h1 className="mt-1 text-2xl font-bold text-white">Messages</h1>
           <p className="mt-2 text-sm text-white/55">
-            Talk to the NEXORA team assigned to each of your projects.
+            Talk to the Black Market team assigned to each of your projects.
           </p>
         </header>
         <CustomerMessagesClient currentUserId={context.userId} />

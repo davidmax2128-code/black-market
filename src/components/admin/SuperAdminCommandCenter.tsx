@@ -347,7 +347,7 @@ export async function SuperAdminCommandCenter() {
           Command center
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-[#F8FAFC]/65">
-          Current business records from NEXORA. Wallet purchases and
+          Current business records from Black Market. Wallet purchases and
           reconciled ledger amounts are kept separate; this view cannot
           initiate payments or transfers.
         </p>

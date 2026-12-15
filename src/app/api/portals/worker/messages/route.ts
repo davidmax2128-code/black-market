@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -37,7 +38,7 @@ export async function GET(request: Request) {
     .select("id, title, customer_id, status, customer_visible_status, customer_visible_progress")
     .eq("assigned_worker_id", decision.context.userId);
   if (projectsError) {
-    return NextResponse.json({ error: projectsError.message }, { status: 500 });
+    return apiErrorResponse(projectsError, "api/portals/worker/messages", 500);
   }
   if (!projects?.length) {
     return NextResponse.json({ projects: [], messages: [] });
@@ -59,7 +60,7 @@ export async function GET(request: Request) {
   if (before) messageQuery = messageQuery.lt("created_at", before);
   const { data: messages, error } = await messageQuery;
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/worker/messages", 500);
   }
   const pageMessages = (messages ?? []).slice(0, 50);
   const customerIds = [...new Set(visibleProjects.map((project) => project.customer_id))];
@@ -75,10 +76,7 @@ export async function GET(request: Request) {
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (sendersResult.error || customersResult.error) {
-    return NextResponse.json(
-      { error: sendersResult.error?.message ?? customersResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(sendersResult.error?.message ?? customersResult.error?.message, "api/portals/worker/messages", 500);
   }
   const projectMap = new Map(
     visibleProjects.map((project) => [
@@ -139,7 +137,7 @@ export async function POST(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/messages", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -150,7 +148,7 @@ export async function POST(request: Request) {
     { p_user_id: decision.context.userId, p_project_id: project.id }
   );
   if (rateError) {
-    return NextResponse.json({ error: rateError.message }, { status: 500 });
+    return apiErrorResponse(rateError, "api/portals/worker/messages", 500);
   }
   if (!rateAllowed) {
     return NextResponse.json(
@@ -181,7 +179,7 @@ export async function POST(request: Request) {
     .select("id, project_id, sender_id, message_type, body, created_at")
     .single();
   if (messageError) {
-    return NextResponse.json({ error: messageError.message }, { status: 500 });
+    return apiErrorResponse(messageError, "api/portals/worker/messages", 500);
   }
   let savedMessage = message;
   if (!savedMessage && parsed.data.clientMessageId) {
@@ -193,7 +191,7 @@ export async function POST(request: Request) {
         .eq("client_message_id", parsed.data.clientMessageId)
         .single();
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse(error, "api/portals/worker/messages", 500);
     }
     savedMessage = data;
   }
@@ -206,7 +204,7 @@ export async function POST(request: Request) {
     .select("user_id")
     .in("role", ["ADMIN", "SUPER_ADMIN"]);
   if (adminsError) {
-    return NextResponse.json({ error: adminsError.message }, { status: 500 });
+    return apiErrorResponse(adminsError, "api/portals/worker/messages", 500);
   }
   const recipients = [...new Set([
     ...(admins ?? []).map((row) => row.user_id),
@@ -226,7 +224,7 @@ export async function POST(request: Request) {
         { onConflict: "recipient_id,event_key", ignoreDuplicates: true }
       );
     if (notificationError) {
-      return NextResponse.json({ error: notificationError.message }, { status: 500 });
+      return apiErrorResponse(notificationError, "api/portals/worker/messages", 500);
     }
   }
   return NextResponse.json({ message: savedMessage }, { status: 201 });

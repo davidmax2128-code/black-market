@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -19,7 +20,7 @@ export async function GET() {
     .select("id, title")
     .eq("assigned_worker_id", decision.context.userId);
   if (projectsError) {
-    return NextResponse.json({ error: projectsError.message }, { status: 500 });
+    return apiErrorResponse(projectsError, "api/portals/worker/activity", 500);
   }
   if (!projects?.length) {
     return NextResponse.json({ activity: [] });
@@ -31,7 +32,7 @@ export async function GET() {
     .order("created_at", { ascending: false })
     .limit(30);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/worker/activity", 500);
   }
   const projectMap = new Map(projects.map((project) => [project.id, project.title]));
   return NextResponse.json({

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -56,10 +57,7 @@ export async function GET() {
       .limit(100),
   ]);
   if (queueError || rolesError || projectsError) {
-    return NextResponse.json(
-      { error: queueError?.message ?? rolesError?.message ?? projectsError?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(queueError?.message ?? rolesError?.message ?? projectsError?.message, "api/admin/projects", 500);
   }
 
   const workerIds = (workerRoles ?? []).map((row) => row.user_id);
@@ -98,7 +96,7 @@ export async function GET() {
     workersResult,
   ].find((result) => result.error);
   if (lookupError?.error) {
-    return NextResponse.json({ error: lookupError.error.message }, { status: 500 });
+    return apiErrorResponse(lookupError.error, "api/admin/projects", 500);
   }
   const { data: customerAttachments, error: attachmentsError } = orderIds.length
     ? await supabase
@@ -108,7 +106,7 @@ export async function GET() {
         .order("created_at", { ascending: true })
     : { data: [], error: null };
   if (attachmentsError) {
-    return NextResponse.json({ error: attachmentsError.message }, { status: 500 });
+    return apiErrorResponse(attachmentsError, "api/admin/projects", 500);
   }
 
   const employeeIds = (workersResult.data ?? []).map((worker) => worker.id);
@@ -121,7 +119,7 @@ export async function GET() {
         .eq("employment_status", "ACTIVE")
     : { data: [], error: null };
   if (employeeError) {
-    return NextResponse.json({ error: employeeError.message }, { status: 500 });
+    return apiErrorResponse(employeeError, "api/admin/projects", 500);
   }
   const { data: projectMessages, error: projectMessagesError } = projectIds.length
     ? await supabase
@@ -132,14 +130,14 @@ export async function GET() {
         .limit(500)
     : { data: [], error: null };
   if (projectMessagesError) {
-    return NextResponse.json({ error: projectMessagesError.message }, { status: 500 });
+    return apiErrorResponse(projectMessagesError, "api/admin/projects", 500);
   }
   const senderIds = [...new Set((projectMessages ?? []).map((row) => row.sender_id))];
   const { data: senders, error: sendersError } = senderIds.length
     ? await supabase.from("profiles").select("id, full_name, email").in("id", senderIds)
     : { data: [], error: null };
   if (sendersError) {
-    return NextResponse.json({ error: sendersError.message }, { status: 500 });
+    return apiErrorResponse(sendersError, "api/admin/projects", 500);
   }
 
   const orders = new Map((ordersResult.data ?? []).map((row) => [row.id, row]));
@@ -231,7 +229,7 @@ export async function POST(request: Request) {
     }
   );
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/admin/projects", 409);
   }
   return NextResponse.json({ projectId }, { status: 201 });
 }
@@ -264,7 +262,7 @@ export async function PATCH(request: Request) {
     p_reason: parsed.data.reason,
   });
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 409 });
+    return apiErrorResponse(error, "api/admin/projects", 409);
   }
   return NextResponse.json({ ok: true });
 }

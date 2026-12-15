@@ -1,9 +1,14 @@
 import { Suspense } from "react";
-import { FinancePasskeyFlow } from "@/components/auth/FinancePasskeyFlow";
+import {
+  FinancePasskeyFlow,
+  FinancePasskeyLoading,
+} from "@/components/auth/FinancePasskeyFlow";
+
+export const dynamic = "force-dynamic";
 
 export default function FinancePasskeyEnrollPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070B14]" />}>
+    <Suspense fallback={<FinancePasskeyLoading />}>
       <FinancePasskeyFlow mode="enroll" />
     </Suspense>
   );

@@ -49,6 +49,7 @@ export async function createStaffInvitation(
     jobTitle?: string;
     workspaceDomainHint?: string;
     expiresInHours?: number;
+    appUrl?: string;
     ipAddress?: string;
     userAgent?: string;
   }
@@ -128,7 +129,7 @@ export async function createStaffInvitation(
     };
   }
 
-  const baseUrl = getAppUrl();
+  const baseUrl = getAppUrl(params.appUrl);
   const inviteUrl = `${baseUrl}/auth/invite?token=${encodeURIComponent(rawToken)}`;
 
   const emailResult = await sendStaffInvitationEmail({

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { createHash, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -8,6 +9,28 @@ import {
   safeProjectDeliverableName,
   validateProjectDeliverable,
 } from "@/lib/projects/deliverable-files";
+
+interface WorkerProjectRow {
+  id: string;
+  title: string;
+  project_tasks: Array<{
+    id: string;
+    title: string;
+    assigned_worker_id: string;
+  }>;
+}
+
+interface WorkerDeliverableRow {
+  id: string;
+  project_id: string;
+  file_name: string;
+  summary: string;
+  review_status: string;
+  version_number: number;
+  submitted_at: string;
+  customer_visible: boolean;
+  worker_projects: { assigned_worker_id: string };
+}
 
 export async function GET() {
   const decision = await requireApiAuth({
@@ -22,25 +45,58 @@ export async function GET() {
   }
 
   const supabase = createSupabaseAdminClient();
-  const { data: projects, error: projectsError } = await supabase
-    .from("worker_projects")
-    .select("id")
-    .eq("assigned_worker_id", decision.context.userId);
-  if (projectsError) {
-    return NextResponse.json({ error: projectsError.message }, { status: 500 });
+  const [projectsResult, deliverablesResult] = await Promise.all([
+    supabase
+      .from("worker_projects")
+      .select("id, title, project_tasks(id, title, assigned_worker_id)")
+      .eq("assigned_worker_id", decision.context.userId)
+      .eq("project_tasks.assigned_worker_id", decision.context.userId)
+      .order("created_at", { ascending: false })
+      .returns<WorkerProjectRow[]>(),
+    supabase
+      .from("worker_deliverables")
+      .select(
+        "id, project_id, file_name, summary, review_status, version_number, submitted_at, customer_visible, worker_projects!inner(assigned_worker_id)"
+      )
+      .eq("worker_id", decision.context.userId)
+      .eq("worker_projects.assigned_worker_id", decision.context.userId)
+      .order("submitted_at", { ascending: false })
+      .returns<WorkerDeliverableRow[]>(),
+  ]);
+  if (projectsResult.error || deliverablesResult.error) {
+    return apiErrorResponse(
+      projectsResult.error ?? deliverablesResult.error,
+      "api/portals/worker/deliverables"
+    );
   }
-  if (!projects?.length) {
-    return NextResponse.json({ deliverables: [] });
-  }
-  const { data, error } = await supabase
-    .from("worker_deliverables")
-    .select("id, project_id, file_name, summary, review_status, version_number, submitted_at, customer_visible")
-    .in("project_id", projects.map((project) => project.id))
-    .order("submitted_at", { ascending: false });
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
-  }
-  return NextResponse.json({ deliverables: data ?? [] });
+
+  return NextResponse.json({
+    projects: (projectsResult.data ?? []).map(({ project_tasks, ...project }) => ({
+      ...project,
+      tasks: project_tasks.map(({ id, title }) => ({ id, title })),
+    })),
+    deliverables: (deliverablesResult.data ?? []).map(
+      ({
+        id,
+        project_id,
+        file_name,
+        summary,
+        review_status,
+        version_number,
+        submitted_at,
+        customer_visible,
+      }) => ({
+        id,
+        project_id,
+        file_name,
+        summary,
+        review_status,
+        version_number,
+        submitted_at,
+        customer_visible,
+      })
+    ),
+  });
 }
 
 export async function POST(request: Request) {
@@ -101,7 +157,7 @@ export async function POST(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/deliverables", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -117,7 +173,7 @@ export async function POST(request: Request) {
       .eq("assigned_worker_id", decision.context.userId)
       .maybeSingle();
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+      return apiErrorResponse(error, "api/portals/worker/deliverables", 500);
     }
     if (!data) {
       return NextResponse.json({ error: "Task is not assigned to you." }, { status: 404 });
@@ -141,7 +197,7 @@ export async function POST(request: Request) {
     .limit(1)
     .maybeSingle();
   if (previousVersionError) {
-    return NextResponse.json({ error: previousVersionError.message }, { status: 500 });
+    return apiErrorResponse(previousVersionError, "api/portals/worker/deliverables", 500);
   }
   const versionNumber = (previousVersion?.version_number ?? 0) + 1;
   const storedName = `v${versionNumber}-${randomUUID()}-${safeProjectDeliverableName(file.name)}`;
@@ -154,7 +210,7 @@ export async function POST(request: Request) {
       upsert: false,
     });
   if (uploadError) {
-    return NextResponse.json({ error: uploadError.message }, { status: 500 });
+    return apiErrorResponse(uploadError, "api/portals/worker/deliverables", 500);
   }
 
   const { data: deliverable, error: insertError } = await supabase
@@ -215,7 +271,7 @@ export async function POST(request: Request) {
   const followupError =
     scanResult.error ?? attachmentResult.error ?? activityResult.error;
   if (followupError) {
-    return NextResponse.json({ error: followupError.message }, { status: 500 });
+    return apiErrorResponse(followupError, "api/portals/worker/deliverables", 500);
   }
 
   return NextResponse.json({ deliverable }, { status: 201 });

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BadgeCheck, LoaderCircle, Phone, ShieldCheck } from "lucide-react";
+import { Skeleton } from "@/components/ui";
 
 interface CustomerContactData {
   profile: {
@@ -102,7 +103,18 @@ export function CustomerPhoneManagement() {
   }
 
   if (!data && !error) {
-    return <p className="text-sm text-white/55">Loading secure contact settings…</p>;
+    return (
+      <div
+        className="space-y-3"
+        role="status"
+        aria-label="Loading secure contact settings"
+      >
+        <span className="sr-only">Loading secure contact settings…</span>
+        <Skeleton className="h-5 w-44" />
+        <Skeleton className="h-11 w-full rounded-lg" />
+        <Skeleton className="h-10 w-32 rounded-lg" />
+      </div>
+    );
   }
 
   const request = data?.phoneVerification;

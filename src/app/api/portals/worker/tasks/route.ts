@@ -1,7 +1,9 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
+import { getAssignedWorkerTasks } from "@/lib/projects/worker-tasks";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const taskUpdateSchema = z.object({
@@ -36,27 +38,11 @@ export async function GET() {
     );
   }
 
-  const supabase = createSupabaseAdminClient();
-  const { data: projects, error: projectsError } = await supabase
-    .from("worker_projects")
-    .select("id")
-    .eq("assigned_worker_id", decision.context.userId);
-  if (projectsError) {
-    return NextResponse.json({ error: projectsError.message }, { status: 500 });
-  }
-  if (!projects?.length) {
-    return NextResponse.json({ tasks: [] });
-  }
-  const { data: tasks, error } = await supabase
-    .from("project_tasks")
-    .select("id, project_id, title, description, required_deliverable, status, priority, deadline, submitted_at, completed_at, updated_at")
-    .eq("assigned_worker_id", decision.context.userId)
-    .in("project_id", projects.map((project) => project.id))
-    .order("deadline", { ascending: true, nullsFirst: false });
+  const { tasks, error } = await getAssignedWorkerTasks(decision.context.userId);
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+    return apiErrorResponse(error, "api/portals/worker/tasks", 500);
   }
-  return NextResponse.json({ tasks: tasks ?? [] });
+  return NextResponse.json({ tasks });
 }
 
 export async function PATCH(request: Request) {
@@ -92,7 +78,7 @@ export async function PATCH(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (taskError) {
-    return NextResponse.json({ error: taskError.message }, { status: 500 });
+    return apiErrorResponse(taskError, "api/portals/worker/tasks", 500);
   }
   if (!task) {
     return NextResponse.json({ error: "Assigned task not found." }, { status: 404 });
@@ -104,7 +90,7 @@ export async function PATCH(request: Request) {
     .eq("assigned_worker_id", decision.context.userId)
     .maybeSingle();
   if (projectError) {
-    return NextResponse.json({ error: projectError.message }, { status: 500 });
+    return apiErrorResponse(projectError, "api/portals/worker/tasks", 500);
   }
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
@@ -123,7 +109,7 @@ export async function PATCH(request: Request) {
       .eq("task_id", task.id)
       .eq("attachment_kind", "DELIVERABLE");
     if (attachmentError) {
-      return NextResponse.json({ error: attachmentError.message }, { status: 500 });
+      return apiErrorResponse(attachmentError, "api/portals/worker/tasks", 500);
     }
     if (!count) {
       return NextResponse.json(
@@ -148,7 +134,7 @@ export async function PATCH(request: Request) {
     .select("id, project_id, title, status, deadline, submitted_at, updated_at")
     .single();
   if (updateError) {
-    return NextResponse.json({ error: updateError.message }, { status: 500 });
+    return apiErrorResponse(updateError, "api/portals/worker/tasks", 500);
   }
 
   const [historyResult, activityResult] = await Promise.all([
@@ -169,10 +155,7 @@ export async function PATCH(request: Request) {
     }),
   ]);
   if (historyResult.error || activityResult.error) {
-    return NextResponse.json(
-      { error: historyResult.error?.message ?? activityResult.error?.message },
-      { status: 500 }
-    );
+    return apiErrorResponse(historyResult.error?.message ?? activityResult.error?.message, "api/portals/worker/tasks", 500);
   }
 
   if (
@@ -185,7 +168,7 @@ export async function PATCH(request: Request) {
       .select("user_id")
       .in("role", ["ADMIN", "SUPER_ADMIN"]);
     if (adminsError) {
-      return NextResponse.json({ error: adminsError.message }, { status: 500 });
+      return apiErrorResponse(adminsError, "api/portals/worker/tasks", 500);
     }
     if (admins?.length) {
       const needsReview = parsed.data.status === "SUBMITTED_FOR_REVIEW";
@@ -210,7 +193,7 @@ export async function PATCH(request: Request) {
           }))
         );
       if (notificationError) {
-        return NextResponse.json({ error: notificationError.message }, { status: 500 });
+        return apiErrorResponse(notificationError, "api/portals/worker/tasks", 500);
       }
     }
   }

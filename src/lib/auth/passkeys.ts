@@ -4,6 +4,7 @@ import type {
   AuthenticationResponseJSON,
   RegistrationResponseJSON,
 } from "@simplewebauthn/server";
+import { getOptionalEnv } from "@/lib/env";
 
 export type FinancePasskeyChallengeType = "REGISTRATION" | "AUTHENTICATION";
 
@@ -44,18 +45,19 @@ export function isAuthenticationResponse(
 }
 
 export function getPasskeyRelyingParty() {
+  const env = getOptionalEnv();
   const configuredOrigin =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
-    (process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-      : process.env.VERCEL_URL
-        ? `https://${process.env.VERCEL_URL}`
+    env.NEXT_PUBLIC_APP_URL ||
+    env.NEXT_PUBLIC_SITE_URL ||
+    (env.VERCEL_PROJECT_PRODUCTION_URL
+      ? `https://${env.VERCEL_PROJECT_PRODUCTION_URL}`
+      : env.VERCEL_URL
+        ? `https://${env.VERCEL_URL}`
         : "http://localhost:3000");
   const url = new URL(configuredOrigin);
 
   if (
-    process.env.NODE_ENV === "production" &&
+    env.NODE_ENV === "production" &&
     url.protocol !== "https:"
   ) {
     throw new Error("Finance passkeys require an HTTPS application origin.");
@@ -63,7 +65,7 @@ export function getPasskeyRelyingParty() {
 
   return {
     rpID: url.hostname,
-    rpName: "NEXORA Digital Studio",
+    rpName: "Black Market Digital Studio",
     origin: url.origin,
   };
 }

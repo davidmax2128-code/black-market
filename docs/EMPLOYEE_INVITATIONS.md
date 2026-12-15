@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Employee Invitation Procedure
+# Black Market Digital Studio — Employee Invitation Procedure
 
 ## Security Principle
 
