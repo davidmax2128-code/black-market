@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, ShieldCheck, Users } from "lucide-react";
+import { LoaderCircle, RefreshCw, Search, ShieldCheck, Users } from "lucide-react";
 
 interface FinanceWorker {
   id: string;
@@ -55,22 +55,30 @@ export function FinanceWorkersClient() {
   const [workers, setWorkers] = useState<FinanceWorker[]>([]);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/portals/finance/workers")
+    setLoading(true);
+    setError(null);
+    fetch("/api/portals/finance/workers", { cache: "no-store" })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error ?? "Could not load worker finance records.");
-        if (active) setWorkers(payload.workers ?? []);
+        if (!Array.isArray(payload.workers)) throw new Error("The worker finance response was invalid.");
+        if (active) setWorkers(payload.workers);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load worker finance records.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [reloadKey]);
 
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -106,15 +114,33 @@ export function FinanceWorkersClient() {
             <h2 className="mt-1 text-xl font-bold text-white">Worker compensation directory</h2>
             <p className="mt-1 max-w-3xl text-sm text-white/50">View verified contact numbers and existing compensation records. This directory cannot change worker identity, contact, claims, or payout state.</p>
           </div>
-          <label className="relative block w-full sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
-            <input className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50" placeholder="Search workers" value={search} onChange={(event) => setSearch(event.target.value)} />
-          </label>
+          <div className="flex w-full gap-2 sm:max-w-sm">
+            <label className="relative block min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
+              <input className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50" placeholder="Search workers" value={search} onChange={(event) => setSearch(event.target.value)} />
+            </label>
+            <button
+              type="button"
+              onClick={() => setReloadKey((key) => key + 1)}
+              disabled={loading}
+              className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-white/75 hover:border-cyan-300/40 hover:text-white disabled:cursor-wait disabled:opacity-50"
+              aria-label="Refresh worker finance records"
+            >
+              <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
+              <span className="sr-only sm:not-sr-only">Refresh</span>
+            </button>
+          </div>
         </div>
 
         {error && <p className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-100" role="alert">{error}</p>}
 
         <div className="mt-5 space-y-3">
+          {loading && workers.length === 0 && (
+            <div className="flex items-center justify-center gap-2 rounded-xl border border-white/10 p-8 text-sm text-white/55" role="status">
+              <LoaderCircle className="h-4 w-4 animate-spin" />
+              Loading worker finance records…
+            </div>
+          )}
           {filtered.map((worker) => (
             <details key={worker.id} className="group rounded-2xl border border-white/10 bg-[#070B14]/70 p-4 sm:p-5">
               <summary className="flex cursor-pointer list-none flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -163,7 +189,7 @@ export function FinanceWorkersClient() {
               </div>
             </details>
           ))}
-          {!filtered.length && (
+          {!loading && !error && !filtered.length && (
             <div className="rounded-xl border border-dashed border-white/10 p-8 text-center text-sm text-white/45">
               No workers match this search.
             </div>

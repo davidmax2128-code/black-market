@@ -22,6 +22,13 @@ export interface SendContactEmailParams {
   message: string;
 }
 
+export interface SendContactReplyEmailParams {
+  name: string;
+  email: string;
+  subject: string;
+  message: string;
+}
+
 function getBrandedSender(fallback: string): string {
   const configured = getOptionalEnv().EMAIL_FROM?.trim() ?? fallback;
   return configured.replace(/\bNEXORA\b/gi, "Black Market");
@@ -77,6 +84,55 @@ export async function sendContactEmail(
 
   if (!response.ok) {
     throw new Error(`Contact email provider returned HTTP ${response.status}.`);
+  }
+}
+
+export async function sendContactReplyEmail(
+  params: SendContactReplyEmailParams
+): Promise<void> {
+  const env = getOptionalEnv();
+  const apiKey = env.RESEND_API_KEY?.trim();
+  const from = getBrandedSender(
+    "Black Market Digital Studio <security@nexoradigital.studio>"
+  );
+  const senderAddress = /<([^<>]+)>$/.exec(from)?.[1] ?? from;
+  if (
+    !apiKey ||
+    !isSafeEmailAddress(params.email) ||
+    !from ||
+    /[\r\n]/.test(from) ||
+    !isSafeEmailAddress(senderAddress)
+  ) {
+    throw new Error("Contact reply email delivery is not configured.");
+  }
+
+  let response: Response;
+  try {
+    response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from,
+        to: [params.email],
+        subject: `Re: ${params.subject}`,
+        text: [
+          `Hello ${params.name},`,
+          "",
+          params.message,
+          "",
+          "Black Market Digital Studio",
+        ].join("\n"),
+      }),
+    });
+  } catch {
+    throw new Error("Could not connect to the contact reply email service.");
+  }
+
+  if (!response.ok) {
+    throw new Error(`Contact reply email provider returned HTTP ${response.status}.`);
   }
 }
 

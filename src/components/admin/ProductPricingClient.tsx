@@ -173,7 +173,7 @@ export function ProductPricingClient() {
       draftPrices[product.id] ?? String(product.price_cents / 100)
     );
     if (priceCents === null) {
-      setError("Enter a valid price in INR, with no more than two decimal places.");
+      setError("Enter a valid price of ₹0 or more, with no more than two decimal places.");
       return;
     }
     const nameChanged = name !== product.name;
@@ -279,7 +279,7 @@ export function ProductPricingClient() {
       return;
     }
     if (priceCents === null) {
-      setError("Enter a valid price in INR, with no more than two decimal places.");
+      setError("Enter a valid price of ₹0 or more, with no more than two decimal places.");
       return;
     }
 
@@ -587,6 +587,7 @@ export function ProductPricingClient() {
                     className="admin-product-new-price-input"
                   />
                 </div>
+                <small>Enter ₹0 for a free service.</small>
               </div>
               <div className="admin-product-field admin-product-description-field">
                 <label htmlFor="admin-product-new-description">Description</label>

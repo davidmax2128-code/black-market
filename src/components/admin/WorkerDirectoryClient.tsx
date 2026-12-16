@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, ShieldCheck, UserRound, Users } from "lucide-react";
+import { Search, UserRound, Users } from "lucide-react";
 
 type EmploymentStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
 
@@ -19,11 +19,7 @@ interface WorkerRecord {
     hired_at: string;
   } | null;
   phone: {
-    verifiedNumber: string | null;
-    verifiedAt: string | null;
-    submittedAt: string | null;
-    pendingNumber: string | null;
-    status: string;
+    number: string | null;
   };
   contactHistory: Array<{
     id: string;
@@ -85,8 +81,7 @@ export function WorkerDirectoryClient() {
         worker.employee?.employee_code,
         worker.employee?.department,
         worker.employee?.job_title,
-        worker.phone.verifiedNumber,
-        worker.phone.pendingNumber,
+        worker.phone.number,
       ]
         .filter((value): value is string => Boolean(value))
         .some((value) => value.toLowerCase().includes(query))
@@ -125,7 +120,7 @@ export function WorkerDirectoryClient() {
       <section className="grid gap-3 sm:grid-cols-3">
         <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Workers</p><p className="mt-1 text-2xl font-bold text-white">{workers.length}</p></article>
         <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Active</p><p className="mt-1 text-2xl font-bold text-emerald-200">{workers.filter((worker) => worker.employee?.employment_status === "ACTIVE").length}</p></article>
-        <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Verified phone contacts</p><p className="mt-1 text-2xl font-bold text-cyan-200">{workers.filter((worker) => worker.phone.verifiedNumber).length}</p></article>
+        <article className="nexora-card rounded-2xl p-5"><p className="text-xs text-white/50">Saved phone contacts</p><p className="mt-1 text-2xl font-bold text-cyan-200">{workers.filter((worker) => worker.phone.number).length}</p></article>
       </section>
 
       <section className="nexora-card rounded-2xl p-5 sm:p-6">
@@ -147,7 +142,7 @@ export function WorkerDirectoryClient() {
         <div className="mt-5 space-y-4">
           {filtered.map((worker) => (
             <article key={worker.id} className="rounded-2xl border border-white/10 bg-[#070B14]/70 p-4 sm:p-5">
-              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+              <div className="flex flex-col gap-4">
                 <div className="min-w-0 flex-1">
                   <div className="flex items-start gap-3">
                     <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-cyan-300/10 text-cyan-200"><UserRound className="h-5 w-5" /></span>
@@ -157,26 +152,24 @@ export function WorkerDirectoryClient() {
                       <p className="mt-1 text-xs text-white/40">{worker.employee?.employee_code ?? "No employee code"} · {worker.employee?.job_title || "Role not set"}</p>
                     </div>
                   </div>
-                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                    <div className="rounded-xl border border-white/5 bg-white/[0.025] p-3">
+                  <div className="mt-4 grid min-w-0 gap-3 sm:grid-cols-2">
+                    <div className="min-w-0 rounded-xl border border-white/5 bg-white/[0.025] p-3">
                       <p className="text-[11px] uppercase tracking-wide text-white/40">Contact status</p>
-                      {worker.phone.verifiedNumber ? (
-                        <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-100"><ShieldCheck className="h-4 w-4" /> {worker.phone.verifiedNumber}</p>
-                      ) : worker.phone.pendingNumber ? (
-                        <p className="mt-1 break-all text-sm text-amber-100">{worker.phone.pendingNumber} · {worker.phone.status.replace(/_/g, " ").toLowerCase()}</p>
-                      ) : (
-                        <p className="mt-1 text-sm text-white/50">{worker.phone.status.replace(/_/g, " ").toLowerCase()}</p>
-                      )}
+                      <p className="mt-1 break-all text-sm text-white/75">
+                        {worker.phone.number
+                          ? `${worker.phone.number} · Saved`
+                          : "No phone number saved"}
+                      </p>
                     </div>
-                    <div className="rounded-xl border border-white/5 bg-white/[0.025] p-3">
+                    <div className="min-w-0 rounded-xl border border-white/5 bg-white/[0.025] p-3">
                       <p className="text-[11px] uppercase tracking-wide text-white/40">Work record</p>
-                      <p className="mt-1 text-sm text-white/75">{worker.work.activeProjectCount} active · {worker.work.completedProjectCount} completed projects · {worker.work.completedTaskCount}/{worker.work.taskCount} tasks</p>
+                      <p className="mt-1 break-words text-sm text-white/75">{worker.work.activeProjectCount} active · {worker.work.completedProjectCount} completed projects · {worker.work.completedTaskCount}/{worker.work.taskCount} tasks</p>
                       <p className="mt-1 text-xs text-white/40">{worker.work.approvedCompletionCount} approved completion records</p>
                     </div>
                   </div>
                   {worker.contactHistory.filter((item) => item.field_name === "phone_number").length > 0 && (
                     <details className="mt-3 rounded-xl border border-white/5 bg-white/[0.025] p-3">
-                      <summary className="cursor-pointer text-xs font-medium text-white/55">Verified contact change history</summary>
+                      <summary className="cursor-pointer text-xs font-medium text-white/55">Contact change history</summary>
                       <ul className="mt-2 space-y-2">
                         {worker.contactHistory
                           .filter((item) => item.field_name === "phone_number")
@@ -192,7 +185,7 @@ export function WorkerDirectoryClient() {
                 </div>
 
                 <form
-                  className="grid w-full gap-2 sm:grid-cols-3 xl:max-w-[620px]"
+                  className="grid w-full gap-2 sm:grid-cols-3"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void saveWorker(worker.id, event.currentTarget);

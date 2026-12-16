@@ -12,6 +12,7 @@ import {
   Command,
   Headphones,
   HeartHandshake,
+  Inbox,
   LayoutDashboard,
   Loader2,
   LockKeyhole,
@@ -26,6 +27,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   UserRound,
   WalletCards,
   X,
@@ -36,7 +38,9 @@ import {
   isCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
+import { formatCustomerName } from "@/components/customer/workspace/workspace-model";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { MotionPreferenceSelect } from "@/components/ui/MotionPreferenceSelect";
 import { Dialog } from "@/components/ui/Dialog";
 import { CustomerCommandPalette } from "@/components/customer/CustomerCommandPalette";
 import type { AalLevel, AppRole, PortalType } from "@/lib/types/auth";
@@ -74,17 +78,43 @@ export function PortalShell({
   const [customerUserMenuOpen, setCustomerUserMenuOpen] = useState(false);
   const [customerSidebarCollapsed, setCustomerSidebarCollapsed] = useState(false);
   const [customerOverviewOpen, setCustomerOverviewOpen] = useState(true);
+  const [customerIntroVisible, setCustomerIntroVisible] = useState(false);
   const [activeCustomerTab, setActiveCustomerTab] =
     useState<CustomerWorkspaceTab>(initialCustomerTab ?? "dashboard");
   const { reducedMotion, pauseAnimations, setPauseAnimations } = useMotionSafe();
   const config = PORTAL_CONFIG[portal];
-  const displayName = fullName || email;
+  const displayName =
+    portal === "CUSTOMER" &&
+    fullName &&
+    fullName === fullName.toLocaleLowerCase()
+      ? formatCustomerName(fullName)
+      : fullName || email;
   const initials = displayName
     .split(/[\s@.]+/)
     .filter(Boolean)
     .slice(0, 2)
     .map((part) => part[0].toUpperCase())
     .join("");
+
+  useEffect(() => {
+    if (portal !== "CUSTOMER" || reducedMotion) return;
+    try {
+      if (window.sessionStorage.getItem("nexora-customer-intro-seen")) return;
+      window.sessionStorage.setItem("nexora-customer-intro-seen", "true");
+      setCustomerIntroVisible(true);
+    } catch (error) {
+      console.warn("Unable to persist the customer intro preference.", error);
+    }
+  }, [portal, reducedMotion]);
+
+  useEffect(() => {
+    if (!customerIntroVisible) return;
+    const timeout = window.setTimeout(
+      () => setCustomerIntroVisible(false),
+      860
+    );
+    return () => window.clearTimeout(timeout);
+  }, [customerIntroVisible]);
 
   const navigation = [
     {
@@ -98,6 +128,7 @@ export function PortalShell({
           { href: "/worker/deliverables", label: "Deliverables", icon: Package },
           { href: "/worker/completed-projects", label: "Completed projects", icon: ReceiptText },
           { href: "/worker/messages", label: "Messages", icon: Headphones },
+          { href: "/worker/inquiries", label: "Contact inquiries", icon: Inbox },
           { href: "/worker/notifications", label: "Notifications", icon: Bell },
           { href: "/worker/profile", label: "Profile", icon: UserRound },
           { href: "/worker/settings", label: "Settings", icon: Settings },
@@ -153,6 +184,11 @@ export function PortalShell({
             href: "/admin/security",
             label: "Security command",
             icon: ShieldAlert,
+          },
+          {
+            href: "/admin/inquiries",
+            label: "Public inquiries",
+            icon: Inbox,
           },
         ]
       : []),
@@ -336,6 +372,7 @@ export function PortalShell({
         })}
         <Link
           href="/customer/messages"
+          title={customerSidebarCollapsed ? "Project messages" : undefined}
           aria-current={pathname.startsWith("/customer/messages") ? "page" : undefined}
           className={pathname.startsWith("/customer/messages") ? "is-active" : ""}
           onClick={() => setMobileNavOpen(false)}
@@ -382,6 +419,30 @@ export function PortalShell({
           event.currentTarget.style.setProperty("--pointer-y", "50vh");
         }}
       >
+        <AnimatePresence>
+          {customerIntroVisible && (
+            <motion.div
+              className="customer-first-visit-intro"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: MOTION_TOKENS.duration.fast }}
+            >
+              <div>
+                <span><Sparkles aria-hidden="true" /></span>
+                <p>Black Market Digital Studio · Your workspace, in focus.</p>
+                <button
+                  type="button"
+                  onClick={() => setCustomerIntroVisible(false)}
+                >
+                  Skip intro
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <aside className="customer-sidebar">
           <div className="customer-sidebar-brand">
             <Link href="/customer" aria-label="Black Market customer workspace">
@@ -479,7 +540,13 @@ export function PortalShell({
               </span>
             </div>
             <div>
-              <span className="customer-security-badge"><ShieldCheck /> {aal.toUpperCase()}</span>
+              <span
+                className="customer-security-badge"
+                title={aal === "aal2" ? "Your session has completed multi-factor verification." : "Your session is authenticated, but has not completed multi-factor verification."}
+              >
+                <ShieldCheck />
+                Security: {aal === "aal2" ? "Enhanced" : "Standard"}
+              </span>
               <button
                 type="button"
                 className="customer-motion-toggle"
@@ -496,6 +563,7 @@ export function PortalShell({
                 type="button"
                 className="customer-topbar-bell"
                 aria-label={`${notificationCount} unread notifications`}
+                title={`${notificationCount} unread notifications`}
                 onClick={() =>
                   window.dispatchEvent(new Event("nexora:open-notifications"))
                 }
@@ -508,6 +576,7 @@ export function PortalShell({
                   type="button"
                   className="customer-topbar-profile"
                   aria-label="Open account menu"
+                  title={email}
                   aria-expanded={customerUserMenuOpen}
                   aria-haspopup="true"
                   onClick={() => setCustomerUserMenuOpen((open) => !open)}
@@ -531,6 +600,10 @@ export function PortalShell({
                       }}
                     >
                       <strong>{displayName}</strong>
+                      <MotionPreferenceSelect
+                        id="customer-topbar-motion-mode"
+                        compact
+                      />
                       <button type="button" onClick={() => selectCustomerTab("profile")}>
                         <UserRound /> Profile
                       </button>
@@ -558,16 +631,23 @@ export function PortalShell({
         <nav className="customer-mobile-tabbar" aria-label="Customer quick navigation">
           {[
             { tab: "dashboard", label: "Home", icon: LayoutDashboard },
-            { tab: "wallet", label: "Wallet", icon: WalletCards },
-            { tab: "new-order", label: "New order", icon: ShoppingBag },
             { tab: "orders", label: "Orders", icon: Package },
-            { tab: "support", label: "Support", icon: Headphones },
+            { tab: "new-order", label: "New order", icon: ShoppingBag },
+            { tab: "wallet", label: "Wallet", icon: WalletCards },
           ].map(({ tab, label, icon: Icon }) => (
             <button
               type="button"
               key={tab}
-              aria-current={activeCustomerTab === tab ? "page" : undefined}
-              className={activeCustomerTab === tab ? "is-active" : ""}
+              aria-current={
+                pathname === "/customer" && activeCustomerTab === tab
+                  ? "page"
+                  : undefined
+              }
+              className={
+                pathname === "/customer" && activeCustomerTab === tab
+                  ? "is-active"
+                  : ""
+              }
               onClick={() => selectCustomerTab(tab as CustomerWorkspaceTab)}
             >
               <Icon aria-hidden="true" />
@@ -576,7 +656,11 @@ export function PortalShell({
           ))}
           <button
             type="button"
-            className={mobileMoreOpen ? "is-active" : ""}
+            className={
+              mobileMoreOpen || pathname.startsWith("/customer/messages")
+                ? "is-active"
+                : ""
+            }
             aria-expanded={mobileMoreOpen}
             onClick={() => setMobileMoreOpen(true)}
           >
@@ -594,9 +678,10 @@ export function PortalShell({
           <div className="customer-more-sheet-list">
             {[
               { tab: "projects", label: "Projects", icon: Package },
-              { tab: "invoices", label: "Invoices", icon: ReceiptText },
+              { tab: "invoices", label: "Purchase history", icon: ReceiptText },
               { tab: "profile", label: "Profile", icon: UserRound },
               { tab: "settings", label: "Settings", icon: Settings },
+              { tab: "support", label: "Support", icon: Headphones },
               { tab: "feedback", label: "Feedback", icon: HeartHandshake },
             ].map(({ tab, label, icon: Icon }) => (
               <button
@@ -608,6 +693,14 @@ export function PortalShell({
                 {label}
               </button>
             ))}
+            <Link
+              href="/customer/messages"
+              onClick={() => setMobileMoreOpen(false)}
+              className="customer-more-sheet-link"
+            >
+              <MessageCircle aria-hidden="true" />
+              Project messages
+            </Link>
           </div>
         </Dialog>
       </div>
@@ -659,7 +752,7 @@ export function PortalShell({
         <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            {aal.toUpperCase()} session
+            {aal === "aal2" ? "Enhanced security" : "Standard security"}
           </span>
           <button
             type="button"

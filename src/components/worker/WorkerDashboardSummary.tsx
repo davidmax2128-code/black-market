@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useProjectNotificationRealtime } from "@/lib/realtime/useProjectNotificationRealtime";
+import { createWorkerRequestTimeout } from "@/lib/worker/request-timeout";
 
 interface DashboardData {
   projects: Array<{
@@ -56,8 +57,7 @@ export function WorkerDashboardSummary() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [contactStatus, setContactStatus] = useState<{
-    verified: boolean;
-    providerUnavailable: boolean;
+    saved: boolean;
   } | null>(null);
   const [contactError, setContactError] = useState<string | null>(null);
   const [realtimeRefresh, setRealtimeRefresh] = useState(0);
@@ -73,10 +73,7 @@ export function WorkerDashboardSummary() {
         if (!response.ok) throw new Error(payload.error ?? "Could not load worker contact status.");
         if (active) {
           setContactStatus({
-            verified: Boolean(payload.contact?.phone_verified_at),
-            providerUnavailable:
-              payload.phoneVerification?.status === "PROVIDER_UNCONFIGURED" ||
-              payload.phoneVerification?.providerConfigured === false,
+            saved: Boolean(payload.contact?.phone_number),
           });
         }
       })
@@ -92,7 +89,11 @@ export function WorkerDashboardSummary() {
 
   useEffect(() => {
     let active = true;
+    const controllers = new Set<AbortController>();
     async function refresh() {
+      const requestTimeout = createWorkerRequestTimeout(15000);
+      const { controller } = requestTimeout;
+      controllers.add(controller);
       try {
         const [
           projectsResponse,
@@ -103,13 +104,13 @@ export function WorkerDashboardSummary() {
           notificationsResponse,
           messagesResponse,
         ] = await Promise.all([
-          fetch("/api/portals/worker/projects"),
-          fetch("/api/portals/worker/tasks"),
-          fetch("/api/portals/worker/activity"),
-          fetch("/api/portals/worker/deliverables"),
-          fetch("/api/portals/worker/completions"),
-          fetch("/api/portals/worker/notifications"),
-          fetch("/api/portals/worker/messages"),
+          fetch("/api/portals/worker/projects", { signal: controller.signal }),
+          fetch("/api/portals/worker/tasks", { signal: controller.signal }),
+          fetch("/api/portals/worker/activity", { signal: controller.signal }),
+          fetch("/api/portals/worker/deliverables", { signal: controller.signal }),
+          fetch("/api/portals/worker/completions", { signal: controller.signal }),
+          fetch("/api/portals/worker/notifications", { signal: controller.signal }),
+          fetch("/api/portals/worker/messages", { signal: controller.signal }),
         ]);
         const [
           projectsPayload,
@@ -161,7 +162,18 @@ export function WorkerDashboardSummary() {
           setError(null);
         }
       } catch (cause) {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load dashboard data.");
+        if (active) {
+          setError(
+            controller.signal.aborted
+              ? "Loading dashboard data timed out. Please retry."
+              : cause instanceof Error
+                ? cause.message
+                : "Could not load dashboard data."
+          );
+        }
+      } finally {
+        requestTimeout.clear();
+        controllers.delete(controller);
       }
     }
     void refresh();
@@ -169,10 +181,24 @@ export function WorkerDashboardSummary() {
     return () => {
       active = false;
       window.clearInterval(timer);
+      controllers.forEach((controller) => controller.abort());
     };
   }, [realtimeRefresh]);
 
-  if (error && !data) return <p className="text-sm text-rose-300" role="alert">{error}</p>;
+  if (error && !data) {
+    return (
+      <div className="space-y-3" role="alert">
+        <p className="text-sm text-rose-300">{error}</p>
+        <button
+          type="button"
+          onClick={() => setRealtimeRefresh((current) => current + 1)}
+          className="min-h-10 rounded-lg border border-white/10 px-3 text-sm font-semibold text-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        >
+          Retry dashboard
+        </button>
+      </div>
+    );
+  }
   if (!data) return <p className="text-sm text-white/55">Loading live workload…</p>;
 
   const now = Date.now();
@@ -267,14 +293,12 @@ export function WorkerDashboardSummary() {
           Live updates are reconnecting. The dashboard will refresh periodically.
         </p>
       )}
-      {contactStatus && !contactStatus.verified && (
+      {contactStatus && !contactStatus.saved && (
         <div className="flex flex-col gap-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-sm font-semibold text-amber-100">Phone verification is pending</p>
+            <p className="text-sm font-semibold text-amber-100">Add a contact number</p>
             <p className="mt-1 text-xs text-white/55">
-              {contactStatus.providerUnavailable
-                ? "Your contact was submitted, but SMS verification is not configured yet."
-                : "Complete phone verification to keep your worker contact details current."}
+              Save a reachable phone number in your profile to keep your contact details current.
             </p>
           </div>
           <a href="/worker/profile" className="shrink-0 rounded-lg border border-amber-200/20 px-3 py-2 text-xs font-semibold text-amber-100">Review profile</a>

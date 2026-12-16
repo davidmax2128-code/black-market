@@ -30,7 +30,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
   if (!project) {
     return NextResponse.json({ error: "Assigned project not found." }, { status: 404 });
   }
-  const [customerResult, contactResult] = await Promise.all([
+  const [customerResult, contactResult, pendingContactResult] = await Promise.all([
     supabase
     .from("profiles")
     .select("full_name, email")
@@ -41,8 +41,13 @@ export async function GET(_request: Request, { params }: RouteContext) {
       .select("phone_number, phone_verified_at")
       .eq("customer_id", project.customer_id)
       .maybeSingle(),
+    supabase
+      .from("customer_phone_pending")
+      .select("phone_number")
+      .eq("customer_id", project.customer_id)
+      .maybeSingle(),
   ]);
-  if (customerResult.error || contactResult.error) {
+  if (customerResult.error || contactResult.error || pendingContactResult.error) {
     return NextResponse.json(
       { error: "Could not load the assigned customer contact details." },
       { status: 500 }
@@ -147,10 +152,14 @@ export async function GET(_request: Request, { params }: RouteContext) {
         customer_name: customerResult.data.full_name,
         customer_email: customerResult.data.email,
         customer_phone:
-          contactResult.data?.phone_number && contactResult.data.phone_verified_at
-            ? contactResult.data.phone_number
-            : null,
-        customer_phone_status: contactResult.data?.phone_verified_at ? "VERIFIED" : "NOT_VERIFIED",
+          contactResult.data?.phone_number ??
+          pendingContactResult.data?.phone_number ??
+          null,
+        customer_phone_status: contactResult.data?.phone_verified_at
+          ? "VERIFIED"
+          : contactResult.data?.phone_number || pendingContactResult.data?.phone_number
+            ? "SAVED_UNVERIFIED"
+            : "NOT_PROVIDED",
       },
       requirements: requirementsResult.data
         ? {

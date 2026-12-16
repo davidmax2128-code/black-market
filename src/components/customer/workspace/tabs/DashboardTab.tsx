@@ -2,38 +2,93 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, ArrowUpRight, Check, ShieldCheck, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  FileText,
+  Headphones,
+  Package,
+  ShieldCheck,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react";
 import { CustomerPortalScene } from "@/components/customer/CustomerPortalScene";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
-import { date, text } from "../workspace-model";
+import { getCustomerDashboardMetrics, date, money, shortId, text } from "../workspace-model";
 import type { Product, WorkspaceData } from "../workspace-model";
+import type { CustomerWorkspaceTab } from "@/lib/customer/navigation";
 
 export function Dashboard({
   data,
   onOpenProduct,
+  onOpenTab,
+  onOpenOrder,
 }: {
   data: WorkspaceData;
   onOpenProduct: (product: Product) => void;
+  onOpenTab: (tab: CustomerWorkspaceTab) => void;
+  onOpenOrder: (id: string) => void;
 }) {
   const { reducedMotion: reduceMotion } = useMotionSafe();
-  const activeOrders = data.orders.filter(
-    (order) => !["COMPLETED", "CANCELLED", "REJECTED"].includes(String(order.status).toUpperCase())
-  ).length;
+  const metrics = getCustomerDashboardMetrics(data);
   const latestOrder = data.orders[0];
   const activeStage = latestOrder ? getOrderStage(latestOrder.status) : -1;
 
   return (
     <div className="customer-dashboard">
       <section className="customer-dashboard-stats" aria-label="Workspace overview">
-        <DashboardStat label="Total orders" value={data.orders.length} />
-        <DashboardStat label="In progress" value={activeOrders} />
-        <DashboardStat label="Invoices" value={data.invoices.length} />
+        <DashboardStat label="Total orders" value={metrics.totalOrders} />
+        <DashboardStat label="Active projects" value={metrics.activeProjects} />
+        <DashboardStat label="Completed projects" value={metrics.completedProjects} />
         <DashboardStat
-          label="Unread updates"
-          value={data.notifications.filter((notification) => !notification.is_read).length}
+          label="Pending payments"
+          value={metrics.pendingPaymentCount}
+          detail={money(metrics.pendingPaymentAmountCents)}
         />
       </section>
+
+      <section className="customer-ambient-panel">
+        <div className="customer-ambient-copy">
+          <p className="customer-eyebrow">Secure workspace</p>
+          <h2>A focused workspace for every project.</h2>
+          <p>
+            Track every payment, project milestone, and deliverable from a
+            unified customer operating system.
+          </p>
+          <div className="customer-ambient-points">
+            <span><ShieldCheck /> Private account isolation</span>
+            <span><Sparkles /> Real-time project access</span>
+          </div>
+        </div>
+        <div className="customer-ambient-scene">
+          <CustomerPortalScene />
+          <div className="customer-ambient-label">
+            <span>Live workspace</span>
+            <strong>Protected</strong>
+          </div>
+        </div>
+      </section>
+
+      <nav className="customer-dashboard-quick-actions" aria-label="Quick actions">
+        <button type="button" onClick={() => onOpenTab("new-order")}>
+          <ShoppingBag aria-hidden="true" />
+          <span>Explore services</span>
+          <ArrowUpRight aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => onOpenTab("orders")}>
+          <Package aria-hidden="true" />
+          <span>Track orders</span>
+          <ArrowUpRight aria-hidden="true" />
+        </button>
+        <button type="button" onClick={() => onOpenTab("support")}>
+          <Headphones aria-hidden="true" />
+          <span>Contact support</span>
+          <ArrowUpRight aria-hidden="true" />
+        </button>
+      </nav>
 
       <section className="customer-order-pipeline" aria-labelledby="customer-order-pipeline-title">
         <div className="customer-section-heading">
@@ -54,12 +109,19 @@ export function Dashboard({
         <ol
           className="customer-pipeline-steps"
           aria-label={latestOrder ? `Latest order status: ${text(latestOrder.status)}` : "No active order"}
+          style={{
+            "--pipeline-progress":
+              activeStage < 0 ? "0%" : `${(activeStage / 4) * 82}%`,
+          } as React.CSSProperties}
         >
           {["Placed", "Confirmed", "In progress", "In review", "Delivered"].map(
             (label, index) => (
               <li
                 key={label}
-                className={index <= activeStage ? "is-complete" : ""}
+                className={[
+                  index <= activeStage ? "is-complete" : "",
+                  !reduceMotion && index === activeStage ? "is-animated" : "",
+                ].filter(Boolean).join(" ")}
                 aria-current={index === activeStage ? "step" : undefined}
               >
                 <span>{index < activeStage ? <Check aria-hidden="true" /> : index + 1}</span>
@@ -74,6 +136,80 @@ export function Dashboard({
           </p>
         )}
       </section>
+
+      <div className="customer-dashboard-records">
+        <section className="customer-recent-orders" aria-labelledby="customer-recent-orders-title">
+          <div className="customer-section-heading">
+            <div>
+              <p className="customer-eyebrow">Your activity</p>
+              <h2 id="customer-recent-orders-title">Recent orders</h2>
+            </div>
+            <button type="button" onClick={() => onOpenTab("orders")}>
+              All orders <ArrowRight aria-hidden="true" />
+            </button>
+          </div>
+          {data.orders.length ? (
+            <ul>
+              {data.orders.slice(0, 3).map((order) => (
+                <li key={String(order.id)} className="customer-dashboard-order-row">
+                  <button
+                    type="button"
+                    onClick={() => onOpenOrder(String(order.id))}
+                  >
+                    <span><Package aria-hidden="true" /></span>
+                    <span>
+                      <strong>{text(order.service_type, "Service order")}</strong>
+                      <small>{shortId(order.id)} · {date(order.created_at)}</small>
+                    </span>
+                    <span>
+                      <strong>{money(Number(order.amount_cents ?? 0))}</strong>
+                      <small className="customer-transaction-status" data-status={String(order.status ?? "").toLowerCase()}>
+                        {text(order.status)}
+                      </small>
+                    </span>
+                    <ChevronRight aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="customer-empty-inline">Your orders will appear here after you place one.</p>
+          )}
+        </section>
+
+        <section className="customer-recent-invoices" aria-labelledby="customer-recent-invoices-title">
+          <div className="customer-section-heading">
+            <div>
+              <p className="customer-eyebrow">Billing</p>
+              <h2 id="customer-recent-invoices-title">Recent invoices</h2>
+            </div>
+            <button type="button" onClick={() => onOpenTab("invoices")}>
+              Purchase history <ArrowRight aria-hidden="true" />
+            </button>
+          </div>
+          {data.invoices.length ? (
+            <ul>
+              {data.invoices.slice(0, 3).map((invoice) => (
+                <li key={String(invoice.id)} className="customer-dashboard-invoice-row">
+                  <span><FileText aria-hidden="true" /></span>
+                  <span>
+                    <strong>{text(invoice.invoice_number, shortId(invoice.id))}</strong>
+                    <small>{date(invoice.issued_at)}</small>
+                  </span>
+                  <span>
+                    <strong>{money(Number(invoice.amount_cents ?? 0))}</strong>
+                    <small className="customer-transaction-status" data-status={String(invoice.status ?? "issued").toLowerCase()}>
+                      {text(invoice.status, "Issued")}
+                    </small>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="customer-empty-inline">Invoices appear here when available.</p>
+          )}
+        </section>
+      </div>
 
       <section className="customer-ideas-panel">
         <div className="customer-ideas-heading">
@@ -120,28 +256,6 @@ export function Dashboard({
         )}
       </section>
 
-      <section className="customer-ambient-panel">
-        <div className="customer-ambient-copy">
-          <p className="customer-eyebrow">Secure workspace</p>
-          <h2>A focused workspace for every project.</h2>
-          <p>
-            Track every payment, project milestone, and deliverable from a
-            unified customer operating system.
-          </p>
-          <div className="customer-ambient-points">
-            <span><ShieldCheck /> Private account isolation</span>
-            <span><Sparkles /> Real-time project access</span>
-          </div>
-        </div>
-        <div className="customer-ambient-scene">
-          <CustomerPortalScene />
-          <div className="customer-ambient-label">
-            <span>Live workspace</span>
-            <strong>Protected</strong>
-          </div>
-        </div>
-      </section>
-
       <section className="customer-recent-activity" aria-labelledby="customer-recent-activity-title">
         <div className="customer-section-heading">
           <div>
@@ -172,7 +286,15 @@ export function Dashboard({
   );
 }
 
-function DashboardStat({ label, value }: { label: string; value: number }) {
+function DashboardStat({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: number;
+  detail?: string;
+}) {
   const { reducedMotion } = useMotionSafe();
   const [displayValue, setDisplayValue] = useState(reducedMotion ? value : 0);
 
@@ -200,6 +322,7 @@ function DashboardStat({ label, value }: { label: string; value: number }) {
       <strong aria-label={String(value)} aria-live="off">
         {displayValue.toLocaleString("en-IN")}
       </strong>
+      {detail && <small>{detail} outstanding</small>}
     </article>
   );
 }

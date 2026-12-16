@@ -62,7 +62,7 @@ export async function GET() {
     adminClient
       .from("staff_invitations")
       .select(
-        "id, email, full_name, assigned_role, department, job_title, status, expires_at, redeemed_at, revoked_at, created_at"
+        "id, email, full_name, assigned_role, department, job_title, workspace_domain_hint, status, expires_at, redeemed_at, revoked_at, created_at"
       )
       .order("created_at", { ascending: false })
       .limit(50),

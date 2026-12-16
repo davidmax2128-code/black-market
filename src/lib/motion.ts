@@ -25,6 +25,20 @@ export const MOTION_TOKENS = {
   },
 } as const;
 
+export type MotionMode = "full" | "reduced" | "off";
+
+export function isMotionMode(value: string | null): value is MotionMode {
+  return value === "full" || value === "reduced" || value === "off";
+}
+
+export function resolveMotionMode(
+  userPreference: MotionMode | null,
+  systemPreference: boolean | null | undefined
+): MotionMode {
+  if (userPreference) return userPreference;
+  return systemPreference === false ? "full" : "reduced";
+}
+
 export function shouldReduceMotion(
   systemPreference: boolean | null | undefined,
   userPaused: boolean

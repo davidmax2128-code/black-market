@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 
@@ -9,9 +9,37 @@ type FormStatus = { kind: "success" | "error"; message: string } | null;
 export function ContactForm() {
   const [status, setStatus] = useState<FormStatus>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [retryUntil, setRetryUntil] = useState<number | null>(null);
+  const [retrySeconds, setRetrySeconds] = useState(0);
+
+  useEffect(() => {
+    if (retryUntil === null) {
+      setRetrySeconds(0);
+      return;
+    }
+
+    const updateCountdown = () => {
+      const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+      setRetrySeconds(remaining);
+      if (remaining === 0) setRetryUntil(null);
+    };
+
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 1000);
+    return () => window.clearInterval(timer);
+  }, [retryUntil]);
+
+  function formatWait(seconds: number) {
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+    return minutes > 0
+      ? `${minutes}m ${String(remainingSeconds).padStart(2, "0")}s`
+      : `${remainingSeconds}s`;
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (retryUntil !== null && retryUntil > Date.now()) return;
     setStatus(null);
     setSubmitting(true);
 
@@ -28,8 +56,23 @@ export function ContactForm() {
           message: formData.get("message"),
         }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json()) as {
+        error?: string;
+        code?: string;
+        emailNotification?: "SENT" | "FAILED";
+      };
       if (!response.ok) {
+        if (result.code === "RATE_LIMITED") {
+          const retryAfter = Number(response.headers.get("Retry-After"));
+          if (Number.isFinite(retryAfter) && retryAfter > 0) {
+            setRetryUntil(Date.now() + Math.ceil(retryAfter) * 1000);
+          }
+          setStatus({
+            kind: "error",
+            message: "Your message was not sent because the short-term message limit was reached. Please wait before trying again.",
+          });
+          return;
+        }
         setStatus({
           kind: "error",
           message: result.error ?? "Your message could not be sent. Please try again.",
@@ -37,9 +80,13 @@ export function ContactForm() {
         return;
       }
       form.reset();
+      setRetryUntil(null);
       setStatus({
         kind: "success",
-        message: "Thanks for reaching out. Your message has been sent.",
+        message:
+          result.emailNotification === "FAILED"
+            ? "Your inquiry is saved in our support inbox, but the notification email could not be delivered. Our team can still respond through the portal."
+            : "Thanks for reaching out. Your inquiry has been sent to our team.",
       });
     } catch {
       setStatus({
@@ -52,7 +99,15 @@ export function ContactForm() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="grid gap-4" aria-describedby="contact-form-status">
+    <form
+      onSubmit={handleSubmit}
+      className="grid gap-4"
+      aria-describedby={
+        retrySeconds > 0
+          ? "contact-form-status contact-form-retry"
+          : "contact-form-status"
+      }
+    >
       <div className="grid gap-4 sm:grid-cols-2">
         <label className="grid gap-2 text-sm text-slate-300">
           Name
@@ -85,17 +140,26 @@ export function ContactForm() {
             role={status.kind === "error" ? "alert" : "status"}
             className={
               status.kind === "error"
-                ? "text-sm text-red-200"
-                : "text-sm text-emerald-200"
+                ? "rounded-lg border border-red-300/20 bg-red-300/[0.06] p-3 text-sm text-red-100"
+                : "rounded-lg border border-emerald-300/20 bg-emerald-300/[0.06] p-3 text-sm text-emerald-100"
             }
           >
             {status.message}
           </p>
         )}
       </div>
-      <Button type="submit" disabled={submitting} className="min-h-12 w-full sm:w-fit">
+      {retrySeconds > 0 && (
+        <p id="contact-form-retry" aria-live="off" className="text-xs text-slate-400">
+          Sending is paused to prevent spam. You can try again in {formatWait(retrySeconds)}.
+        </p>
+      )}
+      <Button type="submit" disabled={submitting || retrySeconds > 0} className="min-h-12 w-full sm:w-fit">
         {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowRight className="h-4 w-4" />}
-        {submitting ? "Sending…" : "Send message"}
+        {submitting
+          ? "Sending…"
+          : retrySeconds > 0
+            ? `Try again in ${formatWait(retrySeconds)}`
+            : "Send message"}
       </Button>
       <p className="text-xs leading-5 text-slate-500">
         We use your details only to respond to this inquiry.

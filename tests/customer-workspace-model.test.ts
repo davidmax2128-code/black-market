@@ -1,11 +1,62 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatCustomerName,
+  getCustomerDashboardMetrics,
   getMissingOrderRequirements,
   getReceiptFileError,
   getTopupStepError,
+  sparklinePoints,
 } from "@/components/customer/workspace/workspace-model";
 
 describe("customer workspace form helpers", () => {
+  it("counts projects and outstanding payments from customer-owned records", () => {
+    expect(
+      getCustomerDashboardMetrics({
+        orders: [
+          { id: "pending-order", status: "PENDING", amount_cents: 5000 },
+          { id: "invoiced-order", status: "PENDING", amount_cents: 9000 },
+          { id: "paid-order", status: "PAID", amount_cents: 12000 },
+        ],
+        invoices: [
+          {
+            id: "invoice-1",
+            order_id: "invoiced-order",
+            status: "ISSUED",
+            amount_cents: 8500,
+          },
+          {
+            id: "invoice-2",
+            order_id: "paid-order",
+            status: "PAID",
+            amount_cents: 12000,
+          },
+        ],
+        projects: [
+          { id: "active", status: "IN_PROGRESS" },
+          { id: "complete", status: "COMPLETED" },
+          { id: "approved", status: "APPROVED" },
+        ],
+      })
+    ).toEqual({
+      totalOrders: 3,
+      activeProjects: 1,
+      completedProjects: 2,
+      pendingPaymentCount: 2,
+      pendingPaymentAmountCents: 13500,
+    });
+  });
+
+  it("formats customer names and email-based fallbacks for the dashboard greeting", () => {
+    expect(formatCustomerName("  jane DOE-smith ")).toBe("Jane Doe Smith");
+    expect(formatCustomerName("jane.doe_42")).toBe("Jane Doe 42");
+  });
+
+  it("creates stable sparkline coordinates for empty and irregular trends", () => {
+    expect(sparklinePoints([])).toBe("0,30 100,30");
+    expect(sparklinePoints([10, 20, 10])).toBe("0,18 50,6 100,18");
+    expect(sparklinePoints([Number.NaN, -4])).toBe("0,30 100,30");
+  });
+
   it("accepts supported receipt images at the size limit", () => {
     expect(
       getReceiptFileError({ type: "image/png", size: 5 * 1024 * 1024 })

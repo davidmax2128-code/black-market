@@ -35,14 +35,11 @@ Do not commit `.env.local` or real credentials. The Supabase service-role key an
 | `GEMINI_MODEL` | Optional | Gemini model name (defaults to `gemini-2.5-flash`) |
 | `RESEND_API_KEY` | Optional | Resend email provider |
 | `EMAIL_FROM` | Optional | Sender address for outbound email |
-| `CONTACT_EMAIL` | Required for public contact form | Destination inbox for website inquiries |
+| `CONTACT_EMAIL` | Required for inquiry email notifications | Destination inbox for new website inquiry notifications |
 | `GMAIL_OAUTH_CLIENT_ID` | Optional | Gmail OAuth email provider |
 | `GMAIL_OAUTH_CLIENT_SECRET` | Optional | Gmail OAuth email provider |
 | `GMAIL_OAUTH_REFRESH_TOKEN` | Optional | Gmail OAuth email provider |
 | `GMAIL_SENDER_EMAIL` | Optional | Gmail sender identity |
-| `TWILIO_ACCOUNT_SID` | Optional | Phone verification provider |
-| `TWILIO_AUTH_TOKEN` | Optional | Phone verification provider |
-| `TWILIO_VERIFY_SERVICE_SID` | Optional | Phone verification provider |
 | `SESSION_IDLE_TIMEOUT_SECONDS` | Optional | Idle session limit (default: 1800) |
 | `SESSION_ABSOLUTE_LIFETIME_SECONDS` | Optional | Maximum session lifetime (default: 43200) |
 | `MFA_STEPUP_WINDOW_SECONDS` | Optional | MFA step-up validity (default: 900) |
@@ -62,7 +59,7 @@ Replace the placeholder `SUPER_ADMIN_EMAIL` with the designated administrator ad
 
 The public root route is the public site; `/customer/login` is the customer portal entry. Staff access is role-gated, and staff authentication requires the configured MFA policy.
 
-The public contact form sends plain-text inquiries through Resend. Its endpoint is intentionally unauthenticated, validates same-origin requests, limits submissions by client IP, validates request fields, and returns generic errors. Set `RESEND_API_KEY`, `EMAIL_FROM` (a sender verified with Resend), and `CONTACT_EMAIL` in local/Vercel server environment settings; no recipient address is stored in source code.
+The public contact form validates same-origin requests, limits submissions by client IP, and stores each valid inquiry in `public_contact_inquiries` before attempting the optional Resend notification. Super Admins can review and assign inquiries at `/admin/inquiries`; assignment and status changes require recent MFA and are audited. Workers can see and reply only to inquiries assigned to them at `/worker/inquiries`. Staff replies are saved to the inquiry thread and emailed to the sender; if email delivery fails, the saved reply remains visible and the delivery failure is recorded. Apply migration `027_public_contact_inquiries.sql` before using these inboxes. Set `RESEND_API_KEY`, `EMAIL_FROM` (a sender verified with Resend), and `CONTACT_EMAIL` in local/Vercel server environment settings for email notifications; no recipient address is stored in source code.
 
 The public homepage uses lightweight CSS artwork and does not load Three.js. The theme toggle stores the selected preference in the browser. Shared interface primitives are in `src/components/ui/`; customer workspace styles are imported from `src/app/customer/customer-workspace.css`.
 

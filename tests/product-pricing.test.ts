@@ -9,6 +9,8 @@ describe("product price input", () => {
     expect(parseRupeesToCents("250")).toBe(25_000);
     expect(parseRupeesToCents("250.5")).toBe(25_050);
     expect(parseRupeesToCents("0.01")).toBe(1);
+    expect(parseRupeesToCents("0")).toBe(0);
+    expect(parseRupeesToCents("0.00")).toBe(0);
   });
 
   it("rejects malformed, negative, over-precision, and out-of-range values", () => {

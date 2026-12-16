@@ -32,12 +32,34 @@
   --nexora-radius-card: 1.25rem;
   --nexora-radius-control: 0.75rem;
   --nexora-shadow-card: 0 24px 70px rgba(0, 0, 0, 0.28);
+  --nexora-space-1: 0.25rem;
+  --nexora-space-2: 0.5rem;
+  --nexora-space-3: 0.75rem;
+  --nexora-space-4: 1rem;
+  --nexora-space-5: 1.25rem;
+  --nexora-space-6: 1.5rem;
+  --nexora-space-7: 1.75rem;
+  --nexora-space-8: 2rem;
   --nexora-space-gutter: clamp(1rem, 3vw, 2rem);
   --nexora-space-section: clamp(1.5rem, 4vw, 3rem);
+  --nexora-font-xs: clamp(0.7rem, 0.66rem + 0.12vw, 0.75rem);
+  --nexora-font-sm: clamp(0.8rem, 0.76rem + 0.16vw, 0.875rem);
+  --nexora-font-base: clamp(0.9rem, 0.85rem + 0.2vw, 1rem);
+  --nexora-font-lg: clamp(1.05rem, 0.98rem + 0.3vw, 1.25rem);
+  --nexora-font-display: clamp(1.75rem, 1.35rem + 2vw, 3rem);
   --nexora-motion-fast: 160ms;
   --nexora-motion-standard: 220ms;
   --nexora-ease-standard: cubic-bezier(0.22, 1, 0.36, 1);
   --nexora-focus-ring: rgba(255, 255, 255, 0.78);
+  --nexora-z-sidebar: 40;
+  --nexora-z-topbar: 30;
+  --nexora-z-mobile-nav: 60;
+  --nexora-z-overlay: 80;
+  --nexora-z-dialog: 100;
+}
+
+html {
+  scrollbar-gutter: stable;
 }
 
 html,
@@ -1438,6 +1460,89 @@ select.security-invite-input {
   opacity: 0.65;
 }
 
+.security-invitation-generated {
+  display: grid;
+  min-width: 0;
+  gap: 12px;
+  border: 1px solid rgba(125, 211, 252, 0.24);
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.12), rgba(3, 7, 12, 0.72));
+  padding: 16px;
+}
+
+.security-invitation-generated-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.security-invitation-generated-heading h2 {
+  margin-top: 3px;
+  color: #e6f7ff;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.security-invitation-generated-heading p:not(.security-invitation-eyebrow) {
+  max-width: 650px;
+  margin-top: 5px;
+  color: #a7b5c5;
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.security-invitation-generated-url {
+  display: block;
+  min-width: 0;
+  border: 1px solid rgba(125, 211, 252, 0.16);
+  border-radius: 9px;
+  background: rgba(3, 7, 12, 0.62);
+  padding: 11px 12px;
+  color: #d7effa;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.security-invitation-copy-prominent {
+  min-height: 40px;
+  padding: 8px 12px;
+  font-size: 11px;
+}
+
+.security-invitation-replace {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  border-radius: 8px;
+  background: rgba(14, 116, 144, 0.12);
+  padding: 6px 9px;
+  color: #bceaff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.security-invitation-replace:hover:not(:disabled) {
+  background: rgba(14, 116, 144, 0.24);
+}
+
+.security-invitation-replace:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.security-invitation-replace:focus-visible,
+.security-invitation-copy:focus-visible,
+.security-invitation-generated-url:focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 3px;
+}
+
 .security-invitation-list {
   display: grid;
   gap: 8px;
@@ -1500,7 +1605,7 @@ select.security-invite-input {
 
 .security-invitation-copy {
   display: inline-flex;
-  min-height: 28px;
+  min-height: 36px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
@@ -1641,6 +1746,14 @@ select.security-invite-input {
 @media (max-width: 600px) {
   .security-invitation-heading {
     flex-direction: column;
+  }
+
+  .security-invitation-generated-heading {
+    flex-direction: column;
+  }
+
+  .security-invitation-copy-prominent {
+    width: 100%;
   }
 
   .security-invitation-refresh {
@@ -2601,10 +2714,17 @@ select.security-invite-input {
 .customer-login-shell {
   --pointer-x: 50%;
   --pointer-y: 50%;
+  font-family: var(--font-noir-sans), Inter, system-ui, sans-serif;
   background:
-    radial-gradient(circle at 18% 18%, rgba(22, 119, 255, 0.14), transparent 34%),
-    radial-gradient(circle at 84% 82%, rgba(139, 92, 246, 0.11), transparent 32%),
-    #070b14;
+    radial-gradient(circle at 18% 18%, rgba(255, 255, 255, 0.085), transparent 34%),
+    radial-gradient(circle at 84% 82%, rgba(190, 200, 215, 0.06), transparent 32%),
+    #050505;
+}
+
+.customer-login-shell h1,
+.customer-login-shell h2 {
+  font-family: var(--font-noir-display), var(--font-noir-sans), serif;
+  font-weight: 500;
 }
 
 .customer-login-aurora {
@@ -2612,7 +2732,7 @@ select.security-invite-input {
   inset: -30%;
   pointer-events: none;
   background:
-    conic-gradient(from 210deg at 50% 50%, transparent 0deg, rgba(22, 119, 255, 0.1) 55deg, transparent 115deg, rgba(139, 92, 246, 0.09) 190deg, transparent 270deg);
+    conic-gradient(from 210deg at 50% 50%, transparent 0deg, rgba(255, 255, 255, 0.08) 55deg, transparent 115deg, rgba(190, 200, 215, 0.06) 190deg, transparent 270deg);
   filter: blur(70px);
   animation: customer-login-aurora 18s linear infinite;
 }
@@ -2633,7 +2753,7 @@ select.security-invite-input {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(420px circle at var(--pointer-x) var(--pointer-y), rgba(22, 119, 255, 0.1), transparent 70%);
+  background: radial-gradient(420px circle at var(--pointer-x) var(--pointer-y), rgba(255, 255, 255, 0.08), transparent 70%);
 }
 
 .customer-login-input {
@@ -2654,16 +2774,17 @@ select.security-invite-input {
 }
 
 .customer-login-input:focus {
-  border-color: rgba(22, 119, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.72);
   background: rgba(7, 11, 20, 0.96);
-  box-shadow: 0 0 0 4px rgba(22, 119, 255, 0.12), 0 0 32px rgba(139, 92, 246, 0.09);
+  box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08), 0 0 32px rgba(255, 255, 255, 0.06);
 }
 
 .customer-login-primary {
   position: relative;
   overflow: hidden;
-  background: linear-gradient(110deg, #1677ff, #356df3 58%, #8b5cf6);
-  box-shadow: 0 16px 42px rgba(22, 119, 255, 0.24);
+  background: linear-gradient(110deg, #f5f5f5, #c8c8c8 58%, #929292);
+  color: #080808;
+  box-shadow: 0 16px 42px rgba(255, 255, 255, 0.12);
   transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
 }
 
@@ -2678,8 +2799,8 @@ select.security-invite-input {
 
 .customer-login-primary:hover {
   transform: translateY(-2px);
-  box-shadow: 0 20px 52px rgba(22, 119, 255, 0.32);
-  filter: saturate(1.12);
+  box-shadow: 0 20px 52px rgba(255, 255, 255, 0.18);
+  filter: brightness(1.05);
 }
 
 .customer-login-primary:hover::after {
@@ -2691,36 +2812,37 @@ select.security-invite-input {
 }
 
 .customer-login-shell .customer-login-brand-mark {
-  border: 1px solid rgba(22, 119, 255, 0.35);
-  background: rgba(22, 119, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.025));
+  box-shadow: 0 0 35px rgba(255, 255, 255, 0.08);
 }
 
 .customer-login-shell .customer-login-visual-panel {
-  border-color: rgba(22, 119, 255, 0.18);
-  background: rgba(11, 17, 32, 0.72);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 10, 0.78);
 }
 
 .customer-login-shell .customer-login-card {
-  border-color: rgba(22, 119, 255, 0.22);
-  background: rgba(11, 17, 32, 0.92);
+  border-color: rgba(255, 255, 255, 0.16);
+  background: rgba(10, 10, 10, 0.94);
 }
 
 .customer-login-shell .customer-login-card-highlight {
-  background: linear-gradient(90deg, transparent, #1677ff, #8b5cf6, transparent);
+  background: linear-gradient(90deg, transparent, #f5f5f5, #777777, transparent);
 }
 
 .customer-login-shell .customer-login-kicker {
-  border-color: rgba(22, 119, 255, 0.32);
-  background: rgba(11, 17, 32, 0.86);
-  color: #bfdbfe;
+  border-color: rgba(255, 255, 255, 0.2);
+  background: rgba(11, 11, 11, 0.86);
+  color: #e5e5e5;
 }
 
 .customer-login-shell .customer-login-kicker-dot {
-  background: #1677ff;
+  background: #d4d4d4;
 }
 
 .customer-login-shell .customer-login-hero-gradient {
-  background: linear-gradient(90deg, #f8fafc, #93c5fd, #8b5cf6);
+  background: linear-gradient(90deg, #ffffff, #dedede, #a3a3a3);
   background-clip: text;
   color: transparent;
   -webkit-background-clip: text;
@@ -2728,11 +2850,11 @@ select.security-invite-input {
 }
 
 .customer-login-shell .customer-login-accent-blue {
-  color: #1677ff;
+  color: #d4d4d4;
 }
 
 .customer-login-shell .customer-login-accent-violet {
-  color: #8b5cf6;
+  color: #bdbdbd;
 }
 
 .customer-login-shell .customer-login-google {
@@ -2742,16 +2864,16 @@ select.security-invite-input {
 }
 
 .customer-login-shell .customer-login-google:hover {
-  border-color: rgba(22, 119, 255, 0.65);
-  background: rgba(22, 119, 255, 0.09);
+  border-color: rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.07);
 }
 
 .customer-login-shell .customer-login-link {
-  color: #60a5fa;
+  color: #d4d4d4;
 }
 
 .customer-login-shell .customer-login-link:hover {
-  color: #a78bfa;
+  color: #ffffff;
 }
 
 .customer-login-shell .customer-login-feedback-error {
@@ -2775,8 +2897,8 @@ select.security-invite-input {
 @media (max-width: 1023px) {
   .customer-login-shell {
     background:
-      radial-gradient(circle at 50% 12%, rgba(22, 119, 255, 0.14), transparent 35%),
-      #070b14;
+      radial-gradient(circle at 50% 12%, rgba(255, 255, 255, 0.07), transparent 35%),
+      #050505;
   }
 }
 

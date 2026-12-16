@@ -179,6 +179,33 @@ describe("MODULE 12 — ROLE-BASED ACCESS CONTROL (RBAC)", () => {
     );
     expect((await productsPost(invalidProductReq)).status).toBe(400);
 
+    const negativePriceReq = new Request(
+      "http://localhost:3000/api/portals/admin/products",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          slug: "negative-priced-service",
+          name: "Negative Priced Service",
+          priceCents: -1,
+        }),
+      }
+    );
+    expect((await productsPost(negativePriceReq)).status).toBe(400);
+
+    const freePriceReq = new Request(
+      "http://localhost:3000/api/portals/admin/products",
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: "11111111-1111-4111-8111-111111111111",
+          priceCents: 0,
+        }),
+      }
+    );
+    expect((await productsPatch(freePriceReq)).status).toBe(404);
+
     const emptyUpdateReq = new Request(
       "http://localhost:3000/api/portals/admin/products",
       {

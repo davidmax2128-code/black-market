@@ -7,6 +7,7 @@ import { WorkerCompletionSubmitForm } from "@/components/worker/WorkerCompletion
 interface ProjectData {
   project: {
     id: string;
+    customer_id: string;
     title: string;
     order_id: string;
     customer_name: string;
@@ -156,6 +157,10 @@ export function WorkerProjectDetailClient({ projectId }: { projectId: string }) 
             <dt className="text-xs text-white/45">Customer</dt>
             <dd className="mt-1 text-white/80">{project.customer_name}</dd>
           </div>
+          <div className="min-w-0">
+            <dt className="text-xs text-white/45">Customer ID</dt>
+            <dd className="mt-1 break-all font-mono text-xs leading-relaxed text-white/80">{project.customer_id}</dd>
+          </div>
           <div>
             <dt className="text-xs text-white/45">Business email</dt>
             <dd className="mt-1 break-all text-white/80">{project.customer_email}</dd>
@@ -168,7 +173,13 @@ export function WorkerProjectDetailClient({ projectId }: { projectId: string }) 
           </div>
           <div>
             <dt className="text-xs text-white/45">Phone status</dt>
-            <dd className="mt-1 text-white/80">{project.customer_phone_status.replace(/_/g, " ")}</dd>
+            <dd className="mt-1 text-white/80">
+              {project.customer_phone_status === "VERIFIED"
+                ? "Verified"
+                : project.customer_phone_status === "SAVED_UNVERIFIED"
+                  ? "Saved · not verified"
+                  : "No number saved"}
+            </dd>
           </div>
           <div>
             <dt className="text-xs text-white/45">Project ID</dt>

@@ -21,7 +21,7 @@ export async function GET() {
   const { data: projects, error } = await supabase
     .from("worker_projects")
     .select(
-      "id, order_id, title, customer_requirements, progress_percent, status, deadline, service_name, project_category, priority, admin_instructions, customer_visible_progress, customer_visible_status, created_at"
+      "id, order_id, customer_id, title, customer_requirements, progress_percent, status, deadline, service_name, project_category, priority, admin_instructions, customer_visible_progress, customer_visible_status, created_at"
     )
     .eq("assigned_worker_id", decision.context.userId)
     .order("created_at", { ascending: false });

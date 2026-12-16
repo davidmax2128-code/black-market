@@ -128,10 +128,18 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     );
     expect(roleRow?.role).toBe("CUSTOMER");
     expect(
-      mockState.db.tables.customer_phone_pending.find(
+      mockState.db.tables.customer_contact_details.find(
         (row) => row.customer_id === "cust-new-1"
       )?.phone_number
     ).toBe("+919876543210");
+    expect(
+      (mockState.db.tables.customer_phone_pending ?? []).some(
+        (row) => row.customer_id === "cust-new-1"
+      )
+    ).toBe(false);
+    await expect(validRes.json()).resolves.toMatchObject({
+      requiresPhoneVerification: false,
+    });
   });
 
   it("does not overwrite an existing staff role during customer registration", async () => {
@@ -559,6 +567,44 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
         "https://nexora-digital-studio-five.vercel.app"
       );
     }
+  });
+
+  it("reissues an invitation with a fresh link and revokes the previous pending invite", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    const params = {
+      actorId: "sa-1",
+      actorRole: "SUPER_ADMIN" as const,
+      email: "worker@example.com",
+      fullName: "Worker Example",
+      assignedRole: "WORKER" as const,
+    };
+
+    const previous = await createStaffInvitation(adminClient, params);
+    const replacement = await createStaffInvitation(adminClient, params);
+
+    expect(previous.ok).toBe(true);
+    expect(replacement.ok).toBe(true);
+    if (!previous.ok || !replacement.ok) return;
+
+    expect(replacement.invitationId).not.toBe(previous.invitationId);
+    expect(replacement.inviteUrl).not.toBe(previous.inviteUrl);
+    expect(
+      mockState.db.tables.staff_invitations.find(
+        (invitation) => invitation.id === previous.invitationId
+      )?.status
+    ).toBe("REVOKED");
+    expect(
+      mockState.db.tables.staff_invitations.find(
+        (invitation) => invitation.id === replacement.invitationId
+      )?.status
+    ).toBe("PENDING");
+    expect(
+      mockState.db.tables.staff_invitations.some(
+        (invitation) =>
+          typeof invitation.token_hash === "string" &&
+          replacement.inviteUrl.includes(invitation.token_hash)
+      )
+    ).toBe(false);
   });
 
   it("allows invited Workers into their portal without TOTP enrollment", async () => {

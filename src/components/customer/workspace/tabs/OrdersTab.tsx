@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, Download, FileText, MessageCircle, Package } from "lucide-react";
+import { ChevronRight, Download, FileText, MessageCircle, Package, SlidersHorizontal, Star } from "lucide-react";
+import { motion } from "framer-motion";
 import { Dialog } from "@/components/ui/Dialog";
 import { date, money, shortId, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
@@ -25,6 +26,7 @@ export function Orders({
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const selectedOrder = data.orders.find(
     (order) => String(order.id) === selectedOrderId
   );
@@ -55,7 +57,7 @@ export function Orders({
     <div className="customer-orders-layout">
       <Panel title="All orders" className="customer-order-list">
         <div className="customer-order-filters">
-          <label className="customer-field">
+          <label className="customer-field customer-order-search">
             <span>Search orders</span>
             <input
               type="search"
@@ -67,7 +69,7 @@ export function Orders({
               placeholder="Service or order ID"
             />
           </label>
-          <label className="customer-field">
+          <label className="customer-field customer-order-filter-option">
             <span>Status</span>
             <select value={statusFilter} onChange={(event) => {
               setStatusFilter(event.target.value);
@@ -79,7 +81,7 @@ export function Orders({
               ))}
             </select>
           </label>
-          <label className="customer-field">
+          <label className="customer-field customer-order-filter-option">
             <span>Sort by date</span>
             <select value={sortOrder} onChange={(event) => {
               setSortOrder(event.target.value as "newest" | "oldest");
@@ -89,7 +91,53 @@ export function Orders({
               <option value="oldest">Oldest first</option>
             </select>
           </label>
+          <button
+            type="button"
+            className="customer-order-filter-trigger"
+            onClick={() => setFiltersOpen(true)}
+            aria-label="Open order filters"
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+            {(statusFilter !== "ALL" || sortOrder !== "newest") && (
+              <span aria-label="Filters active">•</span>
+            )}
+          </button>
         </div>
+        <Dialog
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          title="Filter and sort orders"
+          className="customer-order-filter-dialog"
+        >
+          <div className="customer-order-filter-dialog-fields">
+            <label className="customer-field">
+              <span>Status</span>
+              <select value={statusFilter} onChange={(event) => {
+                setStatusFilter(event.target.value);
+                setPage(1);
+              }}>
+                <option value="ALL">All statuses</option>
+                {Array.from(new Set(data.orders.map((order) => String(order.status).toUpperCase()))).map((status) => (
+                  <option key={status} value={status}>{status.replaceAll("_", " ")}</option>
+                ))}
+              </select>
+            </label>
+            <label className="customer-field">
+              <span>Sort by date</span>
+              <select value={sortOrder} onChange={(event) => {
+                setSortOrder(event.target.value as "newest" | "oldest");
+                setPage(1);
+              }}>
+                <option value="newest">Newest first</option>
+                <option value="oldest">Oldest first</option>
+              </select>
+            </label>
+            <button type="button" className="customer-primary-button" onClick={() => setFiltersOpen(false)}>
+              Show {visibleOrders.length} orders
+            </button>
+          </div>
+        </Dialog>
         <p className="customer-order-result-count" role="status">
           {visibleOrders.length} order{visibleOrders.length === 1 ? "" : "s"}
         </p>
@@ -181,8 +229,15 @@ export function OrderDetails({
 }) {
   const [revisionDialogOpen, setRevisionDialogOpen] = useState(false);
   const [revisionMessage, setRevisionMessage] = useState("");
+  const [ratingValue, setRatingValue] = useState(
+    normalizeRating(rating?.rating)
+  );
   const messageListRef = useRef<HTMLDivElement>(null);
   const { reducedMotion } = useMotionSafe();
+
+  useEffect(() => {
+    setRatingValue(normalizeRating(rating?.rating));
+  }, [order.id, rating?.rating]);
 
   useEffect(() => {
     const list = messageListRef.current;
@@ -315,14 +370,40 @@ export function OrderDetails({
             <p>Rate this delivery</p>
             <span>{rating ? `Your rating: ${String(rating.rating)} / 5` : "Share feedback for your project team."}</span>
           </div>
-          <select name="rating" defaultValue={rating ? String(rating.rating) : ""}>
-            {!rating && <option value="" disabled>Select rating</option>}
-            {[5, 4, 3, 2, 1].map((score) => (
-              <option value={score} key={score}>{score} / 5</option>
-            ))}
-          </select>
+          <fieldset className="customer-order-rating-stars">
+            <legend>Choose a rating</legend>
+            <div>
+              {[1, 2, 3, 4, 5].map((score) => (
+                <motion.label
+                  key={score}
+                  title={`${score} out of 5 stars`}
+                  whileHover={reducedMotion ? undefined : { scale: 1.08 }}
+                  whileTap={reducedMotion ? undefined : { scale: 0.94 }}
+                >
+                  <input
+                    type="radio"
+                    name="rating"
+                    value={score}
+                    checked={ratingValue === score}
+                    required
+                    aria-label={`${score} out of 5 stars`}
+                    onChange={() => setRatingValue(score)}
+                  />
+                  <Star
+                    aria-hidden="true"
+                    fill={ratingValue >= score ? "currentColor" : "none"}
+                  />
+                </motion.label>
+              ))}
+            </div>
+            <small aria-live="polite">
+              {ratingValue > 0
+                ? `${ratingValue} out of 5 selected`
+                : "Select a star rating"}
+            </small>
+          </fieldset>
           <Textarea label="Comment" name="comment" defaultValue={text(rating?.comment, "")} />
-          <button type="submit" disabled={busy} className="customer-primary-button">
+          <button type="submit" disabled={busy || ratingValue < 1} className="customer-primary-button">
             Submit rating
           </button>
         </form>
@@ -369,4 +450,9 @@ export function OrderDetails({
       </Dialog>
     </div>
   );
+}
+
+function normalizeRating(value: unknown) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 1 && parsed <= 5 ? parsed : 0;
 }

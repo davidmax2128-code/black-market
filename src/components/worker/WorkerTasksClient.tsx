@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
@@ -17,12 +17,8 @@ import type {
   WorkerTaskStatus,
 } from "@/lib/types/worker-task";
 import { patchWorkerTask } from "@/lib/worker/task-state";
+import { createWorkerRequestTimeout } from "@/lib/worker/request-timeout";
 import { Badge, Input, Select } from "@/components/ui";
-
-interface WorkerTasksClientProps {
-  initialTasks: WorkerTask[];
-  loadError?: string | null;
-}
 
 const transitions: Partial<Record<WorkerTaskStatus, WorkerTaskStatus[]>> = {
   NOT_STARTED: ["IN_PROGRESS", "WAITING_FOR_INFORMATION", "BLOCKED"],
@@ -98,17 +94,58 @@ function formatDeadline(deadline: string) {
   }).format(new Date(deadline));
 }
 
-export function WorkerTasksClient({
-  initialTasks,
-  loadError = null,
-}: WorkerTasksClientProps) {
-  const [tasks, setTasks] = useState(initialTasks);
+export function WorkerTasksClient() {
+  const [tasks, setTasks] = useState<WorkerTask[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [notes, setNotes] = useState<Record<string, string>>({});
   const [statusFilter, setStatusFilter] = useState<"ALL" | WorkerTaskStatus>("ALL");
   const [searchText, setSearchText] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(loadError);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    const requestTimeout = createWorkerRequestTimeout(15000);
+
+    async function loadTasks() {
+      try {
+        const response = await fetch("/api/portals/worker/tasks", {
+          signal: requestTimeout.controller.signal,
+          cache: "no-store",
+        });
+        const payload: { error?: string; tasks?: WorkerTask[] } =
+          await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error ?? "Could not load your assigned tasks.");
+        }
+        if (!Array.isArray(payload.tasks)) {
+          throw new Error("The assigned tasks response was invalid.");
+        }
+        if (active) setTasks(payload.tasks);
+      } catch (cause) {
+        if (!active) return;
+        setLoadError(
+          requestTimeout.controller.signal.aborted
+            ? "Loading tasks timed out. Please try again."
+            : cause instanceof Error
+              ? cause.message
+              : "Could not load your assigned tasks."
+        );
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadTasks();
+    return () => {
+      active = false;
+      requestTimeout.controller.abort();
+      requestTimeout.clear();
+    };
+  }, [loadAttempt]);
 
   const now = Date.now();
   const openCount = tasks.filter((task) => task.status !== "COMPLETED").length;
@@ -161,7 +198,20 @@ export function WorkerTasksClient({
     }
   }
 
-  if (error && !tasks.length) {
+  if (loading) {
+    return (
+      <section
+        className="space-y-4"
+        aria-busy="true"
+        aria-label="Loading assigned tasks"
+      >
+        <div className="h-24 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+        <div className="h-40 animate-pulse rounded-2xl border border-white/10 bg-white/[0.04]" />
+      </section>
+    );
+  }
+
+  if (loadError && !tasks.length) {
     return (
       <section
         className="rounded-2xl border border-rose-300/20 bg-rose-300/[0.05] p-6 sm:p-8"
@@ -171,10 +221,14 @@ export function WorkerTasksClient({
           <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-rose-200" />
           <div>
             <h2 className="font-semibold text-white">Tasks couldn&apos;t load</h2>
-            <p className="mt-1 text-sm leading-6 text-white/65">{error}</p>
+            <p className="mt-1 text-sm leading-6 text-white/65">{loadError}</p>
             <button
               type="button"
-              onClick={() => window.location.reload()}
+              onClick={() => {
+                setLoading(true);
+                setLoadError(null);
+                setLoadAttempt((attempt) => attempt + 1);
+              }}
               className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-rose-200/20 px-3 text-sm font-semibold text-rose-100 transition hover:bg-rose-200/[0.08] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-200"
             >
               Try again
@@ -211,12 +265,12 @@ export function WorkerTasksClient({
 
   return (
     <section className="space-y-5" aria-busy={busy !== null}>
-      {error && (
+      {(loadError || error) && (
         <p
           className="rounded-xl border border-rose-300/20 bg-rose-300/[0.06] p-4 text-sm text-rose-100"
           role="alert"
         >
-          {error}
+          {loadError ?? error}
         </p>
       )}
       {notice && (

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  getTwilioVerifyConfig,
-  normalizePhoneNumber,
-  normalizeWorkerPhoneNumber,
-} from "@/lib/auth/worker-phone";
+import { normalizePhoneNumber, normalizeWorkerPhoneNumber } from "@/lib/auth/worker-phone";
 
 describe("worker phone contact validation", () => {
   it("normalizes valid international numbers to E.164", () => {
@@ -18,24 +14,4 @@ describe("worker phone contact validation", () => {
     expect(normalizeWorkerPhoneNumber("not a phone number")).toBeNull();
   });
 
-  it("enables Twilio Verify only when all server credentials are present", () => {
-    expect(getTwilioVerifyConfig({})).toBeNull();
-    expect(
-      getTwilioVerifyConfig({
-        TWILIO_ACCOUNT_SID: "AC123",
-        TWILIO_AUTH_TOKEN: "test-token",
-      })
-    ).toBeNull();
-    expect(
-      getTwilioVerifyConfig({
-        TWILIO_ACCOUNT_SID: "AC123",
-        TWILIO_AUTH_TOKEN: "test-token",
-        TWILIO_VERIFY_SERVICE_SID: "VA123",
-      })
-    ).toEqual({
-      accountSid: "AC123",
-      authToken: "test-token",
-      serviceSid: "VA123",
-    });
-  });
 });

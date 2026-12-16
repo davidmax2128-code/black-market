@@ -24,7 +24,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("profile"),
     fullName: z.string().trim().min(2).max(120),
-    registrationNumber: z.string().trim().min(2).max(80),
     telegramLink: z.string().trim().max(300).optional(),
   }),
   z.object({
@@ -122,6 +121,7 @@ export async function GET() {
     { data: transactions },
     { data: orders },
     { data: invoices },
+    { data: projects, error: projectsError },
     { data: notifications },
     { data: tickets },
     { data: feedback },
@@ -134,6 +134,11 @@ export async function GET() {
     adminClient.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
     adminClient.from("orders").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
     adminClient.from("invoices").select("*").eq("customer_id", userId).order("issued_at", { ascending: false }),
+    adminClient
+      .from("worker_projects")
+      .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
+      .eq("customer_id", userId)
+      .order("created_at", { ascending: false }),
     adminClient.from("customer_notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
     adminClient.from("support_tickets").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
     adminClient.from("customer_feedback").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -141,6 +146,10 @@ export async function GET() {
     adminClient.from("active_sessions").select("id,device_info,ip_address,last_active_at,created_at,revoked_at").eq("user_id", userId).is("revoked_at", null).order("last_active_at", { ascending: false }),
     adminClient.from("account_deletion_requests").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
   ]);
+
+  if (projectsError) {
+    return apiErrorResponse(projectsError, "api/portals/customer/workspace", 500);
+  }
 
   const orderIds = (orders ?? []).map((order) => order.id);
   const [
@@ -164,11 +173,13 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
+    customerId: userId,
     profile: profile ?? null,
     wallet: wallet ?? { user_id: userId, balance_cents: 0 },
     transactions: transactions ?? [],
     orders: orders ?? [],
     invoices: invoices ?? [],
+    projects: projects ?? [],
     notifications: notifications ?? [],
     tickets: tickets ?? [],
     feedback: feedback ?? [],
@@ -262,20 +273,53 @@ export async function POST(request: Request) {
   if (data.action === "order") {
     const { data: contact, error: contactError } = await adminClient
       .from("customer_contact_details")
-      .select("phone_verified_at")
+      .select("phone_number")
       .eq("customer_id", userId)
       .maybeSingle();
     if (contactError) {
       return NextResponse.json({ error: "Could not verify the customer contact status." }, { status: 500 });
     }
-    if (!contact?.phone_verified_at) {
+    if (!contact?.phone_number) {
       return NextResponse.json(
         {
-          error: "Verify a mobile phone number before placing a paid order or development request.",
+          error: "Save a mobile phone number before placing a paid order or development request.",
           code: "CUSTOMER_PHONE_REQUIRED",
           profilePath: "/customer/profile",
         },
         { status: 403 }
+      );
+    }
+
+    const { data: product, error: productError } = await adminClient
+      .from("products")
+      .select("price_cents, is_published")
+      .eq("id", data.productId)
+      .eq("slug", data.serviceType)
+      .maybeSingle();
+    if (productError) {
+      return apiErrorResponse(
+        productError,
+        "api/portals/customer/workspace/product-lookup",
+        500,
+        "ORDER_PRODUCT_LOOKUP_FAILED"
+      );
+    }
+    if (!product?.is_published) {
+      return NextResponse.json(
+        {
+          error: "This service is no longer available. Refresh the catalog and try again.",
+          code: "SERVICE_UNAVAILABLE",
+        },
+        { status: 404 }
+      );
+    }
+    if (product.price_cents < 0) {
+      return NextResponse.json(
+        {
+          error: "This service has an invalid catalog price. Please contact support.",
+          code: "SERVICE_PRICE_INVALID",
+        },
+        { status: 409 }
       );
     }
 
@@ -289,8 +333,57 @@ export async function POST(request: Request) {
         p_discount_cents: 0,
       }
     );
-    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
-    return NextResponse.json({ ok: true, orderId });
+    if (error) {
+      const databaseMessage = error.message.toLowerCase();
+      if (databaseMessage.includes("insufficient wallet balance")) {
+        return NextResponse.json(
+          {
+            error: "Your wallet balance is not enough for this order. Add funds and try again.",
+            code: "INSUFFICIENT_WALLET_BALANCE",
+          },
+          { status: 409 }
+        );
+      }
+      if (databaseMessage.includes("saved customer phone number")) {
+        return NextResponse.json(
+          {
+            error: "Save a mobile number in your customer profile before placing this order.",
+            code: "CUSTOMER_PHONE_REQUIRED",
+            profilePath: "/customer/profile",
+          },
+          { status: 403 }
+        );
+      }
+      if (databaseMessage.includes("service not found")) {
+        return NextResponse.json(
+          { error: "This service is no longer available. Refresh the catalog and try again.", code: "SERVICE_UNAVAILABLE" },
+          { status: 404 }
+        );
+      }
+      if (error.code === "PGRST202" || error.code === "42883") {
+        return apiErrorResponse(
+          error,
+          "api/portals/customer/workspace/order-rpc",
+          503,
+          "ORDER_PROCESSING_UNAVAILABLE"
+        );
+      }
+      return apiErrorResponse(
+        error,
+        "api/portals/customer/workspace/order",
+        500,
+        "ORDER_CREATION_FAILED"
+      );
+    }
+    if (typeof orderId !== "string") {
+      return apiErrorResponse(
+        new Error("Order creation returned no order identifier."),
+        "api/portals/customer/workspace/order",
+        500,
+        "ORDER_CREATION_FAILED"
+      );
+    }
+    return NextResponse.json({ ok: true, orderId }, { status: 201 });
   }
 
   if (data.action === "refund") {
@@ -310,7 +403,6 @@ export async function POST(request: Request) {
       {
         user_id: userId,
         company_name: data.fullName,
-        registration_number: data.registrationNumber,
         telegram_link: data.telegramLink || null,
       },
       { onConflict: "user_id" }

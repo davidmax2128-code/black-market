@@ -1,5 +1,7 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui";
 
 type PortalRouteFallbackProps = {
@@ -7,6 +9,15 @@ type PortalRouteFallbackProps = {
 };
 
 export function PortalRouteLoading({ portal }: PortalRouteFallbackProps) {
+  const router = useRouter();
+  const [loadingTooLong, setLoadingTooLong] = useState(false);
+
+  useEffect(() => {
+    if (portal !== "WORKER") return;
+    const timeout = window.setTimeout(() => setLoadingTooLong(true), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [portal]);
+
   return (
     <main
       className="flex min-h-screen items-center justify-center bg-[#070B14] px-6 text-white"
@@ -18,6 +29,24 @@ export function PortalRouteLoading({ portal }: PortalRouteFallbackProps) {
         <Skeleton className="h-9 w-2/3" />
         <Skeleton className="h-32 rounded-2xl border border-white/10 bg-white/[0.03]" />
       </div>
+      {portal === "WORKER" && loadingTooLong && (
+        <div
+          className="absolute inset-x-6 bottom-8 mx-auto max-w-xl text-center"
+          role="status"
+          aria-live="polite"
+        >
+          <p className="text-sm text-white/65">
+            Your secure workspace is taking longer than usual to load.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.refresh()}
+            className="mt-3 min-h-11 rounded-xl border border-cyan-300/25 bg-cyan-300/10 px-4 text-sm font-semibold text-cyan-100 transition hover:bg-cyan-300/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+          >
+            Retry loading
+          </button>
+        </div>
+      )}
     </main>
   );
 }

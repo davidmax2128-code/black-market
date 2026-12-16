@@ -33,7 +33,7 @@ export async function GET() {
     );
   }
 
-  const [profilesResult, contactsResult, ordersResult] = await Promise.all([
+  const [profilesResult, contactsResult, pendingResult, ordersResult] = await Promise.all([
     supabase
       .from("profiles")
       .select("id, email, full_name")
@@ -42,8 +42,11 @@ export async function GET() {
     supabase
       .from("customer_contact_details")
       .select("customer_id, phone_number, phone_verified_at")
-      .in("customer_id", customerIds)
-      .not("phone_verified_at", "is", null),
+      .in("customer_id", customerIds),
+    supabase
+      .from("customer_phone_pending")
+      .select("customer_id, phone_number")
+      .in("customer_id", customerIds),
     supabase
       .from("orders")
       .select("id, customer_id, status, created_at")
@@ -51,7 +54,12 @@ export async function GET() {
       .order("created_at", { ascending: false })
       .limit(5000),
   ]);
-  if (profilesResult.error || contactsResult.error || ordersResult.error) {
+  if (
+    profilesResult.error ||
+    contactsResult.error ||
+    pendingResult.error ||
+    ordersResult.error
+  ) {
     return NextResponse.json({ error: "Could not load Finance customer records." }, { status: 500 });
   }
 
@@ -69,6 +77,9 @@ export async function GET() {
   }
 
   const contacts = new Map((contactsResult.data ?? []).map((contact) => [contact.customer_id, contact]));
+  const pendingPhones = new Map(
+    (pendingResult.data ?? []).map((contact) => [contact.customer_id, contact.phone_number])
+  );
   const paymentsByOrder = new Map<string, NonNullable<typeof paymentsResult.data>[number]>();
   for (const payment of paymentsResult.data ?? []) {
     if (!paymentsByOrder.has(payment.order_id)) paymentsByOrder.set(payment.order_id, payment);
@@ -87,8 +98,12 @@ export async function GET() {
       id: profile.id,
       full_name: profile.full_name,
       email: profile.email,
-      verifiedPhone: contact?.phone_number ?? null,
-      phoneStatus: contact?.phone_verified_at ? "VERIFIED" : "NOT_VERIFIED",
+      phoneNumber: contact?.phone_number ?? pendingPhones.get(profile.id) ?? null,
+      phoneStatus: contact?.phone_verified_at
+        ? "VERIFIED"
+        : contact?.phone_number || pendingPhones.has(profile.id)
+          ? "SAVED_UNVERIFIED"
+          : "NOT_PROVIDED",
       orders: orders.map((order) => ({
         id: order.id,
         orderStatus: order.status,
@@ -97,12 +112,21 @@ export async function GET() {
     };
   });
 
-  const verifiedCustomerIds = (contactsResult.data ?? []).map((contact) => contact.customer_id);
-  if (verifiedCustomerIds.length) {
+  const accessedCustomerIds = Array.from(
+    new Set([
+      ...(contactsResult.data ?? [])
+        .filter((contact) => contact.phone_number)
+        .map((contact) => contact.customer_id),
+      ...(pendingResult.data ?? [])
+        .filter((contact) => contact.phone_number)
+        .map((contact) => contact.customer_id),
+    ])
+  );
+  if (accessedCustomerIds.length) {
     const { error: accessLogError } = await supabase
       .from("customer_contact_access_logs")
       .insert(
-        verifiedCustomerIds.map((customerId) => ({
+        accessedCustomerIds.map((customerId) => ({
           customer_id: customerId,
           actor_id: decision.context.userId,
           actor_role: "FINANCE",
@@ -110,7 +134,7 @@ export async function GET() {
         }))
       );
     if (accessLogError) {
-      return NextResponse.json({ error: "Verified customer contact access could not be audited." }, { status: 500 });
+      return NextResponse.json({ error: "Customer contact access could not be audited." }, { status: 500 });
     }
   }
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { BadgeCheck, Camera, CircleUserRound, LoaderCircle, ShieldCheck } from "lucide-react";
+import { createWorkerRequestTimeout } from "@/lib/worker/request-timeout";
 
 interface WorkerProfileData {
   profile: {
@@ -22,16 +23,7 @@ interface WorkerProfileData {
   } | null;
   contact: {
     phone_number: string | null;
-    phone_verified_at: string | null;
     phone_submitted_at: string | null;
-  } | null;
-  phoneVerification: {
-    id: string;
-    phone_number: string;
-    status: string;
-    expires_at: string | null;
-    created_at: string;
-    providerConfigured: boolean;
   } | null;
   changeHistory: Array<{
     id: string;
@@ -57,10 +49,10 @@ export function WorkerProfileClient() {
   const [data, setData] = useState<WorkerProfileData | null>(null);
   const [fullName, setFullName] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
-  const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   async function loadProfile() {
     const response = await fetch("/api/portals/worker/profile");
@@ -70,28 +62,42 @@ export function WorkerProfileClient() {
     }
     setData(payload);
     setFullName(payload.profile.full_name ?? "");
-    setPhoneNumber(payload.phoneVerification?.phone_number ?? payload.contact?.phone_number ?? "");
+    setPhoneNumber(payload.contact?.phone_number ?? "");
   }
 
   useEffect(() => {
     let active = true;
-    fetch("/api/portals/worker/profile")
+    const requestTimeout = createWorkerRequestTimeout(15000);
+    fetch("/api/portals/worker/profile", {
+      signal: requestTimeout.controller.signal,
+      cache: "no-store",
+    })
       .then(async (response) => {
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.error ?? "Could not load worker profile.");
         if (active) {
           setData(payload);
           setFullName(payload.profile.full_name ?? "");
-          setPhoneNumber(payload.phoneVerification?.phone_number ?? payload.contact?.phone_number ?? "");
+          setPhoneNumber(payload.contact?.phone_number ?? "");
         }
       })
       .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Could not load worker profile.");
+        if (active) {
+          setError(
+            requestTimeout.controller.signal.aborted
+              ? "Loading your profile timed out. Please try again."
+              : cause instanceof Error
+                ? cause.message
+                : "Could not load worker profile."
+          );
+        }
       });
     return () => {
       active = false;
+      requestTimeout.controller.abort();
+      requestTimeout.clear();
     };
-  }, []);
+  }, [loadAttempt]);
 
   async function submit(action: string, values: Record<string, string>) {
     setBusy(true);
@@ -105,16 +111,7 @@ export function WorkerProfileClient() {
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error ?? "Could not update your profile.");
-      if (payload.status === "VERIFIED") {
-        setNotice("Phone number verified successfully.");
-        setCode("");
-      } else if (payload.providerConfigured === false) {
-        setNotice(payload.message ?? "Your phone number was saved and is awaiting verification.");
-      } else if (action === "request_phone_verification") {
-        setNotice("Verification code sent. Enter it below to confirm your number.");
-      } else {
-        setNotice("Profile updated.");
-      }
+      setNotice(action === "save_phone" ? "Phone number saved." : "Profile updated.");
       await loadProfile();
       if (action === "update_name") router.refresh();
     } catch (cause) {
@@ -125,16 +122,27 @@ export function WorkerProfileClient() {
   }
 
   if (error && !data) {
-    return <p className="text-sm text-rose-300" role="alert">{error}</p>;
+    return (
+      <div className="space-y-3" role="alert">
+        <p className="text-sm text-rose-300">{error}</p>
+        <button
+          type="button"
+          onClick={() => {
+            setError(null);
+            setLoadAttempt((attempt) => attempt + 1);
+          }}
+          className="min-h-10 rounded-lg border border-white/10 px-3 text-sm font-semibold text-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-300"
+        >
+          Retry profile
+        </button>
+      </div>
+    );
   }
   if (!data) {
     return <p className="text-sm text-white/55">Loading your secure profile…</p>;
   }
 
-  const verification = data.phoneVerification;
-  const verifiedPhone = Boolean(data.contact?.phone_number && data.contact.phone_verified_at);
-  const verificationPending = ["PENDING", "PROVIDER_UNCONFIGURED"].includes(verification?.status ?? "");
-  const profilePhone = data.contact?.phone_number ?? verification?.phone_number ?? null;
+  const savedPhone = data.contact?.phone_number ?? null;
   const avatarUrl = isHttpUrl(data.profile.avatar_url) ? data.profile.avatar_url : null;
 
   return (
@@ -203,8 +211,8 @@ export function WorkerProfileClient() {
             <div><dt className="text-xs text-white/45">Work email</dt><dd className="mt-1 break-all text-sm text-white">{data.profile.email}</dd></div>
             <div>
               <dt className="text-xs text-white/45">Phone number</dt>
-              <dd className="mt-1 text-sm text-white">{profilePhone ?? "Not provided"}</dd>
-              {profilePhone && <dd className="mt-1 text-xs text-white/45">{verifiedPhone ? "Verified" : "Not verified"}</dd>}
+              <dd className="mt-1 text-sm text-white">{savedPhone ?? "Not provided"}</dd>
+              {savedPhone && <dd className="mt-1 text-xs text-white/45">Saved</dd>}
             </div>
             <div><dt className="text-xs text-white/45">Email verification</dt><dd className="mt-1 flex items-center gap-1.5 text-sm text-white">{data.emailVerified ? <><BadgeCheck className="h-4 w-4 text-emerald-300" /> Verified</> : "Pending"}</dd></div>
             <div><dt className="text-xs text-white/45">Employee code</dt><dd className="mt-1 text-sm text-white">{data.employee?.employee_code ?? "—"}</dd></div>
@@ -221,14 +229,13 @@ export function WorkerProfileClient() {
               <Camera className="h-4 w-4 text-cyan-300" />
               <h2 className="text-lg font-bold text-white">Contact number</h2>
             </div>
-            <p className="mt-1 text-sm text-white/55">A valid number is required for your worker account. Your current verified number remains active until a replacement is verified.</p>
+            <p className="mt-1 text-sm text-white/55">Keep your worker contact information up to date with a reachable phone number.</p>
           </div>
 
-          {verifiedPhone && (
+          {savedPhone && (
             <div className="rounded-xl border border-emerald-300/20 bg-emerald-300/[0.06] p-4">
-              <p className="text-xs uppercase tracking-wide text-emerald-200">Verified number</p>
-              <p className="mt-1 text-lg font-semibold text-white">{data.contact?.phone_number}</p>
-              <p className="mt-1 text-xs text-white/45">Verified {new Date(data.contact?.phone_verified_at ?? "").toLocaleString()}</p>
+              <p className="text-xs uppercase tracking-wide text-emerald-200">Saved number</p>
+              <p className="mt-1 text-lg font-semibold text-white">{savedPhone}</p>
             </div>
           )}
 
@@ -236,49 +243,19 @@ export function WorkerProfileClient() {
             className="space-y-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void submit("request_phone_verification", { phoneNumber });
+              void submit("save_phone", { phoneNumber });
             }}
           >
             <label className="block space-y-1.5">
-              <span className="text-xs font-medium text-white/60">{verifiedPhone ? "New phone number" : "Phone number"}</span>
+              <span className="text-xs font-medium text-white/60">Phone number</span>
               <input className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-300/60" type="tel" inputMode="tel" autoComplete="tel" placeholder="+919876543210" value={phoneNumber} onChange={(event) => setPhoneNumber(event.target.value)} required />
               <span className="block text-xs text-white/40">Include the country calling code in international format (E.164).</span>
             </label>
             <button disabled={busy || phoneNumber.trim().length < 8} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-300/30 bg-cyan-300/10 px-4 py-2.5 text-sm font-semibold text-cyan-100 disabled:cursor-not-allowed disabled:opacity-50">
               {busy && <LoaderCircle className="h-4 w-4 animate-spin" />}
-              {verifiedPhone ? "Verify new number" : "Save and verify"}
+              Save phone number
             </button>
           </form>
-
-          {verificationPending && (
-            <div className="rounded-xl border border-amber-300/25 bg-amber-300/[0.06] p-4">
-              <p className="text-sm font-semibold text-amber-100">
-                {verification?.status === "PROVIDER_UNCONFIGURED" || !verification?.providerConfigured
-                  ? "Verification pending — no SMS provider configured"
-                  : "Verification code sent"}
-              </p>
-              <p className="mt-1 break-all text-xs text-white/55">Submitted number: {verification?.phone_number}</p>
-              {verification?.status === "PROVIDER_UNCONFIGURED" || !verification?.providerConfigured ? (
-                <p className="mt-2 text-xs leading-5 text-white/55">
-                  Your number has not been marked verified. A portal administrator must configure Twilio Verify using <code className="text-cyan-200">TWILIO_ACCOUNT_SID</code>, <code className="text-cyan-200">TWILIO_AUTH_TOKEN</code>, and <code className="text-cyan-200">TWILIO_VERIFY_SERVICE_SID</code>.
-                </p>
-              ) : (
-                <form
-                  className="mt-3 space-y-2"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void submit("verify_phone", { code });
-                  }}
-                >
-                  <label className="block space-y-1.5">
-                    <span className="text-xs text-white/60">Verification code</span>
-                    <input className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-sm tracking-[0.2em] text-white outline-none focus:border-cyan-300/60" inputMode="numeric" autoComplete="one-time-code" value={code} onChange={(event) => setCode(event.target.value.replace(/\D/g, "").slice(0, 10))} minLength={4} maxLength={10} required />
-                  </label>
-                  <button disabled={busy || code.length < 4} className="w-full rounded-xl bg-emerald-300 px-4 py-2.5 text-sm font-bold text-slate-950 disabled:cursor-not-allowed disabled:opacity-50">Confirm code</button>
-                </form>
-              )}
-            </div>
-          )}
 
           <div className="border-t border-white/10 pt-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-white/45">Contact changes</p>
@@ -289,7 +266,7 @@ export function WorkerProfileClient() {
                 </li>
               ))}
               {!data.changeHistory.some((item) => item.field_name === "phone_number") && (
-                <li className="text-xs text-white/40">No verified phone changes recorded.</li>
+                <li className="text-xs text-white/40">No phone changes recorded.</li>
               )}
             </ul>
           </div>

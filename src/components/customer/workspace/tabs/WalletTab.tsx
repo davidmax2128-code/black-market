@@ -4,9 +4,10 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleDollarSign, History, Loader2, WalletCards } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
-import { aiReviewStatus, date, getReceiptFileError, getTopupStepError, money, text } from "../workspace-model";
+import { aiReviewStatus, date, getReceiptFileError, getTopupStepError, money, sparklinePoints, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { EmptyState, Field, Panel } from "../shared";
+import { useMotionSafe } from "@/lib/use-motion-safe";
 
 export function Wallet({
   data,
@@ -36,12 +37,49 @@ export function Wallet({
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
   const [refundConfirmation, setRefundConfirmation] = useState("");
   const refundFormRef = useRef<HTMLFormElement>(null);
+  const walletHeroRef = useRef<HTMLDivElement>(null);
+  const { reducedMotion, triggerHaptic } = useMotionSafe();
+  const balanceCents = Number(data.wallet.balance_cents ?? 0);
+  const [displayBalance, setDisplayBalance] = useState(balanceCents);
+  const previousBalance = useRef(balanceCents);
   const credits = data.transactions.filter(
     (transaction) => transaction.transaction_type === "DEPOSIT"
   );
   const debits = data.transactions.filter(
     (transaction) => transaction.transaction_type !== "DEPOSIT"
   );
+  const creditTrend = getRecentTransactionAmounts(credits);
+  const debitTrend = getRecentTransactionAmounts(debits);
+
+  useEffect(() => {
+    if (reducedMotion) {
+      previousBalance.current = balanceCents;
+      setDisplayBalance(balanceCents);
+      return;
+    }
+
+    let frame = 0;
+    const startBalance = previousBalance.current;
+    const startedAt = performance.now();
+    const duration = 550;
+    const tick = (now: number) => {
+      const progress = Math.min((now - startedAt) / duration, 1);
+      const easedProgress = 1 - (1 - progress) ** 3;
+      const nextBalance = Math.round(
+        startBalance + (balanceCents - startBalance) * easedProgress
+      );
+      previousBalance.current = nextBalance;
+      setDisplayBalance(nextBalance);
+      if (progress < 1) {
+        frame = window.requestAnimationFrame(tick);
+      } else {
+        previousBalance.current = balanceCents;
+      }
+    };
+
+    frame = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(frame);
+  }, [balanceCents, reducedMotion]);
 
   useEffect(() => {
     if (!receiptFile) {
@@ -82,7 +120,38 @@ export function Wallet({
 
   return (
     <div className="customer-wallet-layout">
-      <div className="customer-wallet-hero">
+      <div
+        ref={walletHeroRef}
+        className="customer-wallet-hero"
+        onPointerMove={(event) => {
+          if (reducedMotion || event.pointerType !== "mouse") return;
+          const bounds = event.currentTarget.getBoundingClientRect();
+          const x = (event.clientX - bounds.left) / bounds.width;
+          const y = (event.clientY - bounds.top) / bounds.height;
+          event.currentTarget.style.setProperty(
+            "--wallet-rotate-x",
+            `${(0.5 - y) * 7}deg`
+          );
+          event.currentTarget.style.setProperty(
+            "--wallet-rotate-y",
+            `${(x - 0.5) * 7}deg`
+          );
+          event.currentTarget.style.setProperty(
+            "--wallet-pointer-x",
+            `${x * 100}%`
+          );
+          event.currentTarget.style.setProperty(
+            "--wallet-pointer-y",
+            `${y * 100}%`
+          );
+        }}
+        onPointerLeave={() => {
+          walletHeroRef.current?.style.setProperty("--wallet-rotate-x", "0deg");
+          walletHeroRef.current?.style.setProperty("--wallet-rotate-y", "0deg");
+          walletHeroRef.current?.style.setProperty("--wallet-pointer-x", "82%");
+          walletHeroRef.current?.style.setProperty("--wallet-pointer-y", "18%");
+        }}
+      >
         <div className="customer-wallet-hero-top">
           <span>
             <WalletCards className="h-5 w-5" />
@@ -91,7 +160,12 @@ export function Wallet({
           <small>Secure balance</small>
         </div>
         <p>Available balance</p>
-        <strong>{money(data.wallet.balance_cents)}</strong>
+        <strong
+          aria-label={`Available balance ${money(balanceCents)}`}
+          aria-live="off"
+        >
+          {money(displayBalance)}
+        </strong>
         <div className="customer-wallet-stats">
           <span>
             <ArrowDownLeft />
@@ -104,6 +178,14 @@ export function Wallet({
                 )
               )}
             </strong>
+            <svg
+              className="customer-wallet-sparkline is-credit"
+              viewBox="0 0 100 30"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <polyline points={sparklinePoints(creditTrend)} />
+            </svg>
           </span>
           <span>
             <ArrowUpRight />
@@ -116,6 +198,14 @@ export function Wallet({
                 )
               )}
             </strong>
+            <svg
+              className="customer-wallet-sparkline is-debit"
+              viewBox="0 0 100 30"
+              aria-hidden="true"
+              focusable="false"
+            >
+              <polyline points={sparklinePoints(debitTrend)} />
+            </svg>
           </span>
         </div>
       </div>
@@ -147,6 +237,7 @@ export function Wallet({
             request.set("utr", utr.trim());
             request.set("geminiConsent", "true");
             request.set("receipt", receiptFile);
+            triggerHaptic();
             void (async () => {
               const result = await submitDeposit(request);
               if (!result) return;
@@ -159,18 +250,46 @@ export function Wallet({
           }}
         >
           <div className="customer-topup-controls">
-            <Field
-              label="Amount (₹)"
-              name="amount"
-              type="number"
-              min="1"
-              required
-              value={depositAmount}
-              onValueChange={(value) => {
-                setDepositAmount(value);
-                setReceiptError(null);
-              }}
-            />
+            <label className="customer-field customer-amount-field" htmlFor="deposit-amount">
+              <span>Top-up amount</span>
+              <span className="customer-amount-input">
+                <span aria-hidden="true">₹</span>
+                <input
+                  id="deposit-amount"
+                  name="amount"
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="decimal"
+                  required
+                  value={depositAmount}
+                  onChange={(event) => {
+                    setDepositAmount(event.currentTarget.value);
+                    setReceiptError(null);
+                  }}
+                />
+              </span>
+            </label>
+            <div className="customer-quick-amounts" aria-label="Quick top-up amounts">
+              {[100, 250, 500].map((amount) => (
+                <button
+                  type="button"
+                  key={amount}
+                  aria-pressed={depositAmount === String(amount)}
+                  onClick={() => {
+                    setDepositAmount(String(amount));
+                    setReceiptError(null);
+                  }}
+                >
+                  ₹{amount}
+                </button>
+              ))}
+            </div>
+            {!upiId && (
+              <p className="customer-topup-unavailable" role="status">
+                Online top-ups are temporarily unavailable. Please try again later.
+              </p>
+            )}
 
             {depositStep === 1 && (
               <div className="customer-topup-actions">
@@ -319,7 +438,9 @@ export function Wallet({
                 <p className="customer-form-hint">Enter an amount to generate your UPI QR.</p>
               )
             ) : (
-              <p className="customer-form-hint">UPI payment ID is not configured yet.</p>
+              <p className="customer-form-hint">
+                Online top-ups are temporarily unavailable. Please try again later.
+              </p>
             )}
             <span>Pay with Google Pay. Your top-up remains pending until verified.</span>
           </aside>
@@ -436,4 +557,16 @@ export function Wallet({
       </Dialog>
     </div>
   );
+}
+
+function getRecentTransactionAmounts(transactions: RecordValue[]) {
+  return transactions
+    .slice()
+    .sort(
+      (left, right) =>
+        new Date(String(left.created_at ?? "")).getTime() -
+        new Date(String(right.created_at ?? "")).getTime()
+    )
+    .slice(-7)
+    .map((transaction) => Number(transaction.amount_cents ?? 0));
 }

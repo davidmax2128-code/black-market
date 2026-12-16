@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getTwilioVerifyConfig, normalizeWorkerPhoneNumber } from "@/lib/auth/worker-phone";
-import { requestTwilioVerify } from "@/lib/auth/twilio-verify";
+import { normalizeWorkerPhoneNumber } from "@/lib/auth/worker-phone";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -12,12 +11,8 @@ const profileActionSchema = z.discriminatedUnion("action", [
     fullName: z.string().trim().min(2).max(100),
   }),
   z.object({
-    action: z.literal("request_phone_verification"),
+    action: z.literal("save_phone"),
     phoneNumber: z.string().trim().min(3).max(32),
-  }),
-  z.object({
-    action: z.literal("verify_phone"),
-    code: z.string().trim().regex(/^\d{4,10}$/),
   }),
 ]);
 
@@ -36,7 +31,7 @@ export async function GET() {
 
   const supabase = createSupabaseAdminClient();
   const workerId = decision.context.userId;
-  const [profileResult, employeeResult, contactResult, requestResult, historyResult] =
+  const [profileResult, employeeResult, contactResult, historyResult] =
     await Promise.all([
       supabase
         .from("profiles")
@@ -50,15 +45,8 @@ export async function GET() {
         .maybeSingle(),
       supabase
         .from("employee_contact_details")
-        .select("phone_number, phone_verified_at, phone_submitted_at")
+        .select("phone_number, phone_submitted_at")
         .eq("worker_id", workerId)
-        .maybeSingle(),
-      supabase
-        .from("employee_phone_verification_requests")
-        .select("id, phone_number, status, expires_at, created_at")
-        .eq("worker_id", workerId)
-        .order("created_at", { ascending: false })
-        .limit(1)
         .maybeSingle(),
       supabase
         .from("employee_profile_change_history")
@@ -72,11 +60,11 @@ export async function GET() {
     profileResult.error ??
     employeeResult.error ??
     contactResult.error ??
-    requestResult.error ??
     historyResult.error;
   if (error) {
+    console.error("Could not load worker profile details.", error);
     return NextResponse.json(
-      { error: "Could not load worker profile details." },
+      { error: "Could not load worker profile details.", code: "WORKER_PROFILE_LOAD_FAILED" },
       { status: 500 }
     );
   }
@@ -85,19 +73,17 @@ export async function GET() {
   }
   const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(workerId);
   if (authError) {
-    return NextResponse.json({ error: "Could not load worker email verification status." }, { status: 500 });
+    console.error("Could not load worker email verification status.", authError);
+    return NextResponse.json(
+      { error: "Could not load worker email verification status.", code: "WORKER_EMAIL_STATUS_LOAD_FAILED" },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({
     profile: profileResult.data,
     employee: employeeResult.data,
     contact: contactResult.data,
-    phoneVerification: requestResult.data
-      ? {
-          ...requestResult.data,
-          providerConfigured: Boolean(getTwilioVerifyConfig()),
-        }
-      : null,
     changeHistory: historyResult.data ?? [],
     emailVerified: Boolean(
       authUser.user?.email_confirmed_at ||
@@ -143,188 +129,39 @@ export async function POST(request: Request) {
       p_full_name: parsed.data.fullName,
     });
     if (error) {
-      return NextResponse.json({ error: "Could not update your profile name." }, { status: 500 });
+      console.error("Could not update worker profile name.", error);
+      return NextResponse.json(
+        { error: "Could not update your profile name.", code: "WORKER_PROFILE_UPDATE_FAILED" },
+        { status: 500 }
+      );
     }
     return NextResponse.json({ ok: true, fullName: data });
   }
 
-  if (parsed.data.action === "request_phone_verification") {
-    const phoneNumber = normalizeWorkerPhoneNumber(parsed.data.phoneNumber);
-    if (!phoneNumber) {
-      return NextResponse.json(
-        { error: "Enter a valid phone number in international format, including its country code." },
-        { status: 400 }
-      );
-    }
-
-    const provider = getTwilioVerifyConfig();
-    const { data, error } = await supabase.rpc("reserve_worker_phone_verification", {
-      p_worker_id: workerId,
-      p_phone_number: phoneNumber,
-      p_provider_configured: Boolean(provider),
-    });
-    if (error) {
-      const rateLimited = /wait before requesting|daily verification message limit/i.test(
-        error.message
-      );
-      return NextResponse.json(
-        {
-          error: rateLimited
-            ? "Please wait before requesting another verification message."
-            : "Could not save your phone number for verification.",
-        },
-        { status: rateLimited ? 429 : 500 }
-      );
-    }
-
-    const reservation = data?.[0];
-    if (!reservation) {
-      return NextResponse.json({ error: "Could not create a verification request." }, { status: 500 });
-    }
-    if (reservation.request_status === "VERIFIED") {
-      return NextResponse.json({
-        ok: true,
-        status: "VERIFIED",
-        phoneNumber,
-        providerConfigured: Boolean(provider),
-      });
-    }
-    if (!provider) {
-      return NextResponse.json({
-        ok: true,
-        status: reservation.request_status,
-        providerConfigured: false,
-        message: "Your number is saved, but SMS verification is pending until a provider is configured.",
-      });
-    }
-
-    const delivery = await requestTwilioVerify(
-      "Verifications",
-      phoneNumber,
-      provider
-    );
-    if (delivery.kind !== "ok") {
-      if (delivery.kind === "failed") {
-        console.error("Twilio Verify could not send a worker verification message.", delivery.status);
-        const { error: updateError } = await supabase
-          .from("employee_phone_verification_requests")
-          .update({ status: "FAILED", updated_at: new Date().toISOString() })
-          .eq("id", reservation.request_id)
-          .eq("worker_id", workerId)
-          .eq("status", "PENDING");
-        if (updateError) {
-          console.error("Could not record a failed worker phone verification delivery.");
-          return NextResponse.json(
-            { error: "The SMS could not be sent and its failure could not be recorded. Contact support." },
-            { status: 500 }
-          );
-        }
-      }
-      return NextResponse.json(
-        { error: "The verification message could not be sent. Please try again later." },
-        { status: delivery.kind === "failed" ? 502 : 400 }
-      );
-    }
-
-    const { error: referenceError } = await supabase
-      .from("employee_phone_verification_requests")
-      .update({
-        provider_reference: delivery.reference,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", reservation.request_id)
-      .eq("worker_id", workerId)
-      .eq("status", "PENDING");
-    if (referenceError) {
-      return NextResponse.json(
-        { error: "The verification message was sent, but its request could not be recorded." },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      ok: true,
-      status: "PENDING",
-      providerConfigured: true,
-      expiresAt: new Date(Date.now() + 10 * 60 * 1000).toISOString(),
-    });
-  }
-
-  const provider = getTwilioVerifyConfig();
-  if (!provider) {
+  const phoneNumber = normalizeWorkerPhoneNumber(parsed.data.phoneNumber);
+  if (!phoneNumber) {
     return NextResponse.json(
-      { error: "SMS verification is unavailable until a provider is configured." },
-      { status: 503 }
-    );
-  }
-
-  const { data: verificationRows, error: verificationError } = await supabase.rpc(
-    "reserve_worker_phone_verification_attempt",
-    { p_worker_id: workerId }
-  );
-  if (verificationError) {
-    const expiredOrMissing = /no active phone verification/i.test(verificationError.message);
-    return NextResponse.json(
-      { error: expiredOrMissing ? "The verification request expired. Request a new code." : "Could not prepare the verification attempt." },
-      { status: expiredOrMissing ? 409 : 500 }
-    );
-  }
-  const verification = verificationRows?.[0];
-  if (!verification) {
-    return NextResponse.json({ error: "Could not prepare the verification attempt." }, { status: 500 });
-  }
-  if (verification.request_status === "EXPIRED") {
-    return NextResponse.json(
-      { error: "The verification request expired. Request a new code." },
-      { status: 409 }
-    );
-  }
-  if (verification.request_status === "FAILED") {
-    return NextResponse.json(
-      { error: "Too many verification attempts. Request a new code." },
-      { status: 429 }
-    );
-  }
-
-  const check = await requestTwilioVerify(
-    "VerificationCheck",
-    verification.phone_number,
-    provider,
-    parsed.data.code
-  );
-  if (check.kind === "failed") {
-    console.error("Twilio Verify could not check a worker verification code.", check.status);
-    return NextResponse.json(
-      { error: "The verification provider could not be reached. Please try again." },
-      { status: 502 }
-    );
-  }
-  if (check.kind !== "ok") {
-    return NextResponse.json(
-      { error: "That code is incorrect or expired. Check it and try again." },
+      { error: "Enter a valid phone number in international format, including its country code." },
       { status: 400 }
     );
   }
 
-  const { data: verified, error: completeError } = await supabase.rpc(
-    "complete_worker_phone_verification",
-    {
-      p_worker_id: workerId,
-      p_request_id: verification.id,
-    }
-  );
-  if (completeError || !verified?.[0]) {
-    console.error("Twilio approved a phone number but the worker profile update failed.");
+  const { data, error } = await supabase.rpc("save_worker_phone", {
+    p_worker_id: workerId,
+    p_phone_number: phoneNumber,
+  });
+  if (error || !data?.[0]) {
+    console.error("Could not save worker phone number.", error);
     return NextResponse.json(
-      { error: "The number was approved, but your profile could not be updated. Contact support." },
+      { error: "Could not save your phone number.", code: "WORKER_PHONE_SAVE_FAILED" },
       { status: 500 }
     );
   }
 
   return NextResponse.json({
     ok: true,
-    status: "VERIFIED",
-    contact: verified[0],
+    status: "SAVED",
+    contact: data[0],
   }, {
     headers: { "Cache-Control": "private, no-store, max-age=0" },
   });

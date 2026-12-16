@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
+import { MotionPreferenceSelect } from "@/components/ui/MotionPreferenceSelect";
 import { date, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { Checkbox, Field, Panel } from "../shared";
@@ -49,6 +50,14 @@ export function SettingsPanel({
             Save preferences
           </button>
         </form>
+      </Panel>
+
+      <Panel title="Motion">
+        <p className="customer-motion-setting-description">
+          Choose how much animation the workspace uses. Your choice is saved on
+          this device. The default follows your system motion preference.
+        </p>
+        <MotionPreferenceSelect id="customer-settings-motion-mode" />
       </Panel>
 
       <Panel title="Active sessions">

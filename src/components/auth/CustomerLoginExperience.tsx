@@ -48,11 +48,23 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
   const { reducedMotion } = useMotionSafe();
   const capability = use3DCapability();
   const rootRef = useRef<HTMLElement>(null);
+  const [desktopSceneAllowed, setDesktopSceneAllowed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState("");
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const desktopQuery = window.matchMedia("(min-width: 768px)");
+    const updateSceneAvailability = () =>
+      setDesktopSceneAllowed(desktopQuery.matches);
+    updateSceneAvailability();
+    desktopQuery.addEventListener("change", updateSceneAvailability);
+    return () =>
+      desktopQuery.removeEventListener("change", updateSceneAvailability);
+  }, []);
+
   useEffect(() => {
     if (!rootRef.current || reducedMotion) return;
     let active = true;
@@ -182,7 +194,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
 
       <section className="relative z-10 mx-auto grid min-h-[calc(100vh-92px)] max-w-[1480px] items-center gap-8 px-5 pb-10 sm:px-8 lg:grid-cols-[1.12fr_0.88fr] lg:px-12 lg:pb-14">
         <div className="customer-login-visual-panel customer-login-reveal order-2 relative min-h-[390px] overflow-hidden rounded-[2rem] border shadow-[0_40px_120px_rgba(0,0,0,0.32)] sm:min-h-[500px] lg:order-1 lg:min-h-[680px]">
-          {capability === "none" ? (
+          {!desktopSceneAllowed || capability === "none" ? (
             <SceneStaticFallback />
           ) : (
             <CinematicScene capability={capability} />

@@ -9,11 +9,13 @@ export type Product = {
 };
 
 export type WorkspaceData = {
+  customerId: string;
   profile: RecordValue | null;
   wallet: { balance_cents: number };
   transactions: RecordValue[];
   orders: RecordValue[];
   invoices: RecordValue[];
+  projects: RecordValue[];
   notifications: RecordValue[];
   tickets: RecordValue[];
   feedback: RecordValue[];
@@ -25,6 +27,95 @@ export type WorkspaceData = {
   orderFiles: RecordValue[];
   orderRatings: RecordValue[];
 };
+
+export function getCustomerDashboardMetrics(
+  data: Pick<WorkspaceData, "orders" | "invoices" | "projects">
+) {
+  const completedProjectStatuses = new Set([
+    "APPROVED",
+    "CLOSED",
+    "COMPLETED",
+    "DELIVERED",
+  ]);
+  const projectStatuses = data.projects.map((project) =>
+    String(project.status ?? "").toUpperCase()
+  );
+  const invoicesByOrder = new Map<string, RecordValue[]>();
+  for (const invoice of data.invoices) {
+    const orderId = String(invoice.order_id ?? "");
+    if (!orderId) continue;
+    invoicesByOrder.set(orderId, [
+      ...(invoicesByOrder.get(orderId) ?? []),
+      invoice,
+    ]);
+  }
+
+  const pendingPayments = new Map<string, number>();
+  for (const invoice of data.invoices) {
+    if (String(invoice.status ?? "").toUpperCase() !== "ISSUED") continue;
+    const orderId = String(invoice.order_id ?? "");
+    const id = String(invoice.id ?? orderId);
+    if (!id) continue;
+    pendingPayments.set(id, Number(invoice.amount_cents ?? 0));
+  }
+  for (const order of data.orders) {
+    const orderId = String(order.id ?? "");
+    if (
+      !orderId ||
+      String(order.status ?? "").toUpperCase() !== "PENDING" ||
+      invoicesByOrder.has(orderId)
+    ) {
+      continue;
+    }
+    pendingPayments.set(`order:${orderId}`, Number(order.amount_cents ?? 0));
+  }
+
+  return {
+    totalOrders: data.orders.length,
+    activeProjects: projectStatuses.filter(
+      (status) => status && !completedProjectStatuses.has(status)
+    ).length,
+    completedProjects: projectStatuses.filter((status) =>
+      completedProjectStatuses.has(status)
+    ).length,
+    pendingPaymentCount: pendingPayments.size,
+    pendingPaymentAmountCents: Array.from(pendingPayments.values()).reduce(
+      (total, amount) =>
+        total + (Number.isFinite(amount) ? Math.max(amount, 0) : 0),
+      0
+    ),
+  };
+}
+
+export function formatCustomerName(name: string) {
+  return name
+    .trim()
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toLocaleUpperCase() + part.slice(1).toLocaleLowerCase())
+    .join(" ");
+}
+
+export function sparklinePoints(values: readonly number[]) {
+  const cleanedValues = values.map((value) =>
+    Number.isFinite(value) ? Math.max(value, 0) : 0
+  );
+  const plottedValues =
+    cleanedValues.length === 0
+      ? [0, 0]
+      : cleanedValues.length === 1
+        ? [cleanedValues[0], cleanedValues[0]]
+        : cleanedValues;
+  const maximum = Math.max(1, ...plottedValues);
+
+  return plottedValues
+    .map((value, index) => {
+      const x = (index / (plottedValues.length - 1)) * 100;
+      const y = 30 - (value / maximum) * 24;
+      return `${x},${y}`;
+    })
+    .join(" ");
+}
 
 export type ReceiptFileInfo = Pick<File, "type" | "size">;
 

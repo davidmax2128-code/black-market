@@ -120,15 +120,13 @@ export async function GET() {
     return {
       ...profile,
       phone: {
-        verifiedNumber:
-          contact?.phone_number && contact.phone_verified_at
-            ? contact.phone_number
-            : null,
+        number: contact?.phone_number ?? pending.get(profile.id)?.phone_number ?? null,
         verifiedAt: contact?.phone_verified_at ?? null,
-        pendingNumber: pending.get(profile.id)?.phone_number ?? null,
         status: contact?.phone_verified_at
           ? "VERIFIED"
-          : latestRequest?.status ?? (pending.has(profile.id) ? "PENDING_VERIFICATION" : "NOT_PROVIDED"),
+          : contact?.phone_number || pending.has(profile.id)
+            ? "SAVED_UNVERIFIED"
+            : latestRequest?.status ?? "NOT_PROVIDED",
       },
       orderCount: customerOrders.length,
       activeProjectCount: customerProjects.filter(

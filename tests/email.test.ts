@@ -2,7 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { sendContactEmail, sendStaffInvitationEmail } from "@/lib/auth/email";
+import {
+  sendContactEmail,
+  sendContactReplyEmail,
+  sendStaffInvitationEmail,
+} from "@/lib/auth/email";
 
 const fetchMock = vi.fn<typeof fetch>();
 
@@ -78,6 +82,24 @@ describe("staff invitation email delivery", () => {
         })
       ).rejects.toThrow("Contact email delivery is not configured.");
       expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it("emails a portal reply to the inquiry sender without exposing it to other recipients", async () => {
+      fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+      await sendContactReplyEmail({
+        name: "Alex Doe",
+        email: "alex@example.com",
+        subject: "Website project",
+        message: "We can help with that project.",
+      });
+
+      const request = fetchMock.mock.calls[0][1] as RequestInit;
+      expect(JSON.parse(String(request.body))).toMatchObject({
+        from: "Black Market Studio <studio-sender@example.com>",
+        to: ["alex@example.com"],
+        subject: "Re: Website project",
+        text: expect.stringContaining("We can help with that project."),
+      });
     });
   });
 

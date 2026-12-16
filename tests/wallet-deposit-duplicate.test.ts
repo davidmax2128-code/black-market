@@ -85,6 +85,31 @@ describe("customer wallet deposit duplicate UTR handling", () => {
     mocks.createSupabaseAdminClient.mockReset().mockReturnValue(adminClient);
   });
 
+  it("keeps a missing UPI configuration private while reporting a friendly unavailable state", async () => {
+    vi.stubEnv("NEXT_PUBLIC_UPI_ID", "");
+    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
+    const form = new FormData();
+    form.set("amountCents", "1200");
+    form.set("utr", "ab12345678");
+    form.set("geminiConsent", "true");
+
+    const response = await POST(
+      new Request("https://nexora.example/api/portals/customer/wallet/deposits", {
+        method: "POST",
+        body: form,
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "Online top-ups are temporarily unavailable. Please try again later.",
+    });
+    expect(errorLog).toHaveBeenCalledWith(
+      "Wallet top-ups are disabled because NEXT_PUBLIC_UPI_ID is not configured."
+    );
+    errorLog.mockRestore();
+  });
+
   it("returns a conflict and removes the uploaded receipt after a unique violation", async () => {
     const form = new FormData();
     form.set("amountCents", "1200");

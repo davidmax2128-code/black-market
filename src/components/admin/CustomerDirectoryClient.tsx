@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, ShieldCheck } from "lucide-react";
+import { Search } from "lucide-react";
 
 interface CustomerRecord {
   id: string;
@@ -10,10 +10,7 @@ interface CustomerRecord {
   account_status: string;
   created_at: string;
   phone: {
-    verifiedNumber: string | null;
-    verifiedAt: string | null;
-    pendingNumber: string | null;
-    status: string;
+    number: string | null;
   };
   orderCount: number;
   activeProjectCount: number;
@@ -67,17 +64,16 @@ export function CustomerDirectoryClient() {
   const filteredCustomers = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase();
     return customers.filter((customer) => {
-      const verified = Boolean(customer.phone.verifiedNumber);
+      const hasPhoneNumber = Boolean(customer.phone.number);
       const matchesStatus =
         statusFilter === "ALL" ||
-        (statusFilter === "VERIFIED" && verified) ||
-        (statusFilter === "UNVERIFIED" && !verified);
+        (statusFilter === "SAVED" && hasPhoneNumber) ||
+        (statusFilter === "NOT_SAVED" && !hasPhoneNumber);
       const haystack = [
         customer.id,
         customer.full_name,
         customer.email,
-        customer.phone.verifiedNumber,
-        customer.phone.pendingNumber,
+        customer.phone.number,
       ]
         .filter(Boolean)
         .join(" ")
@@ -107,16 +103,16 @@ export function CustomerDirectoryClient() {
             className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-10 pr-3 text-sm text-white outline-none focus:border-violet-300/50"
           />
         </label>
-        <label className="sr-only" htmlFor="customer-phone-filter">Phone verification status</label>
+        <label className="sr-only" htmlFor="customer-phone-filter">Phone number status</label>
         <select
           id="customer-phone-filter"
           value={statusFilter}
           onChange={(event) => setStatusFilter(event.target.value)}
           className="rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-sm text-white"
         >
-          <option value="ALL">All phone statuses</option>
-          <option value="VERIFIED">Verified</option>
-          <option value="UNVERIFIED">Unverified</option>
+          <option value="ALL">All phone numbers</option>
+          <option value="SAVED">Number saved</option>
+          <option value="NOT_SAVED">No number saved</option>
         </select>
       </div>
 
@@ -135,32 +131,32 @@ export function CustomerDirectoryClient() {
                 type="button"
                 aria-expanded={expanded}
                 onClick={() => setExpandedId(expanded ? null : customer.id)}
-                className="grid w-full gap-4 p-4 text-left md:grid-cols-[1.4fr_1.2fr_1fr_0.8fr_0.8fr_auto] md:items-center"
+                className="grid w-full grid-cols-1 gap-4 p-4 text-left sm:grid-cols-2 sm:p-5"
               >
                 <span className="min-w-0">
                   <span className="block text-[10px] font-semibold uppercase tracking-wide text-white/35">Customer name</span>
                   <strong className="block truncate text-sm text-white">{customer.full_name || "Unnamed customer"}</strong>
                   <span className="mt-1 block truncate text-xs text-white/45">{customer.email}</span>
-                  <span className="mt-1 block text-[11px] text-white/35">ID {shortId(customer.id)} · Joined {new Date(customer.created_at).toLocaleDateString()}</span>
+                  <span className="mt-1 block break-all font-mono text-[10px] leading-relaxed text-white/45">Customer ID {customer.id}</span>
+                  <span className="mt-1 block text-[11px] text-white/35">Joined {new Date(customer.created_at).toLocaleDateString()}</span>
                 </span>
-                <span>
+                <span className="min-w-0 self-center">
                   <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-white/35">Phone number</span>
-                  {customer.phone.verifiedNumber ? (
+                  {customer.phone.number ? (
                     <>
-                      <strong className="block text-sm text-emerald-100">{customer.phone.verifiedNumber}</strong>
-                      <span className="mt-1 flex items-center gap-1 text-xs text-emerald-200/65"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
+                      <strong className="block break-all text-sm text-white/85">{customer.phone.number}</strong>
+                      <span className="mt-1 block text-xs text-emerald-200/65">Saved</span>
                     </>
                   ) : (
-                    <>
-                      <strong className="block text-sm text-amber-100">{customer.phone.pendingNumber ?? "No number submitted"}</strong>
-                      <span className="mt-1 block text-xs text-amber-200/65">{customer.phone.status.replace(/_/g, " ")}</span>
-                    </>
+                    <strong className="block text-sm text-white/60">No number saved</strong>
                   )}
                 </span>
-                <span className="text-xs text-white/65">{customer.orderCount} orders</span>
-                <span className="text-xs text-white/65">{customer.activeProjectCount} active projects</span>
-                <span className="text-xs text-white/65">{customer.account_status.replace(/_/g, " ")}</span>
-                <span className="text-xs text-violet-200">{expanded ? "Close" : "Details"}</span>
+                <span className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-white/5 pt-3 text-xs text-white/65 sm:col-span-2">
+                  <span><strong className="text-white">{customer.orderCount}</strong> orders</span>
+                  <span><strong className="text-white">{customer.activeProjectCount}</strong> active projects</span>
+                  <span className="rounded-full border border-white/10 px-2.5 py-1 text-[11px] text-white/70">{customer.account_status.replace(/_/g, " ")}</span>
+                  <span className="ml-auto font-medium text-violet-200">{expanded ? "Close details" : "View details"}</span>
+                </span>
               </button>
 
               {expanded && (
@@ -188,14 +184,14 @@ export function CustomerDirectoryClient() {
                     </ul>
                   </section>
                   <section>
-                    <h2 className="text-sm font-semibold text-white">Verified contact changes</h2>
+                    <h2 className="text-sm font-semibold text-white">Contact changes</h2>
                     <ul className="mt-2 space-y-2">
                       {customer.contactHistory.map((change) => (
                         <li key={change.id} className="text-xs text-white/60">
                           {change.old_phone_number ?? "No previous number"} → {change.new_phone_number} · {new Date(change.changed_at).toLocaleString()}
                         </li>
                       ))}
-                      {!customer.contactHistory.length && <li className="text-xs text-white/40">No verified changes.</li>}
+                      {!customer.contactHistory.length && <li className="text-xs text-white/40">No contact changes.</li>}
                     </ul>
                   </section>
                 </div>

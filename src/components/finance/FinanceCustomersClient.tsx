@@ -7,7 +7,7 @@ interface FinanceCustomer {
   id: string;
   full_name: string;
   email: string;
-  verifiedPhone: string | null;
+  phoneNumber: string | null;
   phoneStatus: string;
   orders: Array<{ id: string; orderStatus: string; paymentStatus: string }>;
 }
@@ -48,7 +48,7 @@ export function FinanceCustomersClient() {
         customer.id,
         customer.full_name,
         customer.email,
-        customer.verifiedPhone,
+        customer.phoneNumber,
         ...customer.orders.map((order) => order.id),
       ]
         .filter(Boolean)
@@ -64,7 +64,7 @@ export function FinanceCustomersClient() {
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cyan-300">FINANCE</p>
           <h1 className="mt-1 text-2xl font-bold text-white">Customer contact directory</h1>
-          <p className="mt-1 text-sm text-white/55">Read-only verified contacts and related order/payment statuses.</p>
+          <p className="mt-1 text-sm text-white/55">Saved customer contact numbers and related order/payment statuses.</p>
         </div>
         <span className="text-sm text-white/50">{visibleCustomers.length} customers</span>
       </header>
@@ -89,21 +89,25 @@ export function FinanceCustomersClient() {
         {visibleCustomers.map((customer) => (
           <article key={customer.id} className="nexora-card rounded-2xl p-4">
             <div className="grid gap-3 md:grid-cols-[1.3fr_1.2fr_1fr] md:items-center">
-              <div>
+              <div className="min-w-0">
                 <span className="block text-[10px] font-semibold uppercase tracking-wide text-white/35">Customer name</span>
                 <strong className="block text-sm text-white">{customer.full_name || "Unnamed customer"}</strong>
                 <span className="mt-1 block text-xs text-white/50">{customer.email}</span>
-                <span className="mt-1 block text-[11px] text-white/35">Customer ID {shortId(customer.id)}</span>
+                <span className="mt-1 block break-all font-mono text-[10px] leading-relaxed text-white/45">Customer ID {customer.id}</span>
               </div>
               <div>
                 <span className="mb-1 block text-[10px] font-semibold uppercase tracking-wide text-white/35">Phone number</span>
-                {customer.verifiedPhone ? (
+                {customer.phoneNumber ? (
                   <>
-                    <strong className="block text-sm text-emerald-100">{customer.verifiedPhone}</strong>
-                    <span className="mt-1 flex items-center gap-1 text-xs text-emerald-200/65"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
+                    <strong className={`block break-all text-sm ${customer.phoneStatus === "VERIFIED" ? "text-emerald-100" : "text-white/85"}`}>{customer.phoneNumber}</strong>
+                    {customer.phoneStatus === "VERIFIED" ? (
+                      <span className="mt-1 flex items-center gap-1 text-xs text-emerald-200/65"><ShieldCheck className="h-3.5 w-3.5" /> Verified</span>
+                    ) : (
+                      <span className="mt-1 block text-xs text-white/45">Saved · not verified</span>
+                    )}
                   </>
                 ) : (
-                  <span className="text-xs text-white/40">No verified phone available</span>
+                  <span className="text-xs text-white/40">No phone number saved</span>
                 )}
               </div>
               <p className="text-xs text-white/55">{customer.orders.length} related orders</p>

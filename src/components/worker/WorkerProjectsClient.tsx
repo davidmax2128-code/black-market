@@ -18,6 +18,7 @@ interface WorkerMilestone {
 
 interface WorkerProject {
   id: string;
+  customer_id: string;
   title: string;
   customer_requirements: string;
   progress_percent: number;
@@ -130,6 +131,9 @@ export function WorkerProjectsClient() {
                     Due {new Date(project.deadline).toLocaleDateString()}
                   </p>
                 )}
+                <p className="mt-1 break-all font-mono text-[10px] leading-relaxed text-[#F8FAFC]/45">
+                  Customer ID {project.customer_id}
+                </p>
               </div>
               <span className="rounded-full border border-[#22D3EE]/25 bg-[#22D3EE]/10 px-3 py-1 text-xs font-semibold text-[#22D3EE]">
                 {project.status.replace(/_/g, " ")}

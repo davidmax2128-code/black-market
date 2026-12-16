@@ -224,15 +224,14 @@ export async function POST(request: Request) {
     );
   }
 
-  const [{ error: contactInsertError }, { error: pendingPhoneError }] = await Promise.all([
-    adminClient.from("customer_contact_details").insert({ customer_id: data.user.id }),
-    adminClient.from("customer_phone_pending").insert({
+  const { error: contactInsertError } = await adminClient
+    .from("customer_contact_details")
+    .insert({
       customer_id: data.user.id,
       phone_number: phoneNumber,
-      submitted_at: new Date().toISOString(),
-    }),
-  ]);
-  if (contactInsertError || pendingPhoneError) {
+      phone_verified_at: null,
+    });
+  if (contactInsertError) {
     await adminClient.from("customer_profiles").delete().eq("user_id", data.user.id);
     await adminClient.from("profiles").delete().eq("id", data.user.id);
     if (createdCustomerRole) {
@@ -249,7 +248,7 @@ export async function POST(request: Request) {
     action: "CUSTOMER_EMAIL_REGISTERED",
     targetAccountId: data.user.id,
     targetResource: "customer_profiles",
-    newValue: { email, phone_status: "PENDING_VERIFICATION" },
+    newValue: { email, phone_status: "SAVED_UNVERIFIED" },
     ipAddress,
     userAgent,
   });
@@ -257,7 +256,7 @@ export async function POST(request: Request) {
   return NextResponse.json({
     ok: true,
     requiresEmailVerification: !data.session,
-    requiresPhoneVerification: true,
+    requiresPhoneVerification: false,
     redirectTo: data.session
       ? "/customer/dashboard"
       : "/customer/login?reason=verify_email",

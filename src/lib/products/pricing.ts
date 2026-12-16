@@ -9,7 +9,11 @@ export function parseRupeesToCents(value: string): number | null {
 
   const paise = Number((match[2] ?? "").padEnd(2, "0") || "0");
   const cents = rupees * 100 + paise;
-  if (!Number.isSafeInteger(cents) || cents > MAX_PRODUCT_PRICE_CENTS) {
+  if (
+    !Number.isSafeInteger(cents) ||
+    cents < 0 ||
+    cents > MAX_PRODUCT_PRICE_CENTS
+  ) {
     return null;
   }
   return cents;

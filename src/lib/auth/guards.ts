@@ -294,7 +294,7 @@ export async function requireApiAuth(
         allowed: false,
         status: 403,
         code: "WORKER_PHONE_REQUIRED",
-        message: "Submit a valid phone number in your worker profile to continue.",
+        message: "Save a valid phone number in your worker profile to continue.",
       };
     }
   }

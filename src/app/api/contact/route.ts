@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/security-utils";
 import type { RateLimitResult } from "@/lib/auth/security-utils";
 import { sendContactEmail } from "@/lib/auth/email";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 const contactSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -78,11 +79,40 @@ export async function POST(request: Request) {
     );
   }
 
+  let inquiryId: string;
+  try {
+    const { data, error } = await createSupabaseAdminClient().rpc(
+      "create_public_contact_inquiry",
+      {
+        p_name: parsed.data.name,
+        p_email: parsed.data.email,
+        p_subject: parsed.data.subject,
+        p_message: parsed.data.message,
+      }
+    );
+    if (error) {
+      return apiErrorResponse(error, "api/contact/persist", 500, "CONTACT_SAVE_FAILED");
+    }
+    if (typeof data !== "string") {
+      return apiErrorResponse(
+        new Error("The contact inquiry was not returned after saving."),
+        "api/contact/persist",
+        500,
+        "CONTACT_SAVE_FAILED"
+      );
+    }
+    inquiryId = data;
+  } catch (error) {
+    return apiErrorResponse(error, "api/contact/persist", 500, "CONTACT_SAVE_FAILED");
+  }
+
+  let emailNotification: "SENT" | "FAILED" = "SENT";
   try {
     await sendContactEmail(parsed.data);
   } catch (error) {
-    return apiErrorResponse(error, "api/contact", 503, "CONTACT_UNAVAILABLE");
+    emailNotification = "FAILED";
+    console.error("[api/contact/notification] Inquiry saved; email notification failed.", error);
   }
 
-  return NextResponse.json({ success: true });
+  return NextResponse.json({ success: true, inquiryId, emailNotification }, { status: 201 });
 }

@@ -129,6 +129,14 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       path.join(migrationsDir, "021_customer_contact_management.sql"),
       "utf8"
     );
+    const sql026 = fs.readFileSync(
+      path.join(migrationsDir, "026_worker_phone_save_without_sms.sql"),
+      "utf8"
+    );
+    const sql027 = fs.readFileSync(
+      path.join(migrationsDir, "027_public_contact_inquiries.sql"),
+      "utf8"
+    );
 
     const requiredRlsTables = [
       "public.profiles",
@@ -192,6 +200,13 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(sql013).toContain("i.order_id = o.id AND i.status = 'PAID'");
     expect(sql013).toContain("wt.transaction_type = 'ORDER_PAYMENT'");
     expect(sql013).toContain("wt.status = 'COMPLETED'");
+    expect(sql013).toContain("AFTER INSERT OR UPDATE OF status ON public.orders");
+    expect(sql013).toContain("AFTER INSERT OR UPDATE OF status ON public.invoices");
+    expect(sql013).toContain("trg_queue_completed_wallet_payment");
+    expect(sql013).toContain("public.assign_paid_development_project");
+    expect(sql013).toContain("INSERT INTO public.worker_projects");
+    expect(sql013).toContain("'New project assigned'");
+    expect(sql013).toContain("'Project confirmed'");
     expect(sql013).toContain("public.is_worker_aal2()");
     expect(sql013).toContain("assigned_worker_id = auth.uid()");
     expect(sql013).toContain("worker_projects_order_id_unique");
@@ -257,6 +272,27 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(verifiedContactPolicy).toContain("phone_verified_at IS NOT NULL");
     expect(verifiedContactPolicy).not.toContain("'WORKER'");
 
+    expect(sql026).toContain("DROP CONSTRAINT IF EXISTS employee_contact_verification_pair");
+    expect(sql026).toContain("CREATE OR REPLACE FUNCTION public.save_worker_phone");
+    expect(sql026).toContain("GRANT EXECUTE ON FUNCTION public.save_worker_phone(UUID, TEXT)");
+    expect(sql026).toContain("TO service_role");
+    expect(sql026).toContain("status = 'SUPERSEDED'");
+    expect(sql026).toContain("public.is_account_active(p_worker_id)");
+    expect(sql026).toContain("REVOKE ALL ON FUNCTION public.reserve_worker_phone_verification");
+
+    expect(sql027).toContain("ALTER TABLE public.public_contact_inquiries ENABLE ROW LEVEL SECURITY");
+    expect(sql027).toContain("ALTER TABLE public.public_contact_inquiry_replies ENABLE ROW LEVEL SECURITY");
+    expect(sql027).toContain("assigned_worker_id = auth.uid()");
+    expect(sql027).toContain("public.is_super_admin_aal2()");
+    expect(sql027).toContain("FOR UPDATE");
+    expect(sql027).toContain("public.update_public_contact_inquiry");
+    expect(sql027).toContain("public.create_public_contact_inquiry_reply");
+    expect(sql027).toContain("REVOKE ALL ON FUNCTION public.create_public_contact_inquiry");
+    expect(sql027).toContain("REVOKE ALL ON FUNCTION public.update_public_contact_inquiry");
+    expect(sql027).toContain("REVOKE ALL ON FUNCTION public.create_public_contact_inquiry_reply");
+    expect(sql027).toContain("PUBLIC_CONTACT_INQUIRY_ASSIGNED");
+    expect(sql027).toContain("PUBLIC_CONTACT_REPLY_CREATED");
+
     const workerProjectRoute = fs.readFileSync(
       path.join(process.cwd(), "src/app/api/portals/worker/projects/[projectId]/route.ts"),
       "utf8"
@@ -264,6 +300,16 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(workerProjectRoute).toContain('.eq("assigned_worker_id", decision.context.userId)');
     expect(workerProjectRoute).toContain("customer_contact_access_logs");
     expect(workerProjectRoute).toContain("customer_phone:");
+    const workerProjectsRoute = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/portals/worker/projects/route.ts"),
+      "utf8"
+    );
+    expect(workerProjectsRoute).toContain('.eq("assigned_worker_id", decision.context.userId)');
+    const customerProjectsRoute = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/portals/customer/projects/route.ts"),
+      "utf8"
+    );
+    expect(customerProjectsRoute).toContain('.eq("customer_id", decision.context.userId)');
   });
 
   it("denies inactive Workers even when their session has AAL2", () => {
@@ -309,5 +355,31 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(safeView).not.toContain("bank_ifsc");
     expect(migration).toContain("pg_advisory_xact_lock");
     expect(migration).toContain("consume_api_rate_limit");
+  });
+
+  it("allows saved unverified customer phones while preserving audited, permission-scoped access", () => {
+    const migration = fs.readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/025_customer_phone_save_without_sms.sql"
+      ),
+      "utf8"
+    );
+    const paidOrderGuard =
+      migration.split("CREATE OR REPLACE FUNCTION public.require_customer_phone_for_paid_orders()")[1] ?? "";
+
+    expect(migration).toContain("DROP CONSTRAINT IF EXISTS customer_contact_verification_pair");
+    expect(migration).toContain("CREATE OR REPLACE FUNCTION public.save_customer_phone");
+    expect(migration).toContain("GRANT EXECUTE ON FUNCTION public.save_customer_phone(UUID, TEXT)");
+    expect(migration).toContain("TO service_role");
+    expect(paidOrderGuard).toContain("AND phone_number IS NOT NULL");
+    expect(paidOrderGuard).not.toContain("phone_verified_at IS NOT NULL");
+
+    const registrationRoute = fs.readFileSync(
+      path.join(process.cwd(), "src/app/api/auth/register/route.ts"),
+      "utf8"
+    );
+    expect(registrationRoute).toContain('"SAVED_UNVERIFIED"');
+    expect(registrationRoute).not.toContain('from("customer_phone_pending").insert');
   });
 });

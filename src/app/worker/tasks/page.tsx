@@ -1,18 +1,12 @@
 import { WorkerTasksClient } from "@/components/worker/WorkerTasksClient";
 import { PortalShell } from "@/components/portals/PortalShell";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
-import { getAssignedWorkerTasks } from "@/lib/projects/worker-tasks";
 import Link from "next/link";
 
 export const dynamic = "force-dynamic";
 
 export default async function WorkerTasksPage() {
   const context = await requirePortalPageAccess("WORKER", "worker:view_assigned_projects");
-  const { tasks, error } = await getAssignedWorkerTasks(context.userId);
-
-  if (error) {
-    console.error("Unable to load assigned worker tasks:", error.message);
-  }
 
   return (
     <PortalShell portal="WORKER" portalTitle="Worker Portal" email={context.email} fullName={context.profile.full_name} role={context.role} aal={context.aal}>
@@ -36,10 +30,7 @@ export default async function WorkerTasksPage() {
             Workspace overview
           </Link>
         </header>
-        <WorkerTasksClient
-          initialTasks={tasks ?? []}
-          loadError={error ? "Your tasks could not be loaded. Please refresh and try again." : null}
-        />
+        <WorkerTasksClient />
       </div>
     </PortalShell>
   );

@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, Headphones, Mail, MessageCircle, Sparkles } from "lucide-react";
+import Image from "next/image";
+import { ArrowUpRight, Headphones, Mail, MessageCircle } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { date, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
@@ -21,6 +22,58 @@ export function Support({
   return (
     <div className="customer-support-layout">
       <Panel title="Support channels">
+        <div className="customer-support-social-grid">
+          <a
+            className="customer-support-social-card"
+            href="https://chat.whatsapp.com/IT1ONiZh6RzFWCZo16HFwA"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Join the Black Market WhatsApp support community"
+          >
+            <span className="customer-support-social-qr">
+              <Image
+                src="/images/support/whatsapp-community.png"
+                alt="WhatsApp group invitation QR code"
+                width={614}
+                height={600}
+                sizes="(max-width: 720px) 220px, 180px"
+              />
+            </span>
+            <span className="customer-support-social-copy">
+              <small>WHATSAPP COMMUNITY</small>
+              <strong>Chat with our team</strong>
+              <span>Scan the QR code or open the invite link.</span>
+              <span className="customer-support-social-cta">
+                Join WhatsApp <ArrowUpRight aria-hidden="true" />
+              </span>
+            </span>
+          </a>
+          <a
+            className="customer-support-social-card"
+            href="https://t.me/B_M_PROJECTS"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Open the Black Market Telegram support channel"
+          >
+            <span className="customer-support-social-qr">
+              <Image
+                src="/images/support/telegram-projects.png"
+                alt="Telegram QR code for @B_M_PROJECTS"
+                width={768}
+                height={1536}
+                sizes="(max-width: 720px) 220px, 180px"
+              />
+            </span>
+            <span className="customer-support-social-copy">
+              <small>TELEGRAM</small>
+              <strong>@B_M_PROJECTS</strong>
+              <span>Scan the QR code or open the Telegram channel.</span>
+              <span className="customer-support-social-cta">
+                Open Telegram <ArrowUpRight aria-hidden="true" />
+              </span>
+            </span>
+          </a>
+        </div>
         <div className="customer-support-channel">
           <span><MessageCircle /></span>
           <div>
@@ -28,14 +81,6 @@ export function Support({
             <p>Track every request in one place.</p>
           </div>
         </div>
-        <a className="customer-support-channel" href="https://t.me/nexora_support" target="_blank" rel="noreferrer">
-          <span><Sparkles /></span>
-          <div>
-            <strong>Telegram support</strong>
-            <p>@nexora_support</p>
-          </div>
-          <ArrowUpRight />
-        </a>
         <a className="customer-support-channel" href="mailto:support@nexoradigital.studio">
           <span><Mail /></span>
           <div>

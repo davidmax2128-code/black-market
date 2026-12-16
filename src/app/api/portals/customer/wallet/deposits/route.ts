@@ -116,8 +116,9 @@ export async function POST(request: Request) {
   const env = getOptionalEnv();
   const recipientUpiId = env.NEXT_PUBLIC_UPI_ID?.trim();
   if (!recipientUpiId) {
+    console.error("Wallet top-ups are disabled because NEXT_PUBLIC_UPI_ID is not configured.");
     return NextResponse.json(
-      { error: "Google Pay top-ups are unavailable until the recipient UPI ID is configured." },
+      { error: "Online top-ups are temporarily unavailable. Please try again later." },
       { status: 503 }
     );
   }

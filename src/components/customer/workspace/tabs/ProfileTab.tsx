@@ -21,6 +21,11 @@ export function Profile({
   return (
     <div className="customer-profile-layout">
       <Panel title="Profile information">
+        <div className="customer-account-id" aria-label="Your unique customer ID">
+          <span>Customer ID</span>
+          <code>{data.customerId}</code>
+          <small>Use this ID when contacting support about your account.</small>
+        </div>
         <form
           className="customer-form-grid customer-form-grid-two"
           onSubmit={(event) => {
@@ -29,13 +34,11 @@ export function Profile({
             void runAction({
               action: "profile",
               fullName: String(form.get("fullName")),
-              registrationNumber: String(form.get("registrationNumber")),
               telegramLink: String(form.get("telegramLink") || ""),
             });
           }}
         >
           <Field label="Full name" name="fullName" defaultValue={text(data.profile?.company_name, fullName)} required />
-          <Field label="Registration number" name="registrationNumber" defaultValue={text(data.profile?.registration_number)} required />
           <Field label="Email" defaultValue={email} disabled />
           <Field label="Telegram link" name="telegramLink" defaultValue={text(data.profile?.telegram_link)} />
           <button type="submit" disabled={busy} className="customer-primary-button">

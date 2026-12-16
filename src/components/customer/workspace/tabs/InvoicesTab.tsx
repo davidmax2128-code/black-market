@@ -1,13 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Download, FileText, ReceiptText } from "lucide-react";
+import { Download, FileText, LoaderCircle, ReceiptText } from "lucide-react";
 import { date, money, shortId, text } from "../workspace-model";
 import type { WorkspaceData } from "../workspace-model";
 import { EmptyState, Panel } from "../shared";
+import { useToast } from "@/components/ui/ToastProvider";
 
 export function Invoices({ data }: { data: WorkspaceData }) {
   const [query, setQuery] = useState("");
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [downloadMessage, setDownloadMessage] = useState("");
+  const { showToast } = useToast();
   const invoices = data.invoices.filter((invoice) =>
     `${invoice.invoice_number ?? ""} ${invoice.service_name ?? ""}`
       .toLowerCase()
@@ -17,6 +21,35 @@ export function Invoices({ data }: { data: WorkspaceData }) {
     (total, invoice) => total + Number(invoice.amount_cents ?? 0),
     0
   );
+
+  async function downloadInvoice(invoiceId: string, invoiceNumber: string) {
+    setDownloadingId(invoiceId);
+    setDownloadMessage("");
+    try {
+      const response = await fetch(
+        `/api/portals/customer/invoices/${encodeURIComponent(invoiceId)}`,
+        { cache: "no-store" }
+      );
+      if (!response.ok) throw new Error("Invoice download failed.");
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const anchor = document.createElement("a");
+      anchor.href = objectUrl;
+      anchor.download = `invoice-${invoiceNumber}.pdf`;
+      document.body.append(anchor);
+      anchor.click();
+      anchor.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+
+      setDownloadMessage(`Invoice ${invoiceNumber} downloaded.`);
+      showToast("Invoice downloaded.", "success");
+    } catch {
+      setDownloadMessage(`Could not download invoice ${invoiceNumber}. Try again.`);
+      showToast("Invoice download failed. Please try again.", "error");
+    } finally {
+      setDownloadingId(null);
+    }
+  }
 
   return (
     <Panel title="Purchase history" className="customer-invoices">
@@ -33,6 +66,9 @@ export function Invoices({ data }: { data: WorkspaceData }) {
           placeholder="Invoice number or service"
         />
       </label>
+      <p className="sr-only" role="status" aria-live="polite">
+        {downloadMessage}
+      </p>
       <div className="customer-invoice-table">
         <div className="customer-invoice-header">
           <span>Invoice</span>
@@ -44,29 +80,42 @@ export function Invoices({ data }: { data: WorkspaceData }) {
         </div>
         {invoices.map((invoice) => (
           <div key={String(invoice.id)} className="customer-invoice-row">
-            <span>
+            <span data-label="Invoice">
               <FileText />
               <strong>{text(invoice.invoice_number)}</strong>
             </span>
-            <span>{date(invoice.issued_at)}</span>
-            <span>{text(invoice.service_name)}</span>
-            <span>
+            <span data-label="Date">{date(invoice.issued_at)}</span>
+            <span data-label="Service">{text(invoice.service_name)}</span>
+            <span data-label="Course">
               <strong>{text(invoice.course_code, "N/A")}</strong>
               <small>{text(invoice.course_name, "N/A")}</small>
             </span>
-            <span>
+            <span data-label="Amount">
               <strong>{money(Number(invoice.amount_cents))}</strong>
               <small className="customer-transaction-status" data-status={String(invoice.status ?? "issued").toLowerCase()}>
                 {text(invoice.status, "Issued")}
               </small>
             </span>
-            <a
-              href={`/api/portals/customer/invoices/${invoice.id}`}
+            <button
+              type="button"
+              data-label="Receipt"
+              onClick={() =>
+                void downloadInvoice(
+                  String(invoice.id),
+                  text(invoice.invoice_number, shortId(invoice.id))
+                )
+              }
+              disabled={downloadingId !== null}
+              aria-busy={downloadingId === String(invoice.id)}
               aria-label={`Download invoice ${text(invoice.invoice_number, shortId(invoice.id))} as PDF`}
             >
-              <Download />
-              PDF
-            </a>
+              {downloadingId === String(invoice.id) ? (
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+              ) : (
+                <Download aria-hidden="true" />
+              )}
+              {downloadingId === String(invoice.id) ? "Preparing" : "PDF"}
+            </button>
           </div>
         ))}
         {!invoices.length && (

@@ -16,7 +16,7 @@ import {
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
-import { date, text } from "./workspace/workspace-model";
+import { date, formatCustomerName, text } from "./workspace/workspace-model";
 import type { WorkspaceData } from "./workspace/workspace-model";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
@@ -165,6 +165,53 @@ export function CustomerWorkspaceClient({
   const unreadNotifications = data.notifications.filter(
     (notification) => !notification.is_read
   ).length;
+  const displayName = formatCustomerName(fullName || email.split("@")[0]);
+  const pageHeaders: Record<
+    CustomerWorkspaceTab,
+    { title: string; description: string }
+  > = {
+    dashboard: {
+      title: `Welcome back, ${displayName}`,
+      description:
+        "Your orders, finances, files, and support—organized in one private operating space.",
+    },
+    wallet: {
+      title: "Wallet",
+      description: "Review your balance, top-ups, and recent wallet activity.",
+    },
+    "new-order": {
+      title: "Create a new order",
+      description: "Choose a service and tell us what you need.",
+    },
+    orders: {
+      title: "Your orders",
+      description: "Track order status, project updates, and delivered files.",
+    },
+    projects: {
+      title: "Your projects",
+      description: "Follow project progress and access approved deliverables.",
+    },
+    invoices: {
+      title: "Purchase history",
+      description: "Review your invoices and completed purchases.",
+    },
+    profile: {
+      title: "Your profile",
+      description: "Manage the customer details used in your workspace.",
+    },
+    settings: {
+      title: "Workspace settings",
+      description: "Choose how your account and notifications work.",
+    },
+    support: {
+      title: "Support",
+      description: "Get help from the Black Market Digital Studio team.",
+    },
+    feedback: {
+      title: "Share feedback",
+      description: "Tell us how we can improve your experience.",
+    },
+  };
 
   useEffect(() => {
     let active = true;
@@ -201,7 +248,10 @@ export function CustomerWorkspaceClient({
     setData(await response.json());
   }
 
-  async function runAction(payload: Record<string, unknown>) {
+  async function runAction(
+    payload: Record<string, unknown>,
+    successMessage = "Your changes were saved."
+  ) {
     const action = payload.action;
     const isNotificationAction =
       action === "notification-read" ||
@@ -245,10 +295,16 @@ export function CustomerWorkspaceClient({
         body: JSON.stringify(payload),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Request failed.");
+      if (!response.ok) {
+        const requestId = response.headers.get("x-request-id");
+        const message = result.error ?? "Request failed.";
+        throw new Error(
+          requestId ? `${message} Reference: ${requestId}.` : message
+        );
+      }
       actionSucceeded = true;
-      setMessage("Your changes were saved.");
-      showToast("Your changes were saved.", "success");
+      setMessage(successMessage);
+      showToast(successMessage, "success");
       try {
         await refresh();
       } catch {
@@ -315,12 +371,22 @@ export function CustomerWorkspaceClient({
 
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await runAction({
-      action: "order",
-      productId: selectedProductId,
-      serviceType,
-      serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
-    });
+    const isWorkerProject = [
+      "website-creation",
+      "exe-application",
+      "ppt-making",
+    ].includes(serviceType);
+    const result = await runAction(
+      {
+        action: "order",
+        productId: selectedProductId,
+        serviceType,
+        serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
+      },
+      isWorkerProject
+        ? "Order placed. Your verified project is waiting for a Super Admin to assign a Worker."
+        : "Order placed successfully. Opening your orders."
+    );
     if (result?.orderId) {
       setSelectedOrderId(result.orderId);
       selectTab("orders");
@@ -344,33 +410,39 @@ export function CustomerWorkspaceClient({
       <div className="customer-workspace-heading">
         <div>
           <p className="customer-eyebrow">Client workspace</p>
-          <h1>
-            Welcome back,{" "}
-            <span>
-              {text(data.profile?.company_name, fullName || email)}
-            </span>
+          <h1 className={activeTab === "dashboard" ? "is-dashboard-heading" : "is-compact-heading"}>
+            {pageHeaders[activeTab].title}
           </h1>
-          <p>
-            Your orders, finances, files, and support—organized in one private
-            operating space.
-          </p>
+          <p>{pageHeaders[activeTab].description}</p>
         </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            className="customer-notification-trigger"
-            onClick={() => setNotificationOpen((open) => !open)}
-            aria-expanded={notificationOpen}
-            aria-controls="customer-notification-popover"
-          >
-            <Bell className="h-4 w-4" />
-            <span>{unreadNotifications} unread</span>
-            {unreadNotifications > 0 && (
-              <span className="customer-notification-dot" />
-            )}
-          </button>
-          <AnimatePresence initial={false}>
+        <div className="customer-workspace-heading-actions">
+          {activeTab !== "dashboard" && activeTab !== "new-order" && (
+            <button
+              type="button"
+              className="customer-primary-button"
+              onClick={() => selectTab("new-order")}
+            >
+              Create an order
+            </button>
+          )}
+          <div className="relative">
+            <button
+              type="button"
+              className="customer-notification-trigger"
+              onClick={() => setNotificationOpen((open) => !open)}
+              aria-expanded={notificationOpen}
+              aria-controls="customer-notification-popover"
+              aria-label={`${unreadNotifications} unread notifications`}
+              title={`${unreadNotifications} unread notifications`}
+            >
+              <Bell className="h-4 w-4" />
+              <span>{unreadNotifications} unread</span>
+              {unreadNotifications > 0 && (
+                <span className="customer-notification-dot" />
+              )}
+            </button>
+            <AnimatePresence initial={false}>
             {notificationOpen && (
               <motion.div
                 initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
@@ -455,7 +527,8 @@ export function CustomerWorkspaceClient({
                 </div>
               </motion.div>
             )}
-          </AnimatePresence>
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 
@@ -472,6 +545,11 @@ export function CustomerWorkspaceClient({
                 setServiceDetails({});
                 setQuantity("");
                 selectTab("new-order");
+              }}
+              onOpenTab={selectTab}
+              onOpenOrder={(orderId) => {
+                setSelectedOrderId(orderId);
+                selectTab("orders");
               }}
             />
           )}

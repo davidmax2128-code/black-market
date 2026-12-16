@@ -43,7 +43,7 @@ export function NewOrder({
   const [productSearch, setProductSearch] = useState("");
   const [orderStep, setOrderStep] = useState(1);
   const [stepError, setStepError] = useState<string | null>(null);
-  const { reducedMotion: reduceMotion } = useMotionSafe();
+  const { reducedMotion: reduceMotion, triggerHaptic } = useMotionSafe();
   const visibleProducts = data.products.filter((product) =>
     `${product.name} ${product.description}`
       .toLocaleLowerCase()
@@ -52,6 +52,12 @@ export function NewOrder({
   function reviewOrder() {
     if (!selectedProduct) {
       setStepError("Choose a published service to continue.");
+      return;
+    }
+    if (selectedProduct.price_cents < 0) {
+      setStepError(
+        "This service has an invalid price. Choose another service or contact support."
+      );
       return;
     }
     const missing = getMissingOrderRequirements(serviceType, serviceDetails, quantity);
@@ -117,6 +123,7 @@ export function NewOrder({
                   setQuantity("");
                   setStepError(null);
                 }}
+                disabled={product.price_cents < 0}
                 className={`customer-service-card ${
                   selectedProductId === product.id ? "is-selected" : ""
                 }`}
@@ -127,7 +134,15 @@ export function NewOrder({
                   <small>{product.description}</small>
                 </div>
                 <strong>{money(product.price_cents)}</strong>
-                <em>{selectedProductId === product.id ? "Selected" : "Select service"}</em>
+                <em>
+                  {product.price_cents < 0
+                    ? "Invalid price"
+                    : product.price_cents === 0
+                      ? "Free"
+                    : selectedProductId === product.id
+                      ? "Selected"
+                      : "Select service"}
+                </em>
               </motion.button>
             ))}
           </div>
@@ -136,10 +151,15 @@ export function NewOrder({
               No products or services match that search.
             </p>
           )}
+          {visibleProducts.some((product) => product.price_cents === 0) && (
+            <p className="customer-form-hint" role="status">
+              Free services do not deduct from your wallet balance.
+            </p>
+          )}
           <button
             type="button"
             className="customer-primary-button"
-            disabled={!selectedProduct}
+            disabled={!selectedProduct || selectedProduct.price_cents < 0}
             onClick={() => {
               setStepError(null);
               setOrderStep(2);
@@ -194,6 +214,11 @@ export function NewOrder({
                 <div><span>Unit price</span><strong>{money(selectedProduct?.price_cents ?? 0)}</strong></div>
                 <div><span>Quantity</span><strong>{quantity === "" ? "—" : quantity}</strong></div>
                 <div className="customer-order-total"><span>Pay from wallet</span><strong>{money(orderTotal)}</strong></div>
+                {selectedProduct && selectedProduct.price_cents === 0 && (
+                  <small role="status">
+                    This is a free service. No wallet funds will be deducted.
+                  </small>
+                )}
                 {data.wallet.balance_cents < orderTotal && (
                   <small>Top up your wallet before placing this order.</small>
                 )}
@@ -239,8 +264,14 @@ export function NewOrder({
                 </button>
                 <button
                   type="submit"
-                  disabled={busy || !selectedProduct || data.wallet.balance_cents < orderTotal}
+                  disabled={
+                    busy ||
+                    !selectedProduct ||
+                    selectedProduct.price_cents < 0 ||
+                    data.wallet.balance_cents < orderTotal
+                  }
                   className="customer-primary-button"
+                  onClick={triggerHaptic}
                 >
                   {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <WalletCards className="h-4 w-4" />}
                   Confirm & pay

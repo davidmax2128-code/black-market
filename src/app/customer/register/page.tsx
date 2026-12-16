@@ -298,7 +298,7 @@ export default function CustomerRegisterPage() {
               <span>Continue with Google</span>
             </button>
             <p className="mt-2 text-xs leading-5 text-white/45">
-              After Google sign-in, add and verify your phone in your profile before placing an order.
+              After Google sign-in, save your phone number in your profile before placing an order.
             </p>
 
             <div className="customer-register-divider">
@@ -356,7 +356,7 @@ export default function CustomerRegisterPage() {
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                 />
-                <small>Include your country calling code. Verification is required before ordering.</small>
+                <small>Include your country calling code in international format.</small>
               </div>
 
               <div>

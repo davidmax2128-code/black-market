@@ -47,7 +47,6 @@ export async function GET() {
     profilesResult,
     employeesResult,
     contactsResult,
-    requestsResult,
     historyResult,
     projectsResult,
     tasksResult,
@@ -64,13 +63,8 @@ export async function GET() {
       .in("user_id", workerIds),
     supabase
       .from("employee_contact_details")
-      .select("worker_id, phone_number, phone_verified_at, phone_submitted_at")
+      .select("worker_id, phone_number, phone_submitted_at")
       .in("worker_id", workerIds),
-    supabase
-      .from("employee_phone_verification_requests")
-      .select("id, worker_id, phone_number, status, expires_at, created_at")
-      .in("worker_id", workerIds)
-      .order("created_at", { ascending: false }),
     supabase
       .from("employee_profile_change_history")
       .select("id, worker_id, field_name, old_value, new_value, created_at")
@@ -94,7 +88,6 @@ export async function GET() {
     profilesResult.error ||
     employeesResult.error ||
     contactsResult.error ||
-    requestsResult.error ||
     historyResult.error ||
     projectsResult.error ||
     tasksResult.error ||
@@ -105,14 +98,10 @@ export async function GET() {
 
   const employees = new Map((employeesResult.data ?? []).map((row) => [row.user_id, row]));
   const contacts = new Map((contactsResult.data ?? []).map((row) => [row.worker_id, row]));
-  const latestRequests = new Map<string, NonNullable<typeof requestsResult.data>[number]>();
   const historyByWorker = new Map<string, NonNullable<typeof historyResult.data>>();
   const projectsByWorker = new Map<string, NonNullable<typeof projectsResult.data>>();
   const tasksByWorker = new Map<string, NonNullable<typeof tasksResult.data>>();
   const completionsByWorker = new Map<string, NonNullable<typeof completionsResult.data>>();
-  for (const request of requestsResult.data ?? []) {
-    if (!latestRequests.has(request.worker_id)) latestRequests.set(request.worker_id, request);
-  }
   for (const change of historyResult.data ?? []) {
     const history = historyByWorker.get(change.worker_id) ?? [];
     history.push(change);
@@ -139,7 +128,6 @@ export async function GET() {
   const workers = (profilesResult.data ?? []).map((profile) => {
     const employee = employees.get(profile.id);
     const contact = contacts.get(profile.id);
-    const verification = latestRequests.get(profile.id);
     const projects = projectsByWorker.get(profile.id) ?? [];
     const tasks = tasksByWorker.get(profile.id) ?? [];
     const completions = completionsByWorker.get(profile.id) ?? [];
@@ -147,19 +135,7 @@ export async function GET() {
       ...profile,
       employee: employee ?? null,
       phone: {
-        verifiedNumber:
-          contact?.phone_number && contact.phone_verified_at
-            ? contact.phone_number
-            : null,
-        verifiedAt: contact?.phone_verified_at ?? null,
-        submittedAt: contact?.phone_submitted_at ?? null,
-        pendingNumber:
-          verification && ["PENDING", "PROVIDER_UNCONFIGURED"].includes(verification.status)
-            ? verification.phone_number
-            : null,
-        status: contact?.phone_verified_at
-          ? "VERIFIED"
-          : verification?.status ?? (contact?.phone_submitted_at ? "UNVERIFIED" : "NOT_PROVIDED"),
+        number: contact?.phone_number ?? null,
       },
       contactHistory: historyByWorker.get(profile.id) ?? [],
       work: {

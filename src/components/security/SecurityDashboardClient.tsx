@@ -13,6 +13,10 @@ import {
   ShieldCheck,
   UserX,
 } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
+
+const INVITABLE_ROLES = ["ADMIN", "FINANCE", "WORKER", "SUPER_ADMIN"] as const;
+type InvitableRole = (typeof INVITABLE_ROLES)[number];
 
 interface SecurityDashboardPayload {
   employees: Array<{
@@ -57,6 +61,8 @@ interface SecurityDashboardPayload {
     full_name: string;
     assigned_role: string;
     department: string;
+    job_title: string;
+    workspace_domain_hint: string | null;
     status: string;
     expires_at: string;
     created_at: string;
@@ -96,6 +102,10 @@ function extractRole(
   return Array.isArray(ur) ? ur[0]?.role ?? "CUSTOMER" : ur.role;
 }
 
+function isInvitableRole(role: string): role is InvitableRole {
+  return INVITABLE_ROLES.some((candidate) => candidate === role);
+}
+
 export function SecurityDashboardClient() {
   const [data, setData] = useState<SecurityDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
@@ -109,14 +119,14 @@ export function SecurityDashboardClient() {
   // Employee Invitation Form State
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<
-    "ADMIN" | "FINANCE" | "WORKER" | "SUPER_ADMIN"
-  >("ADMIN");
+  const [inviteRole, setInviteRole] = useState<InvitableRole>("ADMIN");
   const [inviteDept, setInviteDept] = useState("Operations");
   const [latestInvite, setLatestInvite] = useState<{
     invitationId: string;
     url: string;
   } | null>(null);
+  const [inviteToReplace, setInviteToReplace] =
+    useState<SecurityDashboardPayload["invitations"][number] | null>(null);
   const [invitationTab, setInvitationTab] = useState<"create" | "history">("create");
 
   const loadData = useCallback(async (background = false) => {
@@ -231,6 +241,32 @@ export function SecurityDashboardClient() {
     }
   }
 
+  async function handleReplaceInvitation() {
+    if (!inviteToReplace || !isInvitableRole(inviteToReplace.assigned_role)) {
+      setError("This invitation has an unsupported role and cannot be replaced.");
+      setInviteToReplace(null);
+      return;
+    }
+
+    const invitation = inviteToReplace;
+    const created = await executeSecurityAction(
+      {
+        action: "invite_employee",
+        fullName: invitation.full_name,
+        email: invitation.email,
+        assignedRole: invitation.assigned_role,
+        department: invitation.department,
+        jobTitle: invitation.job_title,
+        workspaceDomainHint: invitation.workspace_domain_hint ?? undefined,
+      },
+      `A replacement invitation was issued for ${invitation.email}. Previous pending links for this email are no longer valid.`
+    );
+    if (created) {
+      setInvitationTab("history");
+      setInviteToReplace(null);
+    }
+  }
+
   async function copyInvitationLink(url: string) {
     try {
       await navigator.clipboard.writeText(url);
@@ -334,6 +370,43 @@ export function SecurityDashboardClient() {
           )}
           <span>{notice}</span>
         </div>
+      )}
+
+      {latestInvite && (
+        <section
+          className="security-invitation-generated"
+          aria-labelledby="security-generated-invitation-title"
+        >
+          <div className="security-invitation-generated-heading">
+            <div>
+              <p className="security-invitation-eyebrow">READY TO SHARE</p>
+              <h2 id="security-generated-invitation-title">
+                New invitation link
+              </h2>
+              <p>
+                This single-use link is visible only until this page is
+                refreshed. Copy it now or generate a replacement from the
+                pending invitation history.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => copyInvitationLink(latestInvite.url)}
+              className="security-invitation-copy security-invitation-copy-prominent"
+            >
+              <Copy className="h-4 w-4" />
+              Copy invitation link
+            </button>
+          </div>
+          <a
+            href={latestInvite.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="security-invitation-generated-url"
+          >
+            {latestInvite.url}
+          </a>
+        </section>
       )}
 
       {/* Telemetry Summary */}
@@ -479,15 +552,11 @@ export function SecurityDashboardClient() {
                   id="security-invite-role"
                   name="assignedRole"
                   value={inviteRole}
-                  onChange={(e) =>
-                    setInviteRole(
-                      e.target.value as
-                        | "ADMIN"
-                        | "FINANCE"
-                        | "WORKER"
-                        | "SUPER_ADMIN"
-                    )
-                  }
+                  onChange={(e) => {
+                    if (isInvitableRole(e.target.value)) {
+                      setInviteRole(e.target.value);
+                    }
+                  }}
                   className="security-invite-input"
                 >
                   <option value="ADMIN">ADMIN</option>
@@ -558,34 +627,27 @@ export function SecurityDashboardClient() {
                   <div className="security-invitation-row-side">
                     {inv.status === "PENDING" &&
                       latestInvite?.invitationId === inv.id && (
-                        <div className="security-invitation-link">
-                          <span className="security-invitation-link-label">
-                            INVITATION LINK
-                          </span>
-                          <a
-                            href={latestInvite.url}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="security-invitation-link-value"
-                          >
-                            {latestInvite.url}
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => copyInvitationLink(latestInvite.url)}
-                            className="security-invitation-copy"
-                          >
-                            <Copy className="h-3.5 w-3.5" />
-                            Copy
-                          </button>
-                        </div>
+                        <span className="security-invitation-link-note">
+                          Link shown above. Copy it before leaving this page.
+                        </span>
                       )}
                     {inv.status === "PENDING" && (
                       <>
                         {latestInvite?.invitationId !== inv.id && (
                           <span className="security-invitation-link-note">
-                            Use the emailed link or issue a replacement to generate a new one.
+                            The original link cannot be recovered. Reissuing
+                            invalidates pending links for this email.
                           </span>
+                        )}
+                        {latestInvite?.invitationId !== inv.id && (
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => setInviteToReplace(inv)}
+                            className="security-invitation-replace"
+                          >
+                            Generate new link
+                          </button>
                         )}
                         <button
                           type="button"
@@ -611,6 +673,35 @@ export function SecurityDashboardClient() {
             </div>
           </div>
         )}
+        <Dialog
+          open={inviteToReplace !== null}
+          onClose={() => setInviteToReplace(null)}
+          title="Generate a replacement invitation?"
+        >
+          <p className="text-sm leading-6 text-slate-300">
+            {inviteToReplace
+              ? `A new single-use link will be sent to ${inviteToReplace.email}. All pending links for this email will stop working immediately.`
+              : ""}
+          </p>
+          <div className="mt-6 flex justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => setInviteToReplace(null)}
+              className="rounded-lg border border-white/15 px-4 py-2 text-sm text-slate-200 hover:bg-white/10"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void handleReplaceInvitation()}
+              className="security-invite-submit"
+            >
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
+              {busy ? "Generating link..." : "Replace and generate link"}
+            </button>
+          </div>
+        </Dialog>
       </section>
 
       {/* Employee access and privilege control */}

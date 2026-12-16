@@ -1,10 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, MessageCircle, Send, Wifi, WifiOff } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, MessageCircle, Search, Send, Wifi, WifiOff } from "lucide-react";
 import { useProjectMessageRealtime } from "@/lib/realtime/useProjectMessageRealtime";
 import { Skeleton } from "@/components/ui";
+import { useMotionSafe } from "@/lib/use-motion-safe";
 
 interface CustomerProject {
   id: string;
@@ -43,8 +44,13 @@ export function CustomerMessagesClient({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
+  const [projectSearch, setProjectSearch] = useState("");
+  const [mobileShowThread, setMobileShowThread] = useState(Boolean(initialProjectId));
+  const { reducedMotion } = useMotionSafe();
   const activeProjectId = useRef(projectId);
   const requestSequence = useRef(0);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const latestMessageId = messages[messages.length - 1]?.id;
   activeProjectId.current = projectId;
 
   const loadMessages = useCallback(async () => {
@@ -103,6 +109,25 @@ export function CustomerMessagesClient({
     () => projects.find((project) => project.id === projectId) ?? null,
     [projects, projectId]
   );
+  const visibleProjects = useMemo(() => {
+    const query = projectSearch.trim().toLocaleLowerCase();
+    return projects.filter((project) =>
+      `${project.title} ${project.service_name} ${project.worker_name}`
+        .toLocaleLowerCase()
+        .includes(query)
+    );
+  }, [projectSearch, projects]);
+
+  useEffect(() => {
+    if (!latestMessageId) return;
+    const list = messageListRef.current;
+    if (list) {
+      list.scrollTo({
+        top: list.scrollHeight,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+    }
+  }, [latestMessageId, reducedMotion]);
 
   async function send(event: React.FormEvent) {
     event.preventDefault();
@@ -185,18 +210,29 @@ export function CustomerMessagesClient({
   }
 
   return (
-    <div className="grid min-h-[34rem] overflow-hidden rounded-2xl border border-white/10 bg-[#0B1120] lg:grid-cols-[18rem_minmax(0,1fr)]">
-      <aside className="border-b border-white/10 p-4 lg:border-b-0 lg:border-r">
+    <div className={`customer-messages-layout ${mobileShowThread ? "is-thread-open" : ""}`}>
+      <aside className="customer-message-conversation-list border-b border-white/10 p-4 lg:border-b-0 lg:border-r">
         <h2 className="font-bold text-white">Your projects</h2>
         <p className="mt-1 text-xs text-white/45">Private conversations with your project team</p>
+        <label className="customer-message-search">
+          <Search aria-hidden="true" />
+          <span className="sr-only">Search project conversations</span>
+          <input
+            type="search"
+            value={projectSearch}
+            onChange={(event) => setProjectSearch(event.currentTarget.value)}
+            placeholder="Search conversations"
+          />
+        </label>
         <nav aria-label="Project conversations" className="mt-4 space-y-2">
-          {projects.map((project) => (
+          {visibleProjects.map((project) => (
             <button
               type="button"
               key={project.id}
               onClick={() => {
                 setMessages([]);
                 setProjectId(project.id);
+                setMobileShowThread(true);
               }}
               disabled={busy}
               className={`w-full rounded-xl border p-3 text-left transition ${
@@ -212,11 +248,24 @@ export function CustomerMessagesClient({
               </span>
             </button>
           ))}
+          {!visibleProjects.length && (
+            <p className="px-3 py-5 text-sm text-white/45" role="status">
+              No conversations match your search.
+            </p>
+          )}
         </nav>
       </aside>
 
-      <section className="flex min-h-[34rem] min-w-0 flex-col">
+      <section className="customer-message-thread flex min-h-[34rem] min-w-0 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+          <button
+            type="button"
+            className="customer-message-back"
+            aria-label="Back to project conversations"
+            onClick={() => setMobileShowThread(false)}
+          >
+            <ArrowLeft aria-hidden="true" />
+          </button>
           <div className="min-w-0">
             <p className="truncate font-semibold text-white">{activeProject?.title}</p>
             <p className="mt-1 text-xs text-white/50">Project team · {activeProject?.service_name}</p>
@@ -227,25 +276,45 @@ export function CustomerMessagesClient({
           </span>
         </header>
 
-        <div className="flex-1 space-y-3 overflow-y-auto p-4 sm:p-5" aria-live="polite">
+        <div ref={messageListRef} className="customer-message-list flex-1 space-y-3 overflow-y-auto p-4 sm:p-5" aria-live="polite">
           {error && <p className="rounded-lg bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
           {hasMore && (
             <button type="button" disabled={loadingOlder} onClick={() => void loadOlder()} className="mx-auto block rounded-lg border border-white/10 px-3 py-1.5 text-xs text-white/65 disabled:opacity-50">
               {loadingOlder ? "Loading…" : "Load older messages"}
             </button>
           )}
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             const ownMessage = message.sender_id === currentUserId;
+            const messageDate = new Date(message.created_at);
+            const previousMessage = messages[index - 1];
+            const startsNewDay =
+              !previousMessage ||
+              new Date(previousMessage.created_at).toDateString() !== messageDate.toDateString();
             return (
-              <article key={message.id} className={`${ownMessage ? "ml-auto border-cyan-300/20 bg-cyan-300/[0.08]" : "mr-auto border-white/10 bg-white/[0.045]"} max-w-[90%] rounded-2xl border p-3 sm:max-w-[75%]`}>
-                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-                  <span className="font-semibold text-white">{ownMessage ? "You" : message.sender?.full_name ?? "Project team"}</span>
-                  <time className="text-white/40">{new Date(message.created_at).toLocaleString()}</time>
-                </div>
-                <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/80">{message.body}</p>
-              </article>
+              <Fragment key={message.id}>
+                {startsNewDay && (
+                  <p className="customer-message-date" role="separator">
+                    {messageDate.toLocaleDateString(undefined, {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </p>
+                )}
+                <article className={`${ownMessage ? "ml-auto border-cyan-300/20 bg-cyan-300/[0.08]" : "mr-auto border-white/10 bg-white/[0.045]"} max-w-[90%] rounded-2xl border p-3 sm:max-w-[75%]`}>
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                    <span className="font-semibold text-white">{ownMessage ? "You" : message.sender?.full_name ?? "Project team"}</span>
+                    <time className="text-white/40" dateTime={message.created_at}>
+                      {messageDate.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+                    </time>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm leading-6 text-white/80">{message.body}</p>
+                </article>
+              </Fragment>
             );
           })}
+          <div aria-hidden="true" />
           {!messages.length && (
             <div className="grid h-full min-h-48 place-content-center text-center">
               <MessageCircle className="mx-auto h-7 w-7 text-white/25" />
@@ -254,7 +323,7 @@ export function CustomerMessagesClient({
           )}
         </div>
 
-        <form onSubmit={send} className="border-t border-white/10 p-4 sm:p-5">
+        <form onSubmit={send} className="customer-message-composer border-t border-white/10 p-4 sm:p-5">
           <div className="flex items-end gap-2">
             <textarea
               value={draft}
