@@ -1,12 +1,30 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
-import { ArrowUpRight, Headphones, Mail, MessageCircle } from "lucide-react";
+import { ArrowUpRight, Headphones, Loader2, Mail, MessageCircle, Send } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { date, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { EmptyState, Field, Panel, Textarea } from "../shared";
+
+interface TicketMessage {
+  id: string;
+  sender_id: string;
+  body: string;
+  created_at: string;
+}
+
+interface SupportTicket {
+  id: string;
+  subject: string;
+  description: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  worker: { full_name: string | null } | null;
+  messages: TicketMessage[];
+}
 
 export function Support({
   data,
@@ -18,6 +36,60 @@ export function Support({
   runAction: (payload: RecordValue) => Promise<unknown>;
 }) {
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [loadingTickets, setLoadingTickets] = useState(true);
+  const [ticketError, setTicketError] = useState<string | null>(null);
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+
+  const loadTickets = useCallback(async () => {
+    const response = await fetch("/api/portals/customer/support", { cache: "no-store" });
+    const payload = (await response.json()) as {
+      tickets?: SupportTicket[];
+      error?: string;
+    };
+    if (!response.ok) throw new Error(payload.error ?? "Could not load your support tickets.");
+    setTickets(payload.tickets ?? []);
+    setTicketError(null);
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    loadTickets()
+      .catch((cause) => {
+        if (active) {
+          setTicketError(cause instanceof Error ? cause.message : "Could not load your support tickets.");
+        }
+      })
+      .finally(() => {
+        if (active) setLoadingTickets(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [loadTickets]);
+
+  async function sendTicketReply(ticketId: string) {
+    const body = replyDrafts[ticketId]?.trim();
+    if (!body) return;
+    setReplyingTo(ticketId);
+    setTicketError(null);
+    try {
+      const response = await fetch("/api/portals/customer/support", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ticketId, body }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) throw new Error(payload.error ?? "Could not send your reply.");
+      setReplyDrafts((current) => ({ ...current, [ticketId]: "" }));
+      await loadTickets();
+    } catch (cause) {
+      setTicketError(cause instanceof Error ? cause.message : "Could not send your reply.");
+    } finally {
+      setReplyingTo(null);
+    }
+  }
 
   return (
     <div className="customer-support-layout">
@@ -103,18 +175,67 @@ export function Support({
       </Panel>
 
       <Panel title="Your tickets" className="customer-support-tickets">
-        {data.tickets.map((ticket) => (
-          <div key={String(ticket.id)}>
-            <span><Headphones /></span>
-            <div>
-              <strong>{text(ticket.subject)}</strong>
-              <p>{text(ticket.description)}</p>
-              <small>{date(ticket.created_at, true)}</small>
+        {ticketError && <p className="customer-form-error" role="alert">{ticketError}</p>}
+        {loadingTickets && (
+          <p className="flex items-center gap-2 text-sm text-white/60" role="status">
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            Loading your support tickets…
+          </p>
+        )}
+        {tickets.map((ticket) => (
+          <article key={ticket.id} className="customer-support-ticket">
+            <div className="customer-support-ticket-heading">
+              <span><Headphones /></span>
+              <div>
+                <strong>{text(ticket.subject)}</strong>
+                <p>{text(ticket.description)}</p>
+                <small>{date(ticket.created_at, true)}</small>
+              </div>
+              <em>{text(ticket.status)}</em>
             </div>
-            <em>{text(ticket.status)}</em>
-          </div>
+            {ticket.worker && (
+              <p className="mt-3 text-xs text-white/55">
+                Assigned to {ticket.worker.full_name || "a support specialist"}
+              </p>
+            )}
+            <div className="mt-3 space-y-2 border-t border-white/10 pt-3">
+              {ticket.messages.map((message) => (
+                <div key={message.id} className="rounded-lg bg-white/[0.04] p-3">
+                  <p className="text-xs font-semibold text-white/55">
+                    {message.sender_id === data.customerId ? "You" : ticket.worker?.full_name || "Support team"}
+                  </p>
+                  <p className="mt-1 whitespace-pre-wrap text-sm text-white/75">{message.body}</p>
+                  <time className="mt-1 block text-xs text-white/40">{date(message.created_at, true)}</time>
+                </div>
+              ))}
+            </div>
+            {ticket.status !== "CLOSED" && (
+              <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+                <textarea
+                  value={replyDrafts[ticket.id] ?? ""}
+                  onChange={(event) =>
+                    setReplyDrafts((current) => ({ ...current, [ticket.id]: event.target.value }))
+                  }
+                  rows={2}
+                  maxLength={4000}
+                  placeholder="Reply to your support ticket"
+                  aria-label={`Reply to ${ticket.subject}`}
+                  className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/20 p-3 text-sm text-white"
+                />
+                <button
+                  type="button"
+                  disabled={replyingTo === ticket.id || !replyDrafts[ticket.id]?.trim()}
+                  onClick={() => void sendTicketReply(ticket.id)}
+                  className="customer-secondary-button inline-flex items-center justify-center gap-2"
+                >
+                  {replyingTo === ticket.id ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                  Reply
+                </button>
+              </div>
+            )}
+          </article>
         ))}
-        {!data.tickets.length && (
+        {!loadingTickets && !tickets.length && (
           <EmptyState icon={Headphones} title="No support tickets" copy="Create a ticket when you need help." />
         )}
       </Panel>
@@ -139,6 +260,11 @@ export function Support({
             if (result) {
               form.reset();
               setTicketDialogOpen(false);
+              try {
+                await loadTickets();
+              } catch (cause) {
+                setTicketError(cause instanceof Error ? cause.message : "Ticket created, but the inbox could not refresh.");
+              }
             }
           }}
         >

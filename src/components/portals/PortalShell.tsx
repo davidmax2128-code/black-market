@@ -128,6 +128,7 @@ export function PortalShell({
           { href: "/worker/deliverables", label: "Deliverables", icon: Package },
           { href: "/worker/completed-projects", label: "Completed projects", icon: ReceiptText },
           { href: "/worker/messages", label: "Messages", icon: Headphones },
+          { href: "/worker/support", label: "Support tickets", icon: HeartHandshake },
           { href: "/worker/inquiries", label: "Contact inquiries", icon: Inbox },
           { href: "/worker/notifications", label: "Notifications", icon: Bell },
           { href: "/worker/profile", label: "Profile", icon: UserRound },
@@ -193,7 +194,10 @@ export function PortalShell({
         ]
       : []),
     ...(portal === "ADMIN" && (role === "ADMIN" || role === "SUPER_ADMIN")
-      ? [{ href: "/admin/communications", label: "Project communications", icon: MessageCircle }]
+      ? [
+          { href: "/admin/communications", label: "Project communications", icon: MessageCircle },
+          { href: "/admin/support", label: "Customer support", icon: Headphones },
+        ]
       : []),
     {
       href: "/settings/security",

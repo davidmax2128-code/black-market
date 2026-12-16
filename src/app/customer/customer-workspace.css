@@ -2478,20 +2478,23 @@
   text-align: center;
 }
 
-.customer-support-tickets > div:not(.customer-empty-state) {
-  display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 12px;
-  align-items: center;
+.customer-support-tickets > .customer-support-ticket {
   border-bottom: 1px solid #292929;
   padding: 13px 0;
 }
 
-.customer-support-tickets > div:last-child {
+.customer-support-tickets > .customer-support-ticket:last-of-type {
   border-bottom: 0;
 }
 
-.customer-support-tickets > div > span {
+.customer-support-ticket-heading {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.customer-support-ticket-heading > span {
   display: grid;
   width: 36px;
   height: 36px;
