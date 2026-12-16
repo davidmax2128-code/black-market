@@ -25,8 +25,9 @@ export default async function AdminSecurityDashboardPage() {
           Enterprise Security Management Dashboard
         </h1>
         <p className="text-sm text-[#F8FAFC]/70 mt-1">
-          Manage staff invitations, AAL2 MFA resets, session revocations,
-          account suspensions, and immutable privilege audit history.
+          Manage staff invitations, session revocations, account suspensions,
+          and immutable privilege audit history. Super Admin accounts retain
+          mandatory AAL2 protection.
         </p>
       </div>
       <SecurityDashboardClient />

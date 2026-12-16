@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  from: vi.fn(),
+  isAllowedOrigin: vi.fn(),
+}));
+
+vi.mock("@/lib/auth/guards", () => ({
+  requireApiAuth: vi.fn(async () => ({
+    allowed: true,
+    context: { userId: "customer-id", role: "CUSTOMER" },
+  })),
+}));
+vi.mock("@/lib/auth/security-utils", () => ({
+  isAllowedOrigin: mocks.isAllowedOrigin,
+}));
+vi.mock("@/lib/supabase/admin", () => ({
+  createSupabaseAdminClient: () => ({ from: mocks.from }),
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createSupabaseServerClient: async () => ({ rpc: mocks.rpc }),
+}));
+
+import { POST } from "@/app/api/portals/customer/workspace/route";
+
+const orderPayload = {
+  action: "order",
+  productId: "11111111-1111-4111-8111-111111111111",
+  serviceType: "exe-application",
+  serviceDetails: {
+    applicationName: "Desktop tool",
+    applicationPurpose: "Automate a business workflow",
+    operatingSystem: "Windows",
+    requirements: "Import and export data",
+    quantity: 2,
+  },
+};
+
+function makeRequest(body: unknown) {
+  return new Request("https://app.example/api/portals/customer/workspace", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Origin: "https://app.example",
+    },
+    body: JSON.stringify(body),
+  });
+}
+
+describe("customer order to Worker project pipeline", () => {
+  let phoneLookup: { data: { phone_number: string } | null; error: null };
+  let productLookup: {
+    data: { price_cents: number; is_published: boolean } | null;
+    error: null;
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    phoneLookup = { data: { phone_number: "+14155552671" }, error: null };
+    productLookup = { data: { price_cents: 25_000, is_published: true }, error: null };
+    mocks.isAllowedOrigin.mockReturnValue(true);
+    mocks.rpc.mockResolvedValue({
+      data: "22222222-2222-4222-8222-222222222222",
+      error: null,
+    });
+    mocks.from.mockImplementation((table: string) => {
+      const query = {
+        select: vi.fn(() => query),
+        eq: vi.fn(() => query),
+        maybeSingle: vi.fn(async () =>
+          table === "products" ? productLookup : phoneLookup
+        ),
+      };
+      return query;
+    });
+  });
+
+  it("creates the paid order through the authenticated wallet RPC", async () => {
+    const response = await POST(makeRequest(orderPayload));
+    const payload = (await response.json()) as { orderId: string };
+
+    expect(response.status).toBe(201);
+    expect(payload.orderId).toBe("22222222-2222-4222-8222-222222222222");
+    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_from_wallet", {
+      p_product_id: orderPayload.productId,
+      p_service_type: orderPayload.serviceType,
+      p_service_details: orderPayload.serviceDetails,
+      p_discount_cents: 0,
+    });
+  });
+
+  it("explains an insufficient wallet balance without leaking database errors", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "P0001", message: "Insufficient wallet balance." },
+    });
+    const response = await POST(makeRequest(orderPayload));
+    const payload = (await response.json()) as { code: string; error: string };
+
+    expect(response.status).toBe(409);
+    expect(payload.code).toBe("INSUFFICIENT_WALLET_BALANCE");
+    expect(payload.error).toContain("wallet balance");
+  });
+
+  it("requires a saved customer phone before calling the order RPC", async () => {
+    phoneLookup = { data: null, error: null };
+    const response = await POST(makeRequest(orderPayload));
+    const payload = (await response.json()) as { code: string };
+
+    expect(response.status).toBe(403);
+    expect(payload.code).toBe("CUSTOMER_PHONE_REQUIRED");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("creates a free service order without charging the wallet", async () => {
+    productLookup = {
+      data: { price_cents: 0, is_published: true },
+      error: null,
+    };
+    const response = await POST(makeRequest(orderPayload));
+    const payload = (await response.json()) as { orderId: string };
+
+    expect(response.status).toBe(201);
+    expect(payload.orderId).toBe("22222222-2222-4222-8222-222222222222");
+    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_from_wallet", {
+      p_product_id: orderPayload.productId,
+      p_service_type: orderPayload.serviceType,
+      p_service_details: orderPayload.serviceDetails,
+      p_discount_cents: 0,
+    });
+  });
+
+  it("reports order processing service failures with a stable code", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "PGRST202", message: "Function is unavailable." },
+    });
+    const logError = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const response = await POST(makeRequest(orderPayload));
+      const payload = (await response.json()) as { code: string; error: string };
+
+      expect(response.status).toBe(503);
+      expect(payload.code).toBe("ORDER_PROCESSING_UNAVAILABLE");
+      expect(payload.error).not.toContain("Function is unavailable");
+    } finally {
+      logError.mockRestore();
+    }
+  });
+});

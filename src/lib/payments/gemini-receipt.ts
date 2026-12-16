@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { getOptionalEnv } from "@/lib/env";
 
 const geminiReceiptSchema = z.object({
   transaction_reference: z.string().max(100),
@@ -85,7 +86,7 @@ export async function extractGpayReceipt(
   mimeType: string,
   apiKey: string
 ): Promise<GeminiReceiptExtraction> {
-  const model = process.env.GEMINI_MODEL?.trim() || "gemini-2.5-flash";
+  const model = getOptionalEnv().GEMINI_MODEL?.trim() || "gemini-2.5-flash";
   const response = await fetch(
     `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
     {

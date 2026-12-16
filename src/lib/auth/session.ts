@@ -2,13 +2,16 @@ import "server-only";
 import { cookies } from "next/headers";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
   ROLE_PERMISSIONS_MATRIX,
-  SESSION_POLICY,
   isStaffRole,
 } from "@/lib/auth/constants";
+import { SESSION_POLICY } from "@/lib/auth/session-policy";
 import { generateSecureToken, sha256Hex } from "@/lib/auth/security-utils";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getOptionalEnv } from "@/lib/env";
 import type {
   AalLevel,
   AppRole,
@@ -28,16 +31,25 @@ export async function registerActiveSession(
     ipAddress: string;
     userAgent: string;
     setCookie?: boolean;
+    rememberCustomerSession?: boolean;
   }
 ): Promise<{ sessionId: string | null; rawSessionToken: string }> {
   const rawSessionToken = generateSecureToken(32);
   const tokenHash = sha256Hex(rawSessionToken);
   const now = Date.now();
+  const sessionLifetimeSeconds =
+    params.portal === "CUSTOMER" && params.rememberCustomerSession
+      ? CUSTOMER_REMEMBER_MAX_AGE_SECONDS
+      : SESSION_POLICY.ABSOLUTE_LIFETIME_SECONDS;
+  const idleTimeoutSeconds =
+    params.portal === "CUSTOMER" && params.rememberCustomerSession
+      ? CUSTOMER_REMEMBER_MAX_AGE_SECONDS
+      : SESSION_POLICY.IDLE_TIMEOUT_SECONDS;
   const idleTimeoutAt = new Date(
-    now + SESSION_POLICY.IDLE_TIMEOUT_SECONDS * 1000
+    now + idleTimeoutSeconds * 1000
   ).toISOString();
   const expiresAt = new Date(
-    now + SESSION_POLICY.ABSOLUTE_LIFETIME_SECONDS * 1000
+    now + sessionLifetimeSeconds * 1000
   ).toISOString();
 
   const { data } = await adminClient
@@ -63,10 +75,10 @@ export async function registerActiveSession(
       const cookieStore = await cookies();
       cookieStore.set(NEXORA_SESSION_COOKIE, rawSessionToken, {
         httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
+        secure: getOptionalEnv().NODE_ENV === "production",
         sameSite: "lax",
         path: "/",
-        maxAge: SESSION_POLICY.ABSOLUTE_LIFETIME_SECONDS,
+        maxAge: sessionLifetimeSeconds,
       });
     } catch {
       // Ignore if called where cookies cannot be mutated
@@ -106,6 +118,41 @@ export async function upgradeActiveSessionToAal2(
     .eq("id", userId);
 }
 
+export async function upgradeActiveSessionWithPasskey(
+  adminClient: SupabaseClient,
+  userId: string
+): Promise<void> {
+  const cookieStore = await cookies();
+  const rawToken = cookieStore.get(NEXORA_SESSION_COOKIE)?.value;
+  if (!rawToken) {
+    throw new Error("Finance passkey verification requires an active session.");
+  }
+
+  const nowIso = new Date().toISOString();
+  const { data, error } = await adminClient
+    .from("active_sessions")
+    .update({
+      aal_level: "aal2",
+      mfa_verified_at: nowIso,
+      passkey_verified_at: nowIso,
+      last_active_at: nowIso,
+    })
+    .eq("session_token_hash", sha256Hex(rawToken))
+    .eq("user_id", userId)
+    .eq("portal", "FINANCE")
+    .is("revoked_at", null)
+    .gt("expires_at", nowIso)
+    .gt("idle_timeout_at", nowIso)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !data) {
+    throw new Error(
+      error?.message ?? "The active Finance session could not be verified."
+    );
+  }
+}
+
 export async function validateAndTouchSession(
   adminClient: SupabaseClient,
   userId: string
@@ -114,31 +161,51 @@ export async function validateAndTouchSession(
   reason?: "REVOKED" | "IDLE_TIMEOUT" | "ABSOLUTE_EXPIRED";
   sessionId: string | null;
   mfaVerifiedAt: string | null;
+  aalLevel: AalLevel | null;
+  passkeyVerifiedAt: string | null;
 }> {
   let rawToken: string | undefined;
   try {
     const cookieStore = await cookies();
     rawToken = cookieStore.get(NEXORA_SESSION_COOKIE)?.value;
   } catch {
-    return { valid: true, sessionId: null, mfaVerifiedAt: null };
+    return {
+      valid: true,
+      sessionId: null,
+      mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
+    };
   }
 
   if (!rawToken) {
-    return { valid: true, sessionId: null, mfaVerifiedAt: null };
+    return {
+      valid: true,
+      sessionId: null,
+      mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
+    };
   }
 
   const tokenHash = sha256Hex(rawToken);
   const { data: sessionRow } = await adminClient
     .from("active_sessions")
     .select(
-      "id, revoked_at, idle_timeout_at, expires_at, mfa_verified_at"
+      "id, portal, revoked_at, idle_timeout_at, expires_at, mfa_verified_at, aal_level, passkey_verified_at"
     )
     .eq("session_token_hash", tokenHash)
     .eq("user_id", userId)
     .maybeSingle();
 
   if (!sessionRow) {
-    return { valid: true, sessionId: null, mfaVerifiedAt: null };
+    return {
+      valid: true,
+      sessionId: null,
+      mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
+    };
   }
 
   if (sessionRow.revoked_at) {
@@ -147,6 +214,8 @@ export async function validateAndTouchSession(
       reason: "REVOKED",
       sessionId: sessionRow.id,
       mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
     };
   }
 
@@ -157,6 +226,8 @@ export async function validateAndTouchSession(
       reason: "ABSOLUTE_EXPIRED",
       sessionId: sessionRow.id,
       mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
     };
   }
 
@@ -166,8 +237,23 @@ export async function validateAndTouchSession(
       reason: "IDLE_TIMEOUT",
       sessionId: sessionRow.id,
       mfaVerifiedAt: null,
+      aalLevel: null,
+      passkeyVerifiedAt: null,
     };
   }
+
+  let rememberCustomerSession = false;
+  try {
+    const cookieStore = await cookies();
+    rememberCustomerSession =
+      sessionRow.portal === "CUSTOMER" &&
+      cookieStore.get(CUSTOMER_REMEMBER_COOKIE)?.value === "1";
+  } catch {
+    rememberCustomerSession = false;
+  }
+  const idleTimeoutSeconds = rememberCustomerSession
+    ? CUSTOMER_REMEMBER_MAX_AGE_SECONDS
+    : SESSION_POLICY.IDLE_TIMEOUT_SECONDS;
 
   // Slide idle timeout window forward
   await adminClient
@@ -175,7 +261,7 @@ export async function validateAndTouchSession(
     .update({
       last_active_at: new Date(now).toISOString(),
       idle_timeout_at: new Date(
-        now + SESSION_POLICY.IDLE_TIMEOUT_SECONDS * 1000
+        now + idleTimeoutSeconds * 1000
       ).toISOString(),
     })
     .eq("id", sessionRow.id);
@@ -184,6 +270,8 @@ export async function validateAndTouchSession(
     valid: true,
     sessionId: sessionRow.id,
     mfaVerifiedAt: sessionRow.mfa_verified_at,
+    aalLevel: sessionRow.aal_level === "aal2" ? "aal2" : "aal1",
+    passkeyVerifiedAt: sessionRow.passkey_verified_at,
   };
 }
 
@@ -310,8 +398,40 @@ export async function getAuthContext(): Promise<{
   }
 
   const role = (roleRow?.role as AppRole | undefined) ?? "CUSTOMER";
+  let hasFinancePasskey = false;
+  if (role === "FINANCE") {
+    const { data: passkey, error: passkeyError } = await adminClient
+      .from("finance_passkeys")
+      .select("id")
+      .eq("user_id", user.id)
+      .limit(1)
+      .maybeSingle();
+    if (passkeyError) {
+      throw new Error(`Could not verify Finance passkey enrollment: ${passkeyError.message}`);
+    }
+    hasFinancePasskey = Boolean(passkey);
+  }
+  let employeeStatus: "ACTIVE" | "INACTIVE" | null = null;
+  if (role === "WORKER") {
+    const { data: employee, error: employeeError } = await adminClient
+      .from("employee_profiles")
+      .select("employment_status")
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (employeeError) {
+      throw new Error(`Could not verify Worker employment status: ${employeeError.message}`);
+    }
+    employeeStatus =
+      employee?.employment_status === "ACTIVE" ? "ACTIVE" : "INACTIVE";
+  }
   const aal: AalLevel =
-    aalData?.currentLevel === "aal2" ? "aal2" : "aal1";
+    role === "FINANCE"
+      ? sessionCheck.passkeyVerifiedAt && sessionCheck.aalLevel === "aal2"
+        ? "aal2"
+        : "aal1"
+      : aalData?.currentLevel === "aal2"
+        ? "aal2"
+        : "aal1";
   const verifiedTotpFactors = (factorsData?.totp ?? []).filter(
     (f) => f.status === "verified"
   );
@@ -325,8 +445,13 @@ export async function getAuthContext(): Promise<{
       permissions: [...ROLE_PERMISSIONS_MATRIX[role]],
       aal,
       hasVerifiedTotpFactor: verifiedTotpFactors.length > 0,
+      hasFinancePasskey,
       isStaff: isStaffRole(role),
-      mfaVerifiedAt: sessionCheck.mfaVerifiedAt ?? typedProfile.mfa_verified_at,
+      employeeStatus,
+      mfaVerifiedAt:
+        role === "FINANCE"
+          ? sessionCheck.passkeyVerifiedAt
+          : sessionCheck.mfaVerifiedAt ?? typedProfile.mfa_verified_at,
       sessionId: sessionCheck.sessionId,
     },
   };

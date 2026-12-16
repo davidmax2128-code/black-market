@@ -25,6 +25,13 @@ interface SecuritySettingsState {
   role: string;
   aal: string;
   isStaff: boolean;
+  hasFinancePasskey: boolean;
+  financePasskeys: Array<{
+    id: string;
+    display_name: string;
+    created_at: string;
+    last_used_at: string | null;
+  }>;
   factors: Array<{ id: string; friendly_name?: string; status: string; created_at: string }>;
   sessions: Array<{
     id: string;
@@ -110,7 +117,7 @@ export function SecuritySettingsClient() {
 
   if (loading) {
     return (
-      <div className="py-16 flex items-center justify-center gap-3 text-sm text-[#F8FAFC]/70">
+      <div className="account-security-loading" role="status">
         <Loader2 className="h-5 w-5 animate-spin text-[#22D3EE]" />
         Loading account security configuration...
       </div>
@@ -119,69 +126,173 @@ export function SecuritySettingsClient() {
 
   if (!data) {
     return (
-      <div className="nexora-card rounded-2xl p-6 text-sm text-red-200 border-red-500/40">
+      <div
+        className="account-security-alert account-security-alert-error"
+        role="alert"
+      >
+        <AlertTriangle className="h-4 w-4 shrink-0" />
         {error ?? "Unable to load security settings."}
       </div>
     );
   }
 
+  const verifiedFactors = data.factors.filter(
+    (factor) => factor.status === "verified"
+  ).length;
+  const canManageMfa =
+    data.role === "CUSTOMER" || data.role === "SUPER_ADMIN";
+  const isEmployee = data.isStaff && data.role !== "SUPER_ADMIN";
+  const isFinance = data.role === "FINANCE";
+
   return (
-    <div className="space-y-8">
+    <div className="account-security space-y-8">
       {error && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
-          <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+        <div
+          className="account-security-alert account-security-alert-error"
+          role="alert"
+        >
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{error}</span>
         </div>
       )}
 
       {statusMsg && (
-        <div className="flex items-start gap-2.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-          <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+        <div
+          className="account-security-alert account-security-alert-success"
+          role="status"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
           <span>{statusMsg}</span>
         </div>
       )}
 
       {newRecoveryCodes && (
-        <div className="nexora-card rounded-2xl p-6 border-[#22D3EE]/50 space-y-4">
-          <h2 className="text-lg font-bold text-[#F8FAFC]">
-            New Single-Use Recovery Codes (Save Now)
-          </h2>
-          <p className="text-sm text-[#F8FAFC]/70">
-            Previous unused recovery codes have been invalidated. Each code can
-            only be used once.
+        <section className="account-security-recovery">
+          <div className="account-security-recovery-heading">
+            <div>
+              <p className="account-security-eyebrow">SAVE THESE NOW</p>
+              <h2>New single-use recovery codes</h2>
+            </div>
+            <KeyRound className="h-5 w-5" />
+          </div>
+          <p>
+            Previous unused codes are invalidated. Store these somewhere safe;
+            each code can only be used once.
           </p>
-          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 font-mono text-xs text-[#22D3EE]">
+          <div className="account-security-recovery-grid">
             {newRecoveryCodes.map((c) => (
-              <div
-                key={c}
-                className="rounded-lg border border-white/15 bg-[#070B14] px-3 py-2 text-center"
-              >
+              <code key={c}>
                 {c}
-              </div>
+              </code>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* MFA Status & Factor Management */}
-      <section className="nexora-card rounded-2xl p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
+      <section className="account-security-overview">
+        <div className="account-security-overview-heading">
           <div>
-            <h2 className="text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-[#22D3EE]" />
-              Two-Step Verification (TOTP Authenticator)
-            </h2>
-            <p className="text-sm text-[#F8FAFC]/70 mt-1">
-              {data.isStaff
-                ? "Mandatory for all NEXORA staff. Only Super Admin may initiate an authorized employee MFA reset."
-                : "Optional second-factor protection for your customer account."}
+            <p className="account-security-eyebrow">ACCOUNT PROTECTION</p>
+            <h2>Security at a glance</h2>
+            <p>
+              {isFinance
+                ? "Review your Finance passkeys and active device sessions."
+                : isEmployee
+                ? "Review employee access and active device sessions."
+                : "Review your sign-in protection and active device access."}
             </p>
           </div>
+          <span
+            className="account-security-protection-badge"
+            data-state={
+              (isFinance && data.hasFinancePasskey) ||
+              (!isFinance && (isEmployee || verifiedFactors > 0))
+                ? "secure"
+                : "attention"
+            }
+          >
+            <ShieldCheck className="h-4 w-4" />
+            {isFinance
+              ? data.hasFinancePasskey
+                ? "Passkey protected"
+                : "Passkey setup required"
+              : isEmployee
+              ? "Role-protected"
+              : verifiedFactors > 0
+                ? "Protected"
+                : "Action needed"}
+          </span>
+        </div>
+        <div className="account-security-metrics">
+          {isEmployee ? (
+            <>
+              <div className="account-security-metric" data-state="secure">
+                <span>Employee sign-in</span>
+                <strong>Invitation-only</strong>
+              </div>
+              <div className="account-security-metric" data-state="secure">
+                <span>{isFinance ? "Finance passkey" : "TOTP codes"}</span>
+                <strong>
+                  {isFinance
+                    ? data.hasFinancePasskey
+                      ? `${data.financePasskeys.length} registered`
+                      : "Setup required"
+                    : "Not required"}
+                </strong>
+              </div>
+            </>
+          ) : (
+            <>
+              <div
+                className="account-security-metric"
+                data-state={verifiedFactors > 0 ? "secure" : "attention"}
+              >
+                <span>Verified authenticators</span>
+                <strong>{verifiedFactors}</strong>
+              </div>
+              <div className="account-security-metric">
+                <span>Recovery codes left</span>
+                <strong>{data.remainingRecoveryCodes}</strong>
+              </div>
+            </>
+          )}
+          <div className="account-security-metric">
+            <span>Active sessions</span>
+            <strong>{data.sessions.length}</strong>
+          </div>
+        </div>
+      </section>
 
-          <div className="flex items-center gap-3">
+      {canManageMfa ? (
+        <section className="account-security-card">
+        <div className="account-security-card-heading">
+          <div className="account-security-section-title">
+            <span className="account-security-section-icon">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <h2>Two-step verification</h2>
+              <p>TOTP authenticator protection for your account.</p>
+            </div>
+          </div>
+          <span
+            className="account-security-status"
+            data-state={verifiedFactors > 0 ? "secure" : "attention"}
+          >
+            {verifiedFactors > 0 ? "Enabled" : "Not enabled"}
+          </span>
+        </div>
+
+        <p className="account-security-description">
+              {data.role === "SUPER_ADMIN"
+                ? "Mandatory for Super Admin accounts. Only the authorized Super Admin can manage this factor."
+                : "Optional second-factor protection for your customer account."}
+        </p>
+
+        <div className="account-security-actions">
             <Link
-              href={`/auth/mfa/enroll?portal=${data.role === "CUSTOMER" ? "CUSTOMER" : "ADMIN"}`}
-              className="rounded-xl bg-[#1677FF] hover:bg-[#1677FF]/90 px-4 py-2 text-xs font-semibold text-[#F8FAFC]"
+              href={`/auth/mfa/enroll?portal=${data.role === "CUSTOMER" ? "CUSTOMER" : "SUPER_ADMIN"}`}
+              className="account-security-action account-security-action-primary"
             >
               {data.factors.some((f) => f.status === "verified")
                 ? "Enroll Additional TOTP Device"
@@ -190,44 +301,55 @@ export function SecuritySettingsClient() {
             <button
               type="button"
               disabled={busy}
+              aria-busy={busy}
               onClick={() =>
                 runAction(
                   { action: "regenerate_recovery_codes" },
                   "Generated fresh single-use recovery codes."
                 )
               }
-              className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-[#070B14] hover:border-[#22D3EE] px-4 py-2 text-xs font-semibold text-[#F8FAFC]"
+              className="account-security-action account-security-action-secondary"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Regenerate Recovery Codes ({data.remainingRecoveryCodes} left)
+              {busy ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                <RefreshCw className="h-4 w-4" />
+              )}
+              {busy
+                ? "Updating codes..."
+                : `Regenerate recovery codes (${data.remainingRecoveryCodes} left)`}
             </button>
-          </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="account-security-factor-list">
           {data.factors.length === 0 ? (
-            <p className="text-sm text-[#F8FAFC]/55">
+            <p className="account-security-empty">
               No authenticator factors enrolled yet.
             </p>
           ) : (
             data.factors.map((f) => (
               <div
                 key={f.id}
-                className="flex items-center justify-between rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-sm"
+                className="account-security-factor-row"
               >
-                <div className="flex items-center gap-3">
-                  <KeyRound className="h-4 w-4 text-[#22D3EE]" />
-                  <div>
-                    <p className="font-medium text-[#F8FAFC]">
+                <span className="account-security-factor-icon">
+                  <KeyRound className="h-4 w-4" />
+                </span>
+                <div className="account-security-factor-details">
+                  <p>
                       {f.friendly_name || "TOTP Authenticator"}
-                    </p>
-                    <p className="text-xs text-[#F8FAFC]/55">
-                      Status: {f.status} · Added{" "}
-                      {new Date(f.created_at).toLocaleDateString()}
-                    </p>
-                  </div>
+                  </p>
+                  <small>
+                    Added {new Date(f.created_at).toLocaleDateString()}
+                  </small>
                 </div>
-                {!data.isStaff && (
+                <span
+                  className="account-security-status"
+                  data-state={f.status === "verified" ? "secure" : "attention"}
+                >
+                  {f.status}
+                </span>
+                {data.role === "CUSTOMER" && (
                   <button
                     type="button"
                     disabled={busy}
@@ -237,7 +359,7 @@ export function SecuritySettingsClient() {
                         "Authenticator factor removed."
                       )
                     }
-                    className="text-xs font-semibold text-red-300 hover:underline"
+                    className="account-security-action account-security-action-danger"
                   >
                     Remove
                   </button>
@@ -246,95 +368,190 @@ export function SecuritySettingsClient() {
             ))
           )}
         </div>
-      </section>
+        </section>
+      ) : (
+        <section className="account-security-card">
+          <div className="account-security-card-heading">
+            <div className="account-security-section-title">
+              <span className="account-security-section-icon">
+                <ShieldCheck className="h-5 w-5" />
+              </span>
+              <div>
+                <h2>{isFinance ? "Finance passkeys" : "Employee sign-in"}</h2>
+                <p>
+                  {isFinance
+                    ? "Use a passkey for Finance sign-in. Your device handles its own PIN or biometrics."
+                    : "Access is tied to your approved staff role."}
+                </p>
+              </div>
+            </div>
+            <span
+              className="account-security-status"
+              data-state={isFinance && !data.hasFinancePasskey ? "attention" : "secure"}
+            >
+              {isFinance
+                ? data.hasFinancePasskey
+                  ? "Passkey active"
+                  : "Setup required"
+                : "TOTP not required"}
+            </span>
+          </div>
+          <p className="account-security-description">
+            {isFinance
+              ? "Finance accounts must verify a passkey before accessing financial tools. Lost passkeys can be reset by a Super Admin."
+              : "Employee accounts sign in with their approved account and do not need authenticator or recovery codes."}
+          </p>
+          {isFinance && (
+            <div className="account-security-actions">
+              <Link
+                href="/auth/passkey/enroll?portal=FINANCE"
+                className="account-security-action account-security-action-primary"
+              >
+                {data.hasFinancePasskey ? "Add another passkey" : "Set up passkey"}
+              </Link>
+            </div>
+          )}
+          {isFinance && data.financePasskeys.length > 0 && (
+            <div className="account-security-factor-list">
+              {data.financePasskeys.map((passkey) => (
+                <div key={passkey.id} className="account-security-factor-row">
+                  <span className="account-security-factor-icon">
+                    <KeyRound className="h-4 w-4" />
+                  </span>
+                  <div className="account-security-factor-details">
+                    <p>{passkey.display_name}</p>
+                    <small>
+                      Added {new Date(passkey.created_at).toLocaleDateString()}
+                      {passkey.last_used_at
+                        ? ` · Last used ${new Date(passkey.last_used_at).toLocaleDateString()}`
+                        : ""}
+                    </small>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
-      {/* Active Sessions */}
-      <section className="nexora-card rounded-2xl p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h2 className="text-lg font-bold text-[#F8FAFC] flex items-center gap-2">
-              <Laptop className="h-5 w-5 text-[#8B5CF6]" />
-              Active Sessions &amp; Devices
-            </h2>
-            <p className="text-sm text-[#F8FAFC]/70 mt-1">
-              Revoke individual sessions or terminate access across all devices.
-            </p>
+      <section className="account-security-card">
+        <div className="account-security-card-heading">
+          <div className="account-security-section-title">
+            <span className="account-security-section-icon account-security-section-icon-devices">
+              <Laptop className="h-5 w-5" />
+            </span>
+            <div>
+              <h2>Active sessions &amp; devices</h2>
+              <p>Review devices and revoke access you no longer recognize.</p>
+            </div>
           </div>
 
           <button
             type="button"
             disabled={busy}
+            aria-busy={busy}
             onClick={() =>
               runAction(
                 { action: "logout_all_devices" },
                 "Signed out from all devices."
               )
             }
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 px-4 py-2 text-xs font-semibold text-red-200"
+            className="account-security-action account-security-action-danger"
           >
-            <LogOut className="h-3.5 w-3.5" />
-            Logout From All Devices
+            {busy ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <LogOut className="h-4 w-4" />
+            )}
+            {busy ? "Updating sessions..." : "Sign out all devices"}
           </button>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="account-security-session-list">
           {data.sessions.map((s) => (
             <div
               key={s.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#070B14] px-4 py-3 text-xs"
+              className="account-security-session-row"
             >
-              <div className="space-y-1">
-                <p className="font-semibold text-[#F8FAFC]">
-                  {s.portal} Portal ·{" "}
-                  <span className="text-[#22D3EE] uppercase">
+              <span className="account-security-session-icon">
+                <Laptop className="h-4 w-4" />
+              </span>
+              <div className="account-security-session-details">
+                <div className="account-security-session-heading">
+                  <p>{s.portal} portal</p>
+                  <span className="account-security-session-aal">
                     {s.aal_level}
                   </span>
+                </div>
+                <p className="account-security-session-device" title={s.device_info}>
+                  {s.device_info}
                 </p>
-                <p className="text-[#F8FAFC]/60">
-                  {s.device_info} · IP: {s.ip_address ?? "N/A"} · Last active{" "}
-                  {new Date(s.last_active_at).toLocaleString()}
-                </p>
+                <div className="account-security-session-meta">
+                  <span>IP {s.ip_address ?? "Unavailable"}</span>
+                  <span>
+                    Last active {new Date(s.last_active_at).toLocaleString()}
+                  </span>
+                </div>
               </div>
 
               <button
                 type="button"
                 disabled={busy}
+                aria-label={`Revoke ${s.portal} session`}
                 onClick={() =>
                   runAction(
                     { action: "revoke_session", sessionId: s.id },
                     "Session revoked."
                   )
                 }
-                className="rounded-lg border border-white/15 px-3 py-1.5 font-semibold text-red-200 hover:border-red-400"
+                className="account-security-action account-security-action-danger"
               >
                 Revoke
               </button>
             </div>
           ))}
           {data.sessions.length === 0 && (
-            <p className="text-sm text-[#F8FAFC]/55">No tracked active sessions.</p>
+            <p className="account-security-empty">
+              No tracked active sessions.
+            </p>
           )}
         </div>
       </section>
 
-      {/* Recent MFA Security Activity */}
-      <section className="nexora-card rounded-2xl p-6 space-y-4">
-        <h2 className="text-lg font-bold text-[#F8FAFC]">
-          Recent Security Activity
-        </h2>
-        <div className="space-y-2">
+      <section className="account-security-card">
+        <div className="account-security-card-heading">
+          <div>
+            <p className="account-security-eyebrow">AUDIT TRAIL</p>
+            <h2>Recent security activity</h2>
+          </div>
+          <span className="account-security-activity-count">
+            {data.mfaEvents.length} recent events
+          </span>
+        </div>
+        <div className="account-security-activity-list">
           {data.mfaEvents.map((ev) => (
             <div
               key={ev.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#070B14] px-4 py-2.5 text-xs"
+              className="account-security-activity-row"
             >
-              <span className="font-mono text-[#22D3EE]">{ev.event_type}</span>
-              <span className="text-[#F8FAFC]/60">
-                IP: {ev.ip_address ?? "N/A"} ·{" "}
+              <span className="account-security-activity-marker" />
+              <div className="account-security-activity-details">
+                <p>{ev.event_type.replaceAll("_", " ")}</p>
+                <small>
+                  {ev.aal_level ? `${ev.aal_level.toUpperCase()} · ` : ""}
+                  IP {ev.ip_address ?? "Unavailable"}
+                </small>
+              </div>
+              <time dateTime={ev.created_at}>
                 {new Date(ev.created_at).toLocaleString()}
-              </span>
+              </time>
             </div>
           ))}
+          {data.mfaEvents.length === 0 && (
+            <p className="account-security-empty">
+              No recent security events to display.
+            </p>
+          )}
         </div>
       </section>
     </div>

@@ -1,0 +1,286 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { Download, Upload } from "lucide-react";
+import { Skeleton } from "@/components/ui";
+
+interface ProjectOption {
+  id: string;
+  title: string;
+  tasks: Array<{ id: string; title: string }>;
+}
+
+interface Deliverable {
+  id: string;
+  project_id: string;
+  file_name: string;
+  summary: string;
+  review_status: string;
+  version_number: number;
+  submitted_at: string;
+}
+
+export function WorkerDeliverablesClient() {
+  const [projects, setProjects] = useState<ProjectOption[]>([]);
+  const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [taskId, setTaskId] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [summary, setSummary] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    const response = await fetch("/api/portals/worker/deliverables", { signal });
+    const payload: {
+      error?: string;
+      projects?: ProjectOption[];
+      deliverables?: Deliverable[];
+    } = await response.json();
+    if (!response.ok) {
+      throw new Error(payload.error ?? "Could not load files.");
+    }
+    setProjects(payload.projects ?? []);
+    setDeliverables(payload.deliverables ?? []);
+    setProjectId((current) => current || payload.projects?.[0]?.id || "");
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void load(controller.signal)
+      .catch((cause) => {
+        if (!controller.signal.aborted) {
+          setError(cause instanceof Error ? cause.message : "Could not load files.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [load]);
+
+  async function retryLoad() {
+    setLoading(true);
+    setError(null);
+    try {
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not load files.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function upload(event: React.FormEvent) {
+    event.preventDefault();
+    if (!projectId || !file) {
+      setError("Choose a project and a file to upload.");
+      return;
+    }
+    setBusy(true);
+    setUploadProgress(0);
+    setError(null);
+    setNotice(null);
+    const formData = new FormData();
+    formData.set("projectId", projectId);
+    formData.set("taskId", taskId);
+    formData.set("summary", summary);
+    formData.set("file", file);
+    try {
+      const payload = await new Promise<unknown>((resolve, reject) => {
+        const request = new XMLHttpRequest();
+        request.open("POST", "/api/portals/worker/deliverables");
+        request.withCredentials = true;
+        request.timeout = 180000;
+        request.upload.addEventListener("progress", (event) => {
+          if (event.lengthComputable) {
+            setUploadProgress(Math.round((event.loaded / event.total) * 100));
+          }
+        });
+        request.addEventListener("load", () => {
+          let responseBody: unknown;
+          try {
+            responseBody = JSON.parse(request.responseText);
+          } catch {
+            reject(new Error("The upload server returned an invalid response."));
+            return;
+          }
+          if (request.status < 200 || request.status >= 300) {
+            const message =
+              responseBody &&
+              typeof responseBody === "object" &&
+              "error" in responseBody &&
+              typeof responseBody.error === "string"
+                ? responseBody.error
+                : "Upload failed.";
+            reject(new Error(message));
+            return;
+          }
+          resolve(responseBody);
+        });
+        request.addEventListener("error", () => reject(new Error("Network error while uploading.")));
+        request.addEventListener("timeout", () => reject(new Error("Upload timed out. Try again.")));
+        request.addEventListener("abort", () => reject(new Error("Upload was cancelled.")));
+        request.send(formData);
+      });
+      if (!payload || typeof payload !== "object" || !("deliverable" in payload)) {
+        throw new Error("The upload response was incomplete.");
+      }
+      setNotice("File submitted for Admin review. Customer access stays disabled until approval.");
+      setUploadProgress(100);
+      setFile(null);
+      setSummary("");
+      setTaskId("");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Upload failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const selectedProject = projects.find((project) => project.id === projectId);
+  return (
+    <div className="space-y-6" aria-busy={loading}>
+      {loading && (
+        <div
+          className="grid gap-3 sm:grid-cols-2"
+          role="status"
+          aria-label="Loading assigned projects and submitted files"
+        >
+          <span className="sr-only">
+            Loading assigned projects and submitted files…
+          </span>
+          <Skeleton className="h-28 rounded-xl border border-white/10" />
+          <Skeleton className="h-28 rounded-xl border border-white/10" />
+        </div>
+      )}
+      {!loading && !error && !projects.length && (
+        <p className="rounded-xl border border-white/10 bg-white/[0.03] p-4 text-sm text-white/65">
+          No projects are assigned to your account yet. Assigned work will appear here.
+        </p>
+      )}
+      <form className="nexora-card space-y-4 rounded-2xl p-5" onSubmit={upload}>
+        <h2 className="font-bold text-white">Submit a deliverable</h2>
+        <p className="text-sm text-white/55">Upload project files for review. Customer access stays locked until an Admin approves them.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <label className="text-xs text-white/70">
+            Project
+            <select
+              value={projectId}
+              onChange={(event) => { setProjectId(event.target.value); setTaskId(""); }}
+              required
+              className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
+            >
+              <option value="">Select project</option>
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+            </select>
+          </label>
+          <label className="text-xs text-white/70">
+            Related task (optional)
+            <select
+              value={taskId}
+              onChange={(event) => setTaskId(event.target.value)}
+              className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
+            >
+              <option value="">Project-level file</option>
+              {(selectedProject?.tasks ?? []).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="block text-xs text-white/70">
+          File (source code, EXE, ZIP, PDF, Office, image, or supported video; up to 100 MB)
+          <input
+            type="file"
+            required
+            accept=".html,.htm,.css,.js,.mjs,.py,.c,.h,.cpp,.hpp,.zip,.exe,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4,.webm"
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            className="mt-2 block w-full text-sm text-white file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-300 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
+          />
+        </label>
+        <label className="block text-xs text-white/70">
+          Summary
+          <textarea
+            value={summary}
+            onChange={(event) => setSummary(event.target.value)}
+            maxLength={2000}
+            rows={2}
+            className="mt-2 block w-full rounded-lg border border-white/10 bg-black/20 p-3 text-sm text-white"
+          />
+        </label>
+        <p className="text-xs text-amber-200/80">
+          Files are stored privately. Malware scanning is not configured; files require manual Admin review.
+        </p>
+        {busy && uploadProgress !== null && (
+          <div aria-live="polite">
+            <div className="mb-1 flex justify-between text-xs text-white/60">
+              <span>Upload progress</span>
+              <span>{uploadProgress}%</span>
+            </div>
+            <progress
+              aria-label="File upload progress"
+              max={100}
+              value={uploadProgress}
+              className="h-2 w-full accent-cyan-300"
+            />
+          </div>
+        )}
+        {error && (
+          <div className="flex flex-wrap items-center justify-between gap-3" role="alert">
+            <p className="text-sm text-rose-300">{error}</p>
+            {!loading && !projects.length && (
+              <button type="button" onClick={retryLoad} className="rounded-lg border border-white/15 px-3 py-2 text-sm text-white hover:bg-white/5">
+                Retry
+              </button>
+            )}
+          </div>
+        )}
+        {notice && <p className="text-sm text-emerald-300" role="status">{notice}</p>}
+        <button
+          type="submit"
+          disabled={busy || loading || !projects.length}
+          className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+        >
+          <Upload className="h-4 w-4" /> {busy ? "Uploading…" : "Upload for review"}
+        </button>
+      </form>
+
+      <section className="space-y-3">
+        <div>
+          <h2 className="font-bold text-white">Your submitted files</h2>
+          <p className="mt-1 text-sm text-white/50">{deliverables.length} file{deliverables.length === 1 ? "" : "s"} submitted</p>
+        </div>
+        {loading && <div className="h-20 animate-pulse rounded-xl bg-white/[0.04]" aria-hidden="true" />}
+        {deliverables.map((item) => (
+          <article key={item.id} className="nexora-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-4">
+            <div>
+              <p className="font-semibold text-white">{item.file_name}</p>
+              <p className="mt-1 text-xs text-white/55">
+                {projects.find((project) => project.id === item.project_id)?.title ?? "Assigned project"} · Version {item.version_number} · {new Date(item.submitted_at).toLocaleString()}
+              </p>
+              <span className="mt-2 inline-flex rounded-full border border-cyan-200/20 bg-cyan-200/10 px-2.5 py-1 text-xs font-medium capitalize text-cyan-100">
+                {item.review_status.replace(/_/g, " ")}
+              </span>
+              {item.summary && <p className="mt-1 text-sm text-white/65">{item.summary}</p>}
+            </div>
+            <a
+              href={`/api/portals/worker/deliverables/${item.id}`}
+              className="rounded-lg border border-white/10 p-2 text-cyan-200"
+              aria-label={`Download ${item.file_name}`}
+            >
+              <Download className="h-4 w-4" />
+            </a>
+          </article>
+        ))}
+        {!loading && !deliverables.length && !error && (
+          <p className="rounded-xl border border-dashed border-white/15 p-5 text-sm text-white/55">
+            No deliverables submitted yet. Your approved uploads will be listed here.
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

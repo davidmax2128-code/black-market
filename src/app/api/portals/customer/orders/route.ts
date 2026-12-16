@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -85,7 +86,7 @@ export async function POST(request: Request) {
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/customer/orders", 400);
   }
 
   return NextResponse.json({ ticket: data }, { status: 201 });

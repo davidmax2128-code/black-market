@@ -1,0 +1,168 @@
+import { NextResponse } from "next/server";
+import { z } from "zod";
+import { normalizeWorkerPhoneNumber } from "@/lib/auth/worker-phone";
+import { requireApiAuth } from "@/lib/auth/guards";
+import { isAllowedOrigin } from "@/lib/auth/security-utils";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+
+const profileActionSchema = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("update_name"),
+    fullName: z.string().trim().min(2).max(100),
+  }),
+  z.object({
+    action: z.literal("save_phone"),
+    phoneNumber: z.string().trim().min(3).max(32),
+  }),
+]);
+
+export async function GET() {
+  const decision = await requireApiAuth({
+    portal: "WORKER",
+    requiredPermission: "portal:worker",
+    allowIncompleteWorkerContact: true,
+  });
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: decision.message, code: decision.code },
+      { status: decision.status }
+    );
+  }
+
+  const supabase = createSupabaseAdminClient();
+  const workerId = decision.context.userId;
+  const [profileResult, employeeResult, contactResult, historyResult] =
+    await Promise.all([
+      supabase
+        .from("profiles")
+        .select("id, email, full_name, avatar_url, account_status, created_at")
+        .eq("id", workerId)
+        .single(),
+      supabase
+        .from("employee_profiles")
+        .select("employee_code, department, job_title, employment_status, hired_at")
+        .eq("user_id", workerId)
+        .maybeSingle(),
+      supabase
+        .from("employee_contact_details")
+        .select("phone_number, phone_submitted_at")
+        .eq("worker_id", workerId)
+        .maybeSingle(),
+      supabase
+        .from("employee_profile_change_history")
+        .select("id, field_name, old_value, new_value, created_at")
+        .eq("worker_id", workerId)
+        .order("created_at", { ascending: false })
+        .limit(10),
+    ]);
+
+  const error =
+    profileResult.error ??
+    employeeResult.error ??
+    contactResult.error ??
+    historyResult.error;
+  if (error) {
+    console.error("Could not load worker profile details.", error);
+    return NextResponse.json(
+      { error: "Could not load worker profile details.", code: "WORKER_PROFILE_LOAD_FAILED" },
+      { status: 500 }
+    );
+  }
+  if (!profileResult.data) {
+    return NextResponse.json({ error: "Worker profile was not found." }, { status: 404 });
+  }
+  const { data: authUser, error: authError } = await supabase.auth.admin.getUserById(workerId);
+  if (authError) {
+    console.error("Could not load worker email verification status.", authError);
+    return NextResponse.json(
+      { error: "Could not load worker email verification status.", code: "WORKER_EMAIL_STATUS_LOAD_FAILED" },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({
+    profile: profileResult.data,
+    employee: employeeResult.data,
+    contact: contactResult.data,
+    changeHistory: historyResult.data ?? [],
+    emailVerified: Boolean(
+      authUser.user?.email_confirmed_at ||
+        authUser.user?.app_metadata?.provider === "google"
+    ),
+  }, {
+    headers: { "Cache-Control": "private, no-store, max-age=0" },
+  });
+}
+
+export async function POST(request: Request) {
+  if (!isAllowedOrigin(request)) {
+    return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
+  }
+
+  const decision = await requireApiAuth({
+    portal: "WORKER",
+    requiredPermission: "portal:worker",
+    allowIncompleteWorkerContact: true,
+  });
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: decision.message, code: decision.code },
+      { status: decision.status }
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const parsed = profileActionSchema.safeParse(body);
+  if (!parsed.success) {
+    return NextResponse.json(
+      { error: parsed.error.issues[0]?.message ?? "Invalid profile update." },
+      { status: 400 }
+    );
+  }
+
+  const supabase = createSupabaseAdminClient();
+  const workerId = decision.context.userId;
+
+  if (parsed.data.action === "update_name") {
+    const { data, error } = await supabase.rpc("update_worker_profile_name", {
+      p_worker_id: workerId,
+      p_full_name: parsed.data.fullName,
+    });
+    if (error) {
+      console.error("Could not update worker profile name.", error);
+      return NextResponse.json(
+        { error: "Could not update your profile name.", code: "WORKER_PROFILE_UPDATE_FAILED" },
+        { status: 500 }
+      );
+    }
+    return NextResponse.json({ ok: true, fullName: data });
+  }
+
+  const phoneNumber = normalizeWorkerPhoneNumber(parsed.data.phoneNumber);
+  if (!phoneNumber) {
+    return NextResponse.json(
+      { error: "Enter a valid phone number in international format, including its country code." },
+      { status: 400 }
+    );
+  }
+
+  const { data, error } = await supabase.rpc("save_worker_phone", {
+    p_worker_id: workerId,
+    p_phone_number: phoneNumber,
+  });
+  if (error || !data?.[0]) {
+    console.error("Could not save worker phone number.", error);
+    return NextResponse.json(
+      { error: "Could not save your phone number.", code: "WORKER_PHONE_SAVE_FAILED" },
+      { status: 500 }
+    );
+  }
+
+  return NextResponse.json({
+    ok: true,
+    status: "SAVED",
+    contact: data[0],
+  }, {
+    headers: { "Cache-Control": "private, no-store, max-age=0" },
+  });
+}

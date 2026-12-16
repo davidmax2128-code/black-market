@@ -1,0 +1,9 @@
+import { getOptionalEnv } from "@/lib/env";
+
+const env = getOptionalEnv();
+
+export const SESSION_POLICY = {
+  IDLE_TIMEOUT_SECONDS: env.SESSION_IDLE_TIMEOUT_SECONDS ?? 1800,
+  ABSOLUTE_LIFETIME_SECONDS: env.SESSION_ABSOLUTE_LIFETIME_SECONDS ?? 43200,
+  MFA_STEPUP_WINDOW_SECONDS: env.MFA_STEPUP_WINDOW_SECONDS ?? 900,
+} as const;

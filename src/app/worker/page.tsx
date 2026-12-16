@@ -1,6 +1,9 @@
-import { Briefcase, FileUp, Lock } from "lucide-react";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
+import Link from "next/link";
 import { PortalShell } from "@/components/portals/PortalShell";
+import { WorkerProjectsClient } from "@/components/worker/WorkerProjectsClient";
+import { WorkerDashboardSummary } from "@/components/worker/WorkerDashboardSummary";
+import { MessageCircle } from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -26,9 +29,11 @@ export default async function WorkerPortalPage() {
           </h1>
         </div>
 
-        <section className="grid gap-5 md:grid-cols-3">
+        <section className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
           <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <Briefcase className="h-5 w-5 text-[#22D3EE]" />
+            <span className="text-xs font-bold uppercase tracking-wider text-[#22D3EE]">
+              PROJECT ACCESS
+            </span>
             <h2 className="font-bold text-[#F8FAFC]">Assigned Briefs Only</h2>
             <p className="text-xs text-[#F8FAFC]/70">
               Row Level Security limits visibility exclusively to projects where{" "}
@@ -36,34 +41,53 @@ export default async function WorkerPortalPage() {
             </p>
           </div>
           <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <FileUp className="h-5 w-5 text-[#1677FF]" />
-            <h2 className="font-bold text-[#F8FAFC]">Deliverable Uploads</h2>
+            <span className="text-xs font-bold uppercase tracking-wider text-[#1677FF]">
+              PROGRESS TRACKING
+            </span>
+            <h2 className="font-bold text-[#F8FAFC]">Task-based Progress</h2>
             <p className="text-xs text-[#F8FAFC]/70">
-              Update task progress, submit deliverables, and track review
-              deadlines via <code>/api/portals/worker/projects</code>.
+              Work through assigned tasks and submit deliverables for Admin
+              review. Project progress is calculated from approved tasks.
             </p>
           </div>
-          <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
-            <Lock className="h-5 w-5 text-[#8B5CF6]" />
-            <h2 className="font-bold text-[#F8FAFC]">Strict Data Isolation</h2>
-            <p className="text-xs text-[#F8FAFC]/70">
-              Other workers&apos; assignments, Finance ledgers, HR records, and
-              broad customer directories are inaccessible.
+          <Link
+            href="/worker/messages"
+            className="nexora-card nexora-card-hover group rounded-2xl p-6 text-left"
+          >
+            <MessageCircle className="h-5 w-5 text-[#22D3EE]" />
+            <h2 className="mt-3 font-bold text-[#F8FAFC] group-hover:text-[#22D3EE]">
+              Project Communication
+            </h2>
+            <p className="mt-2 text-xs text-[#F8FAFC]/70">
+              Message customers only on projects assigned to you. Choose
+              customer-visible updates or private team notes.
             </p>
-          </div>
+            <span className="mt-4 inline-flex text-xs font-semibold text-[#22D3EE]">
+              Open project inbox
+            </span>
+          </Link>
         </section>
+
+        <section className="space-y-4">
+          <h2 className="text-lg font-bold text-[#F8FAFC]">
+            Welcome Back, {context.profile.full_name || "Worker"}.
+          </h2>
+          <WorkerDashboardSummary />
+        </section>
+
+        <WorkerProjectsClient />
 
         <section className="nexora-card rounded-2xl p-6">
           <h2 className="text-sm font-bold uppercase tracking-wider text-[#F8FAFC]/80 mb-3">
             Active Server-Verified Permissions
           </h2>
           <div className="flex flex-wrap gap-2">
-            {context.permissions.map((perm) => (
+            {context.permissions.map((permission) => (
               <span
-                key={perm}
+                key={permission}
                 className="rounded-lg border border-white/10 bg-[#070B14] px-2.5 py-1 font-mono text-xs text-[#22D3EE]"
               >
-                {perm}
+                {permission}
               </span>
             ))}
           </div>

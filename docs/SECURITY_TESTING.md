@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Security Testing Guide
+# Black Market Digital Studio — Security Testing Guide
 
 ## Automated Test Suite
 
@@ -26,8 +26,11 @@ npm test
    - Ordinary Admin blocked from Super Admin privilege operations (`403`)
 
 3. **`tests/security-mfa.test.ts` — Mandatory Staff MFA & Session Revocation**
-   - Staff blocked at `aal1` and when missing verified TOTP factor (`403`)
-   - First-time enrollment QR + secret + hashed recovery codes
+   - Admin, HR, and Super Admin blocked at `aal1` and when missing verified TOTP factor (`403`)
+   - Finance blocked until a passkey is registered and verified; Finance TOTP endpoints are rejected
+   - Workers can access assigned work without TOTP; Worker TOTP enrollment and verification are blocked
+   - First-time TOTP enrollment QR + secret + hashed recovery codes
+   - Finance passkey challenge, enrollment, verification, session assurance, and reset behavior
    - Valid TOTP, invalid TOTP (`401`), expired challenge (`400`), missing factor (`403`)
    - Single-use recovery code consumption & replay rejection
    - Super Admin MFA reset (factor deletion + session revocation)
@@ -40,6 +43,7 @@ npm test
 
 ## Additional Live Verification (Staging / Supabase)
 
-1. Apply all 3 SQL migrations to a staging Supabase project.
+1. Apply all SQL migrations to a staging Supabase project.
 2. Run typecheck (`npm run typecheck`) and production build (`npm run build`).
-3. Verify live Google OAuth login, TOTP enrollment in Google/Microsoft Authenticator, and `/admin/security` audit logs.
+3. Verify live Google OAuth login, TOTP enrollment for supported staff roles,
+   Finance passkey enrollment and sign-in, and `/admin/security` audit logs.

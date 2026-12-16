@@ -1,4 +1,4 @@
-# NEXORA Digital Studio — Google OAuth Setup Guide
+# Black Market Digital Studio — Google OAuth Setup Guide
 
 ## Architecture
 

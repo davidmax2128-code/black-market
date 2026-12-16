@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
+import { randomUUID } from "node:crypto";
 import QRCode from "qrcode";
 import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { PORTAL_CONFIG, ROLE_TO_DEFAULT_PORTAL } from "@/lib/auth/constants";
 import { recordAuditLog, recordMfaEvent } from "@/lib/auth/audit";
 import { issueRecoveryCodesForUser } from "@/lib/auth/mfa";
@@ -43,7 +45,24 @@ export async function POST(request: Request) {
       { status: 401 }
     );
   }
-
+  if (context.role === "WORKER" && context.employeeStatus !== "ACTIVE") {
+    return NextResponse.json(
+      { error: "Worker access is inactive.", code: "EMPLOYEE_INACTIVE" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "WORKER") {
+    return NextResponse.json(
+      { error: "TOTP enrollment is not available for Worker accounts.", code: "WORKER_MFA_DISABLED" },
+      { status: 403 }
+    );
+  }
+  if (context.role === "FINANCE") {
+    return NextResponse.json(
+      { error: "Finance accounts use passkeys instead of TOTP.", code: "FINANCE_PASSKEY_REQUIRED" },
+      { status: 403 }
+    );
+  }
   const body = await request.json().catch(() => null);
   const parsed = enrollSchema.safeParse(body);
   if (!parsed.success) {
@@ -67,19 +86,21 @@ export async function POST(request: Request) {
     }
 
     const friendlyName =
-      parsed.data.friendlyName ?? `NEXORA Authenticator (${context.email})`;
+      parsed.data.friendlyName ??
+      `Black Market Authenticator - ${randomUUID().slice(0, 12)}`;
 
     const { data: enrollData, error: enrollError } =
       await supabase.auth.mfa.enroll({
         factorType: "totp",
-        issuer: "NEXORA",
+        issuer: "Black Market",
         friendlyName,
       });
 
     if (enrollError || !enrollData) {
-      return NextResponse.json(
-        { error: enrollError?.message ?? "Failed to start TOTP MFA enrollment." },
-        { status: 400 }
+      return apiErrorResponse(
+        enrollError ?? new Error("TOTP enrollment returned no factor."),
+        "api/auth/mfa/enroll",
+        400
       );
     }
 
@@ -110,7 +131,7 @@ export async function POST(request: Request) {
   }
 
   // action === "verify"
-  const rateCheck = checkRateLimit(
+  const rateCheck = await checkRateLimit(
     `mfa-enroll:${context.userId}`,
     6,
     5 * 60 * 1000
@@ -130,9 +151,10 @@ export async function POST(request: Request) {
     });
 
   if (challengeError || !challengeData) {
-    return NextResponse.json(
-      { error: challengeError?.message ?? "Unable to create TOTP challenge." },
-      { status: 400 }
+    return apiErrorResponse(
+      challengeError ?? new Error("TOTP challenge returned no data."),
+      "api/auth/mfa/enroll",
+      400
     );
   }
 

@@ -1,7 +1,15 @@
-import { describe, expect, it } from "vitest";
-import { compareReceiptEvidence } from "@/lib/payments/gemini-receipt";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  compareReceiptEvidence,
+  extractGpayReceipt,
+} from "@/lib/payments/gemini-receipt";
 
 describe("Google Pay receipt evidence comparison", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
   it("matches the extracted UTR and amount without claiming settlement", () => {
     const result = compareReceiptEvidence(
       {
@@ -63,5 +71,32 @@ describe("Google Pay receipt evidence comparison", () => {
 
     expect(result.status).toBe("INCONCLUSIVE");
     expect(result.recipientMatch).toBeNull();
+  });
+
+  it("rejects malformed Gemini extraction JSON instead of treating it as evidence", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        Response.json({
+          candidates: [{ content: { parts: [{ text: "not-json" }] } }],
+        })
+      )
+    );
+
+    await expect(
+      extractGpayReceipt(Buffer.from("receipt"), "image/png", "test-key")
+    ).rejects.toThrow();
+  });
+
+  it("passes an abort timeout signal to the Gemini request", async () => {
+    const fetchMock = vi.fn().mockRejectedValue(
+      new DOMException("The request timed out.", "TimeoutError")
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      extractGpayReceipt(Buffer.from("receipt"), "image/png", "test-key")
+    ).rejects.toThrow("The request timed out.");
+    expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal);
   });
 });

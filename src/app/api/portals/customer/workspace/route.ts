@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -23,8 +24,6 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("profile"),
     fullName: z.string().trim().min(2).max(120),
-    registrationNumber: z.string().trim().min(2).max(80),
-    phone: z.string().trim().min(7).max(30),
     telegramLink: z.string().trim().max(300).optional(),
   }),
   z.object({
@@ -122,6 +121,7 @@ export async function GET() {
     { data: transactions },
     { data: orders },
     { data: invoices },
+    { data: projects, error: projectsError },
     { data: notifications },
     { data: tickets },
     { data: feedback },
@@ -134,6 +134,11 @@ export async function GET() {
     adminClient.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
     adminClient.from("orders").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
     adminClient.from("invoices").select("*").eq("customer_id", userId).order("issued_at", { ascending: false }),
+    adminClient
+      .from("worker_projects")
+      .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
+      .eq("customer_id", userId)
+      .order("created_at", { ascending: false }),
     adminClient.from("customer_notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
     adminClient.from("support_tickets").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
     adminClient.from("customer_feedback").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
@@ -141,6 +146,10 @@ export async function GET() {
     adminClient.from("active_sessions").select("id,device_info,ip_address,last_active_at,created_at,revoked_at").eq("user_id", userId).is("revoked_at", null).order("last_active_at", { ascending: false }),
     adminClient.from("account_deletion_requests").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
   ]);
+
+  if (projectsError) {
+    return apiErrorResponse(projectsError, "api/portals/customer/workspace", 500);
+  }
 
   const orderIds = (orders ?? []).map((order) => order.id);
   const [
@@ -164,11 +173,13 @@ export async function GET() {
   ]);
 
   return NextResponse.json({
+    customerId: userId,
     profile: profile ?? null,
     wallet: wallet ?? { user_id: userId, balance_cents: 0 },
     transactions: transactions ?? [],
     orders: orders ?? [],
     invoices: invoices ?? [],
+    projects: projects ?? [],
     notifications: notifications ?? [],
     tickets: tickets ?? [],
     feedback: feedback ?? [],
@@ -214,7 +225,7 @@ export async function POST(request: Request) {
       .update({ is_read: true })
       .eq("id", data.notificationId)
       .eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -224,7 +235,7 @@ export async function POST(request: Request) {
       .update({ is_read: true })
       .eq("user_id", userId)
       .eq("is_read", false);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -234,7 +245,7 @@ export async function POST(request: Request) {
       .delete()
       .eq("id", data.notificationId)
       .eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -255,11 +266,63 @@ export async function POST(request: Request) {
       .eq("user_id", userId)
       .neq("id", decision.context.sessionId)
       .is("revoked_at", null);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
   if (data.action === "order") {
+    const { data: contact, error: contactError } = await adminClient
+      .from("customer_contact_details")
+      .select("phone_number")
+      .eq("customer_id", userId)
+      .maybeSingle();
+    if (contactError) {
+      return NextResponse.json({ error: "Could not verify the customer contact status." }, { status: 500 });
+    }
+    if (!contact?.phone_number) {
+      return NextResponse.json(
+        {
+          error: "Save a mobile phone number before placing a paid order or development request.",
+          code: "CUSTOMER_PHONE_REQUIRED",
+          profilePath: "/customer/profile",
+        },
+        { status: 403 }
+      );
+    }
+
+    const { data: product, error: productError } = await adminClient
+      .from("products")
+      .select("price_cents, is_published")
+      .eq("id", data.productId)
+      .eq("slug", data.serviceType)
+      .maybeSingle();
+    if (productError) {
+      return apiErrorResponse(
+        productError,
+        "api/portals/customer/workspace/product-lookup",
+        500,
+        "ORDER_PRODUCT_LOOKUP_FAILED"
+      );
+    }
+    if (!product?.is_published) {
+      return NextResponse.json(
+        {
+          error: "This service is no longer available. Refresh the catalog and try again.",
+          code: "SERVICE_UNAVAILABLE",
+        },
+        { status: 404 }
+      );
+    }
+    if (product.price_cents < 0) {
+      return NextResponse.json(
+        {
+          error: "This service has an invalid catalog price. Please contact support.",
+          code: "SERVICE_PRICE_INVALID",
+        },
+        { status: 409 }
+      );
+    }
+
     const supabase = await createSupabaseServerClient();
     const { data: orderId, error } = await supabase.rpc(
       "create_customer_order_from_wallet",
@@ -267,30 +330,71 @@ export async function POST(request: Request) {
         p_product_id: data.productId,
         p_service_type: data.serviceType,
         p_service_details: data.serviceDetails,
-        p_discount_cents: data.discountCents ?? 0,
+        p_discount_cents: 0,
       }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ ok: true, orderId });
+    if (error) {
+      const databaseMessage = error.message.toLowerCase();
+      if (databaseMessage.includes("insufficient wallet balance")) {
+        return NextResponse.json(
+          {
+            error: "Your wallet balance is not enough for this order. Add funds and try again.",
+            code: "INSUFFICIENT_WALLET_BALANCE",
+          },
+          { status: 409 }
+        );
+      }
+      if (databaseMessage.includes("saved customer phone number")) {
+        return NextResponse.json(
+          {
+            error: "Save a mobile number in your customer profile before placing this order.",
+            code: "CUSTOMER_PHONE_REQUIRED",
+            profilePath: "/customer/profile",
+          },
+          { status: 403 }
+        );
+      }
+      if (databaseMessage.includes("service not found")) {
+        return NextResponse.json(
+          { error: "This service is no longer available. Refresh the catalog and try again.", code: "SERVICE_UNAVAILABLE" },
+          { status: 404 }
+        );
+      }
+      if (error.code === "PGRST202" || error.code === "42883") {
+        return apiErrorResponse(
+          error,
+          "api/portals/customer/workspace/order-rpc",
+          503,
+          "ORDER_PROCESSING_UNAVAILABLE"
+        );
+      }
+      return apiErrorResponse(
+        error,
+        "api/portals/customer/workspace/order",
+        500,
+        "ORDER_CREATION_FAILED"
+      );
+    }
+    if (typeof orderId !== "string") {
+      return apiErrorResponse(
+        new Error("Order creation returned no order identifier."),
+        "api/portals/customer/workspace/order",
+        500,
+        "ORDER_CREATION_FAILED"
+      );
+    }
+    return NextResponse.json({ ok: true, orderId }, { status: 201 });
   }
 
   if (data.action === "refund") {
-    const { data: wallet } = await adminClient
-      .from("wallet_accounts")
-      .select("balance_cents")
-      .eq("user_id", userId)
-      .maybeSingle();
-    if (!wallet || wallet.balance_cents < data.amountCents) {
-      return NextResponse.json({ error: "Refund amount exceeds wallet balance." }, { status: 400 });
-    }
-    const { error } = await adminClient.from("refund_requests").insert({
-      user_id: userId,
-      amount_cents: data.amountCents,
-      bank_account_name: data.bankAccountName,
-      bank_account_number: data.bankAccountNumber,
-      bank_ifsc: data.bankIfsc.toUpperCase(),
+    const supabase = await createSupabaseServerClient();
+    const { error } = await supabase.rpc("request_wallet_refund", {
+      p_amount_cents: data.amountCents,
+      p_bank_account_name: data.bankAccountName,
+      p_bank_account_number: data.bankAccountNumber,
+      p_bank_ifsc: data.bankIfsc,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -299,13 +403,11 @@ export async function POST(request: Request) {
       {
         user_id: userId,
         company_name: data.fullName,
-        registration_number: data.registrationNumber,
-        phone: data.phone,
         telegram_link: data.telegramLink || null,
       },
       { onConflict: "user_id" }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     await adminClient.from("profiles").update({ full_name: data.fullName }).eq("id", userId);
     return NextResponse.json({ ok: true });
   }
@@ -316,7 +418,7 @@ export async function POST(request: Request) {
       email_notifications: data.emailNotifications,
       telegram_notifications: data.telegramNotifications,
     }).eq("user_id", userId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -326,7 +428,7 @@ export async function POST(request: Request) {
       subject: data.subject,
       description: data.description,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -337,7 +439,7 @@ export async function POST(request: Request) {
       rating: data.rating ?? null,
       message: data.message,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -354,7 +456,7 @@ export async function POST(request: Request) {
       sender_id: userId,
       message: data.message,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     if (data.action === "revision") {
       await adminClient.from("order_status_history").insert({
         order_id: data.orderId,
@@ -378,7 +480,7 @@ export async function POST(request: Request) {
       { order_id: data.orderId, customer_id: userId, rating: data.rating, comment: data.comment },
       { onConflict: "order_id" }
     );
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 
@@ -396,24 +498,24 @@ export async function POST(request: Request) {
           { status: 400 }
         );
       }
-      const { data: refundRequest, error: refundError } = await adminClient
-        .from("refund_requests")
-        .insert({
-          user_id: userId,
-          amount_cents: wallet.balance_cents,
-          bank_account_name: data.bankAccountName,
-          bank_account_number: data.bankAccountNumber,
-          bank_ifsc: data.bankIfsc.toUpperCase(),
-        })
-        .select("id")
-        .single();
-      if (refundError || !refundRequest) {
-        return NextResponse.json(
-          { error: refundError?.message ?? "Unable to create the automatic refund request." },
-          { status: 400 }
+      const supabase = await createSupabaseServerClient();
+      const { data: rpcRefundRequestId, error: refundError } = await supabase.rpc(
+        "request_wallet_refund",
+        {
+          p_amount_cents: wallet.balance_cents,
+          p_bank_account_name: data.bankAccountName,
+          p_bank_account_number: data.bankAccountNumber,
+          p_bank_ifsc: data.bankIfsc,
+        }
+      );
+      if (refundError || !rpcRefundRequestId) {
+        return apiErrorResponse(
+          refundError ?? new Error("Refund request returned no identifier."),
+          "api/portals/customer/workspace",
+          400
         );
       }
-      refundRequestId = refundRequest.id;
+      refundRequestId = rpcRefundRequestId as string;
     }
     const { error } = await adminClient.from("account_deletion_requests").insert({
       user_id: userId,
@@ -421,7 +523,7 @@ export async function POST(request: Request) {
       status: refundRequestId ? "PENDING_REFUND" : "PENDING_ADMIN",
       refund_request_id: refundRequestId,
     });
-    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
+    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
     return NextResponse.json({ ok: true });
   }
 

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { recordAuditLog } from "@/lib/auth/audit";
+import { CUSTOMER_REMEMBER_COOKIE } from "@/lib/auth/constants";
 import { getClientMetadata, isAllowedOrigin } from "@/lib/auth/security-utils";
 import {
   NEXORA_SESSION_COOKIE,
@@ -60,5 +61,7 @@ export async function POST(request: Request) {
     // Ignore
   }
 
-  return NextResponse.json({ ok: true });
+  const response = NextResponse.json({ ok: true });
+  response.cookies.delete(CUSTOMER_REMEMBER_COOKIE);
+  return response;
 }

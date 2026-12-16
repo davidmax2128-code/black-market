@@ -45,7 +45,20 @@ export default function ResetPasswordPage() {
         body: JSON.stringify({ allDevices: true }),
       });
 
-      router.push("/customer/login?reason=password_updated");
+      const portal = new URLSearchParams(window.location.search)
+        .get("portal")
+        ?.toUpperCase();
+      const loginPath =
+        portal === "SUPER_ADMIN"
+          ? "/super-admin/login"
+          : portal === "ADMIN"
+            ? "/admin/login"
+            : portal === "FINANCE"
+              ? "/finance/login"
+              : portal === "WORKER"
+                ? "/worker/login"
+                : "/customer/login";
+      router.push(`${loginPath}?reason=password_updated`);
     } catch {
       setError("Unable to update password. Request a fresh recovery link.");
       setLoading(false);
@@ -57,7 +70,7 @@ export default function ResetPasswordPage() {
       <div className="w-full max-w-md nexora-card rounded-2xl p-8 border-[#1677FF]/35">
         <div className="flex items-center justify-between mb-4">
           <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
-            NEXORA
+            Black Market
           </span>
           <ShieldCheck className="h-5 w-5 text-[#22D3EE]" />
         </div>

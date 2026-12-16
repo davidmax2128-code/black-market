@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import {
   Bell,
   Building2,
@@ -12,23 +12,40 @@ import {
   Command,
   Headphones,
   HeartHandshake,
+  Inbox,
   LayoutDashboard,
   Loader2,
   LockKeyhole,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
+  Pause,
+  Play,
   ReceiptText,
   Settings,
   ShieldAlert,
   ShieldCheck,
   ShoppingBag,
+  Sparkles,
   UserRound,
   WalletCards,
   X,
 } from "lucide-react";
 import { PORTAL_CONFIG } from "@/lib/auth/constants";
+import {
+  getCustomerTabNavigationHref,
+  isCustomerWorkspaceTab,
+  type CustomerWorkspaceTab,
+} from "@/lib/customer/navigation";
+import { formatCustomerName } from "@/components/customer/workspace/workspace-model";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { MotionPreferenceSelect } from "@/components/ui/MotionPreferenceSelect";
+import { Dialog } from "@/components/ui/Dialog";
+import { CustomerCommandPalette } from "@/components/customer/CustomerCommandPalette";
 import type { AalLevel, AppRole, PortalType } from "@/lib/types/auth";
+import { MOTION_TOKENS } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/use-motion-safe";
 
 interface PortalShellProps {
   portal: PortalType;
@@ -39,6 +56,7 @@ interface PortalShellProps {
   aal: AalLevel;
   children: React.ReactNode;
   notificationCount?: number;
+  initialCustomerTab?: CustomerWorkspaceTab;
 }
 
 export function PortalShell({
@@ -50,17 +68,27 @@ export function PortalShell({
   aal,
   children,
   notificationCount = 0,
+  initialCustomerTab,
 }: PortalShellProps) {
   const router = useRouter();
   const pathname = usePathname();
   const [loggingOut, setLoggingOut] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
+  const [customerUserMenuOpen, setCustomerUserMenuOpen] = useState(false);
   const [customerSidebarCollapsed, setCustomerSidebarCollapsed] = useState(false);
   const [customerOverviewOpen, setCustomerOverviewOpen] = useState(true);
-  const [activeCustomerTab, setActiveCustomerTab] = useState("dashboard");
-  const reducedMotion = useReducedMotion();
+  const [customerIntroVisible, setCustomerIntroVisible] = useState(false);
+  const [activeCustomerTab, setActiveCustomerTab] =
+    useState<CustomerWorkspaceTab>(initialCustomerTab ?? "dashboard");
+  const { reducedMotion, pauseAnimations, setPauseAnimations } = useMotionSafe();
   const config = PORTAL_CONFIG[portal];
-  const displayName = fullName || email;
+  const displayName =
+    portal === "CUSTOMER" &&
+    fullName &&
+    fullName === fullName.toLocaleLowerCase()
+      ? formatCustomerName(fullName)
+      : fullName || email;
   const initials = displayName
     .split(/[\s@.]+/)
     .filter(Boolean)
@@ -68,19 +96,107 @@ export function PortalShell({
     .map((part) => part[0].toUpperCase())
     .join("");
 
+  useEffect(() => {
+    if (portal !== "CUSTOMER" || reducedMotion) return;
+    try {
+      if (window.sessionStorage.getItem("nexora-customer-intro-seen")) return;
+      window.sessionStorage.setItem("nexora-customer-intro-seen", "true");
+      setCustomerIntroVisible(true);
+    } catch (error) {
+      console.warn("Unable to persist the customer intro preference.", error);
+    }
+  }, [portal, reducedMotion]);
+
+  useEffect(() => {
+    if (!customerIntroVisible) return;
+    const timeout = window.setTimeout(
+      () => setCustomerIntroVisible(false),
+      860
+    );
+    return () => window.clearTimeout(timeout);
+  }, [customerIntroVisible]);
+
   const navigation = [
     {
       href: config.dashboardPath,
       label: "Overview",
       icon: LayoutDashboard,
     },
+    ...(portal === "WORKER"
+      ? [
+          { href: "/worker/tasks", label: "Tasks", icon: Package },
+          { href: "/worker/deliverables", label: "Deliverables", icon: Package },
+          { href: "/worker/completed-projects", label: "Completed projects", icon: ReceiptText },
+          { href: "/worker/messages", label: "Messages", icon: Headphones },
+          { href: "/worker/support", label: "Support tickets", icon: HeartHandshake },
+          { href: "/worker/inquiries", label: "Contact inquiries", icon: Inbox },
+          { href: "/worker/notifications", label: "Notifications", icon: Bell },
+          { href: "/worker/profile", label: "Profile", icon: UserRound },
+          { href: "/worker/settings", label: "Settings", icon: Settings },
+        ]
+      : []),
+    ...(portal === "FINANCE"
+      ? [
+          {
+            href: "/finance/customers",
+            label: "Customer directory",
+            icon: UserRound,
+          },
+          {
+            href: "/finance/workers",
+            label: "Worker directory",
+            icon: UserRound,
+          },
+          {
+            href: "/finance/completed-work",
+            label: "Completed work",
+            icon: Package,
+          },
+          {
+            href: "/finance#finance-reports",
+            label: "Reports",
+            icon: LayoutDashboard,
+          },
+          {
+            href: "/finance#finance-transactions",
+            label: "Transactions",
+            icon: ReceiptText,
+          },
+        ]
+      : []),
     ...(role === "SUPER_ADMIN"
       ? [
+          {
+            href: "/admin/customers",
+            label: "Customer directory",
+            icon: UserRound,
+          },
+          {
+            href: "/admin/workers",
+            label: "Worker directory",
+            icon: UserRound,
+          },
+          {
+            href: "/admin/completed-work",
+            label: "Completed work",
+            icon: Package,
+          },
           {
             href: "/admin/security",
             label: "Security command",
             icon: ShieldAlert,
           },
+          {
+            href: "/admin/inquiries",
+            label: "Public inquiries",
+            icon: Inbox,
+          },
+        ]
+      : []),
+    ...(portal === "ADMIN" && (role === "ADMIN" || role === "SUPER_ADMIN")
+      ? [
+          { href: "/admin/communications", label: "Project communications", icon: MessageCircle },
+          { href: "/admin/support", label: "Customer support", icon: Headphones },
         ]
       : []),
     {
@@ -104,13 +220,46 @@ export function PortalShell({
   useEffect(() => {
     if (portal !== "CUSTOMER") return;
     const onTabChange = (event: Event) => {
-      const customEvent = event as CustomEvent<string>;
+      const customEvent = event as CustomEvent<CustomerWorkspaceTab>;
       setActiveCustomerTab(customEvent.detail);
       setCustomerOverviewOpen(true);
     };
+    const onPopState = () => {
+      const tab = new URLSearchParams(window.location.search).get("tab") ?? undefined;
+      if (isCustomerWorkspaceTab(tab)) {
+        setActiveCustomerTab(tab);
+        setCustomerOverviewOpen(true);
+      }
+    };
     window.addEventListener("nexora:open-tab", onTabChange);
-    return () => window.removeEventListener("nexora:open-tab", onTabChange);
+    window.addEventListener("nexora:active-tab", onTabChange);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("nexora:open-tab", onTabChange);
+      window.removeEventListener("nexora:active-tab", onTabChange);
+      window.removeEventListener("popstate", onPopState);
+    };
   }, [portal]);
+
+  function selectCustomerTab(tab: CustomerWorkspaceTab) {
+    setActiveCustomerTab(tab);
+    setCustomerOverviewOpen(true);
+    setMobileNavOpen(false);
+    setMobileMoreOpen(false);
+    setCustomerUserMenuOpen(false);
+
+    const href = getCustomerTabNavigationHref(pathname, tab);
+    if (href) {
+      router.push(href);
+      return;
+    }
+
+    window.dispatchEvent(
+      new CustomEvent<CustomerWorkspaceTab>("nexora:open-tab", {
+        detail: tab,
+      })
+    );
+  }
 
   if (portal === "CUSTOMER") {
     const customerNavigation = [
@@ -123,6 +272,7 @@ export function PortalShell({
           { tab: "wallet", label: "Wallet", icon: WalletCards },
           { tab: "new-order", label: "New order", icon: ShoppingBag },
           { tab: "orders", label: "Orders", icon: Package },
+          { tab: "projects", label: "Projects", icon: Package },
           { tab: "invoices", label: "Purchase history", icon: ReceiptText },
           { tab: "profile", label: "Profile", icon: UserRound },
           { tab: "settings", label: "Settings", icon: Settings },
@@ -130,7 +280,7 @@ export function PortalShell({
           { tab: "feedback", label: "Feedback", icon: HeartHandshake },
         ],
       },
-    ];
+    ] as const;
 
     const customerNav = (
       <nav aria-label="Customer workspace navigation" className="customer-sidebar-nav">
@@ -143,6 +293,7 @@ export function PortalShell({
             <div key={href} className="customer-sidebar-group">
               <button
                 type="button"
+                title={customerSidebarCollapsed ? label : undefined}
                 aria-current={active ? "page" : undefined}
                 aria-expanded={customerOverviewOpen}
                 className={active ? "is-active" : ""}
@@ -160,7 +311,11 @@ export function PortalShell({
                 <motion.span
                   className="customer-sidebar-chevron"
                   animate={{ rotate: customerOverviewOpen ? 90 : 0 }}
-                  transition={{ duration: reducedMotion ? 0 : 0.22 }}
+                  transition={{
+                    duration: reducedMotion
+                      ? MOTION_TOKENS.duration.instant
+                      : MOTION_TOKENS.duration.standard,
+                  }}
                 >
                   <ChevronRight />
                 </motion.span>
@@ -172,7 +327,12 @@ export function PortalShell({
                     initial={reducedMotion ? false : { opacity: 0, height: 0 }}
                     animate={{ opacity: 1, height: "auto" }}
                     exit={{ opacity: 0, height: 0 }}
-                    transition={{ duration: reducedMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    transition={{
+                      duration: reducedMotion
+                        ? MOTION_TOKENS.duration.instant
+                        : MOTION_TOKENS.duration.base,
+                      ease: MOTION_TOKENS.easing.standard,
+                    }}
                   >
                     {children.map(({ tab, label: childLabel, icon: ChildIcon }, index) => (
                       <motion.button
@@ -181,14 +341,17 @@ export function PortalShell({
                         title={childLabel}
                         initial={reducedMotion ? false : { opacity: 0, x: -8 }}
                         animate={{ opacity: 1, x: 0 }}
-                        transition={{ duration: reducedMotion ? 0 : 0.18, delay: reducedMotion ? 0 : index * 0.035 }}
-                        className={activeCustomerTab === tab ? "is-active" : ""}
-                        onClick={() => {
-                          window.dispatchEvent(
-                            new CustomEvent("nexora:open-tab", { detail: tab })
-                          );
-                          setMobileNavOpen(false);
+                        transition={{
+                          duration: reducedMotion
+                            ? MOTION_TOKENS.duration.instant
+                            : MOTION_TOKENS.duration.fast,
+                          delay: reducedMotion
+                            ? 0
+                            : index * MOTION_TOKENS.stagger.compact,
+                          ease: MOTION_TOKENS.easing.standard,
                         }}
+                        className={activeCustomerTab === tab ? "is-active" : ""}
+                        onClick={() => selectCustomerTab(tab)}
                       >
                         <ChildIcon />
                         <span>{childLabel}</span>
@@ -196,6 +359,11 @@ export function PortalShell({
                           <motion.span
                             layoutId="customer-sidebar-active"
                             className="customer-sidebar-active-indicator"
+                            transition={
+                              reducedMotion
+                                ? { duration: MOTION_TOKENS.duration.instant }
+                                : MOTION_TOKENS.spring.card
+                            }
                           />
                         )}
                       </motion.button>
@@ -206,6 +374,16 @@ export function PortalShell({
             </div>
           );
         })}
+        <Link
+          href="/customer/messages"
+          title={customerSidebarCollapsed ? "Project messages" : undefined}
+          aria-current={pathname.startsWith("/customer/messages") ? "page" : undefined}
+          className={pathname.startsWith("/customer/messages") ? "is-active" : ""}
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <MessageCircle />
+          <span>Project messages</span>
+        </Link>
       </nav>
     );
 
@@ -229,13 +407,52 @@ export function PortalShell({
     );
 
     return (
-      <div className={`customer-shell ${customerSidebarCollapsed ? "is-collapsed" : ""}`}>
+      <div
+        className={`customer-shell ${customerSidebarCollapsed ? "is-collapsed" : ""}`}
+        onPointerMove={
+          reducedMotion
+            ? undefined
+            : (event) => {
+                if (!window.matchMedia("(pointer: fine)").matches) return;
+                event.currentTarget.style.setProperty("--pointer-x", `${event.clientX}px`);
+                event.currentTarget.style.setProperty("--pointer-y", `${event.clientY}px`);
+              }
+        }
+        onPointerLeave={(event) => {
+          event.currentTarget.style.setProperty("--pointer-x", "50vw");
+          event.currentTarget.style.setProperty("--pointer-y", "50vh");
+        }}
+      >
+        <AnimatePresence>
+          {customerIntroVisible && (
+            <motion.div
+              className="customer-first-visit-intro"
+              role="status"
+              aria-live="polite"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: MOTION_TOKENS.duration.fast }}
+            >
+              <div>
+                <span><Sparkles aria-hidden="true" /></span>
+                <p>Black Market Digital Studio · Your workspace, in focus.</p>
+                <button
+                  type="button"
+                  onClick={() => setCustomerIntroVisible(false)}
+                >
+                  Skip intro
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <aside className="customer-sidebar">
           <div className="customer-sidebar-brand">
-            <Link href="/customer" aria-label="NEXORA customer workspace">
+            <Link href="/customer" aria-label="Black Market customer workspace">
               <span><Command /></span>
               <div>
-                <strong>NEXORA</strong>
+                <strong>Black Market</strong>
                 <small>Digital Studio</small>
               </div>
             </Link>
@@ -268,18 +485,29 @@ export function PortalShell({
             initial={reducedMotion ? false : { opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
+            transition={{
+              duration: reducedMotion
+                ? MOTION_TOKENS.duration.instant
+                : MOTION_TOKENS.duration.fast,
+              ease: MOTION_TOKENS.easing.standard,
+            }}
           >
             <button type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)} />
             <motion.aside
               initial={reducedMotion ? false : { x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
-              transition={{ duration: reducedMotion ? 0 : 0.28, ease: [0.22, 1, 0.36, 1] }}
+              transition={{
+                duration: reducedMotion
+                  ? MOTION_TOKENS.duration.instant
+                  : MOTION_TOKENS.duration.base,
+                ease: MOTION_TOKENS.easing.standard,
+              }}
             >
               <div className="customer-sidebar-brand">
                 <Link href="/customer" onClick={() => setMobileNavOpen(false)}>
                   <span><Command /></span>
-                  <div><strong>NEXORA</strong><small>Digital Studio</small></div>
+                  <div><strong>Black Market</strong><small>Digital Studio</small></div>
                 </Link>
                 <button type="button" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}>
                   <X />
@@ -311,16 +539,35 @@ export function PortalShell({
                 <Menu />
               </button>
               <span>
-                <small>NEXORA / CLIENT WORKSPACE</small>
+                <small>Black Market / CLIENT WORKSPACE</small>
                 <strong>{portalTitle}</strong>
               </span>
             </div>
             <div>
-              <span className="customer-security-badge"><ShieldCheck /> {aal.toUpperCase()}</span>
+              <span
+                className="customer-security-badge"
+                title={aal === "aal2" ? "Your session has completed multi-factor verification." : "Your session is authenticated, but has not completed multi-factor verification."}
+              >
+                <ShieldCheck />
+                Security: {aal === "aal2" ? "Enhanced" : "Standard"}
+              </span>
+              <button
+                type="button"
+                className="customer-motion-toggle"
+                aria-label={pauseAnimations ? "Resume animations" : "Pause animations"}
+                aria-pressed={pauseAnimations}
+                title={pauseAnimations ? "Resume animations" : "Pause animations"}
+                onClick={() => setPauseAnimations(!pauseAnimations)}
+              >
+                {pauseAnimations ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+              </button>
+              <ThemeToggle />
+              <CustomerCommandPalette onSelectTab={selectCustomerTab} />
               <button
                 type="button"
                 className="customer-topbar-bell"
                 aria-label={`${notificationCount} unread notifications`}
+                title={`${notificationCount} unread notifications`}
                 onClick={() =>
                   window.dispatchEvent(new Event("nexora:open-notifications"))
                 }
@@ -328,25 +575,138 @@ export function PortalShell({
                 <Bell />
                 {notificationCount > 0 && <i>{notificationCount > 9 ? "9+" : notificationCount}</i>}
               </button>
-              <button
-                type="button"
-                className="customer-topbar-profile"
-                aria-label="Open profile"
-                onClick={() =>
-                  window.dispatchEvent(
-                    new CustomEvent<"profile">("nexora:open-tab", {
-                      detail: "profile",
-                    })
-                  )
-                }
-              >
-                <span>{initials}</span>
-                <small>{email}</small>
-              </button>
+              <div className="customer-user-menu">
+                <button
+                  type="button"
+                  className="customer-topbar-profile"
+                  aria-label="Open account menu"
+                  title={email}
+                  aria-expanded={customerUserMenuOpen}
+                  aria-haspopup="true"
+                  onClick={() => setCustomerUserMenuOpen((open) => !open)}
+                >
+                  <span>{initials}</span>
+                  <small>{email}</small>
+                </button>
+                <AnimatePresence>
+                  {customerUserMenuOpen && (
+                    <motion.div
+                      className="customer-user-menu-panel"
+                      role="region"
+                      aria-label="Account options"
+                      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={reducedMotion ? undefined : { opacity: 0, y: 6 }}
+                      transition={{
+                        duration: reducedMotion
+                          ? MOTION_TOKENS.duration.instant
+                          : MOTION_TOKENS.duration.fast,
+                      }}
+                    >
+                      <strong>{displayName}</strong>
+                      <MotionPreferenceSelect
+                        id="customer-topbar-motion-mode"
+                        compact
+                      />
+                      <button type="button" onClick={() => selectCustomerTab("profile")}>
+                        <UserRound /> Profile
+                      </button>
+                      <button type="button" onClick={() => selectCustomerTab("settings")}>
+                        <Settings /> Settings
+                      </button>
+                      <Link href="/settings/security" onClick={() => setCustomerUserMenuOpen(false)}>
+                        <LockKeyhole /> Security
+                      </Link>
+                      <button
+                        type="button"
+                        disabled={loggingOut}
+                        onClick={() => void handleLogout(false)}
+                      >
+                        {loggingOut ? <Loader2 /> : <LogOut />} Sign out
+                      </button>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
             </div>
           </header>
           <main>{children}</main>
         </div>
+        <nav className="customer-mobile-tabbar" aria-label="Customer quick navigation">
+          {[
+            { tab: "dashboard", label: "Home", icon: LayoutDashboard },
+            { tab: "orders", label: "Orders", icon: Package },
+            { tab: "new-order", label: "New order", icon: ShoppingBag },
+            { tab: "wallet", label: "Wallet", icon: WalletCards },
+          ].map(({ tab, label, icon: Icon }) => (
+            <button
+              type="button"
+              key={tab}
+              aria-current={
+                pathname === "/customer" && activeCustomerTab === tab
+                  ? "page"
+                  : undefined
+              }
+              className={
+                pathname === "/customer" && activeCustomerTab === tab
+                  ? "is-active"
+                  : ""
+              }
+              onClick={() => selectCustomerTab(tab as CustomerWorkspaceTab)}
+            >
+              <Icon aria-hidden="true" />
+              <span>{label}</span>
+            </button>
+          ))}
+          <button
+            type="button"
+            className={
+              mobileMoreOpen || pathname.startsWith("/customer/messages")
+                ? "is-active"
+                : ""
+            }
+            aria-expanded={mobileMoreOpen}
+            onClick={() => setMobileMoreOpen(true)}
+          >
+            <Menu aria-hidden="true" />
+            <span>More</span>
+          </button>
+        </nav>
+        <Dialog
+          open={mobileMoreOpen}
+          onClose={() => setMobileMoreOpen(false)}
+          title="More workspace"
+          overlayClassName="customer-more-sheet-overlay"
+          className="customer-more-sheet"
+        >
+          <div className="customer-more-sheet-list">
+            {[
+              { tab: "projects", label: "Projects", icon: Package },
+              { tab: "invoices", label: "Purchase history", icon: ReceiptText },
+              { tab: "profile", label: "Profile", icon: UserRound },
+              { tab: "settings", label: "Settings", icon: Settings },
+              { tab: "support", label: "Support", icon: Headphones },
+              { tab: "feedback", label: "Feedback", icon: HeartHandshake },
+            ].map(({ tab, label, icon: Icon }) => (
+              <button
+                type="button"
+                key={tab}
+                onClick={() => selectCustomerTab(tab as CustomerWorkspaceTab)}
+              >
+                <Icon aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+            <Link
+              href="/customer/messages"
+              onClick={() => setMobileMoreOpen(false)}
+              className="customer-more-sheet-link"
+            >
+              <MessageCircle aria-hidden="true" />
+              Project messages
+            </Link>
+          </div>
+        </Dialog>
       </div>
     );
   }
@@ -362,14 +722,14 @@ export function PortalShell({
           href={href}
           onClick={() => setMobileNavOpen(false)}
           aria-current={active ? "page" : undefined}
-          className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
+          className={`admin-portal-nav-link group flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
             active
               ? "bg-white/[0.08] text-white shadow-[inset_2px_0_0_0_#22D3EE]"
               : "text-slate-400 hover:bg-white/[0.045] hover:text-slate-100"
           }`}
         >
           <Icon
-            className={`h-4 w-4 ${
+            className={`admin-portal-nav-icon h-4 w-4 ${
               active ? "text-[#22D3EE]" : "text-slate-500 group-hover:text-slate-300"
             }`}
           />
@@ -381,9 +741,9 @@ export function PortalShell({
 
   function renderAccountCard() {
     return (
-      <div className="rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
+      <div className="admin-portal-account rounded-2xl border border-white/[0.08] bg-white/[0.035] p-3.5">
         <div className="flex items-center gap-3">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1677FF]/15 text-xs font-bold text-[#8EC5FF]">
+          <span className="admin-portal-account-initials flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#1677FF]/15 text-xs font-bold text-[#8EC5FF]">
             {initials}
           </span>
           <div className="min-w-0 flex-1">
@@ -396,13 +756,13 @@ export function PortalShell({
         <div className="mt-3 flex items-center justify-between border-t border-white/[0.07] pt-3">
           <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400">
             <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
-            {aal.toUpperCase()} session
+            {aal === "aal2" ? "Enhanced security" : "Standard security"}
           </span>
           <button
             type="button"
             onClick={() => handleLogout(false)}
             disabled={loggingOut}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-red-400/10 hover:text-red-200 disabled:opacity-60"
+            className="admin-portal-signout inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-red-400/10 hover:text-red-200 disabled:opacity-60"
           >
             {loggingOut ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -417,18 +777,18 @@ export function PortalShell({
   }
 
   return (
-    <div className="nexora-grid-bg min-h-screen">
+    <div className={`nexora-grid-bg min-h-screen ${portal === "ADMIN" ? "admin-portal-shell" : ""}`}>
       <aside className="nexora-sidebar fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-white/[0.07] px-5 py-6 lg:flex">
         <Link
           href={config.dashboardPath}
           className="mb-9 inline-flex items-center gap-3 rounded-xl focus-visible:outline-offset-4"
         >
-          <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
+          <span className="admin-portal-brand-icon flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
             <Building2 className="h-5 w-5" />
           </span>
           <span>
             <span className="block text-sm font-extrabold tracking-[0.18em] text-white">
-              NEXORA
+              Black Market
             </span>
             <span className="mt-0.5 block text-[10px] font-medium uppercase tracking-[0.16em] text-slate-500">
               Digital Studio
@@ -444,9 +804,9 @@ export function PortalShell({
         </nav>
 
         <div className="mt-auto space-y-4">
-          <div className="rounded-2xl border border-[#22D3EE]/10 bg-[#22D3EE]/[0.035] p-3.5">
+          <div className="admin-portal-protected rounded-2xl border border-[#22D3EE]/10 bg-[#22D3EE]/[0.035] p-3.5">
             <p className="flex items-center gap-2 text-xs font-semibold text-slate-200">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.65)]" />
+              <span className="admin-portal-security-dot h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_10px_rgba(52,211,153,0.65)]" />
               Protected workspace
             </p>
             <p className="mt-1.5 pl-3.5 text-[11px] leading-relaxed text-slate-500">
@@ -472,11 +832,11 @@ export function PortalShell({
                 onClick={() => setMobileNavOpen(false)}
                 className="inline-flex items-center gap-3"
               >
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
+                <span className="admin-portal-brand-icon flex h-10 w-10 items-center justify-center rounded-xl border border-[#1677FF]/30 bg-[#1677FF]/10 text-[#62C7FF]">
                   <Building2 className="h-5 w-5" />
                 </span>
                 <span className="text-sm font-extrabold tracking-[0.18em] text-white">
-                  NEXORA
+                  Black Market
                 </span>
               </Link>
               <button
@@ -499,8 +859,8 @@ export function PortalShell({
         </div>
       )}
 
-      <div className="min-h-screen lg:pl-72">
-        <header className="sticky top-0 z-20 border-b border-white/[0.07] bg-[#090F1B]/80 backdrop-blur-xl">
+      <div className={`min-h-screen lg:pl-72 ${portal === "ADMIN" ? "admin-portal-layout" : ""}`}>
+        <header className="admin-portal-topbar sticky top-0 z-20 border-b border-white/[0.07] bg-[#090F1B]/80 backdrop-blur-xl">
           <div className="mx-auto flex h-[4.5rem] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
             <div className="flex min-w-0 items-center gap-3">
               <button
@@ -508,13 +868,13 @@ export function PortalShell({
                 aria-label="Open navigation"
                 aria-expanded={mobileNavOpen}
                 onClick={() => setMobileNavOpen(true)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] lg:hidden"
+                className="admin-portal-menu-button inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-white/[0.03] text-slate-300 hover:bg-white/[0.07] lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
               <div className="min-w-0">
                 <p className="truncate text-[10px] font-semibold uppercase tracking-[0.17em] text-slate-500">
-                  NEXORA <span className="px-1 text-slate-700">/</span>{" "}
+                  Black Market <span className="px-1 text-slate-700">/</span>{" "}
                   {config.badge}
                 </p>
                 <p className="mt-0.5 truncate text-sm font-semibold text-slate-100">
@@ -524,12 +884,13 @@ export function PortalShell({
             </div>
 
             <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+              <ThemeToggle />
               <span
                 className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-[10px] font-semibold sm:text-[11px] ${
                   aal === "aal2"
                     ? "border-emerald-500/20 bg-emerald-500/[0.08] text-emerald-300"
                     : "border-amber-500/20 bg-amber-500/[0.08] text-amber-200"
-                }`}
+                } admin-portal-aal admin-portal-aal-${aal}`}
               >
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {aal.toUpperCase()}
@@ -541,7 +902,7 @@ export function PortalShell({
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10">
+        <main className={`mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10 ${portal === "ADMIN" ? "admin-portal-content" : ""}`}>
           {children}
         </main>
       </div>

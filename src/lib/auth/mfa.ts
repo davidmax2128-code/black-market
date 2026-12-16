@@ -107,8 +107,8 @@ export async function consumeRecoveryCode(
 }
 
 /**
- * Super Admin-authorized employee MFA reset.
- * Deletes existing TOTP factors, requires fresh enrollment, and revokes all active sessions.
+ * Super Admin-authorized removal of legacy employee MFA factors.
+ * Employee access no longer requires TOTP, so removal must not require reenrollment.
  */
 export async function initiateAdminMfaReset(
   adminClient: SupabaseClient,
@@ -119,8 +119,14 @@ export async function initiateAdminMfaReset(
     ipAddress?: string;
     userAgent?: string;
   }
-): Promise<{ ok: boolean; deletedFactors: number; error?: string }> {
+): Promise<{
+  ok: boolean;
+  deletedFactors: number;
+  deletedPasskeys: number;
+  error?: string;
+}> {
   let deletedFactors = 0;
+  let deletedPasskeys = 0;
 
   try {
     const { data: factorsData } =
@@ -139,6 +145,7 @@ export async function initiateAdminMfaReset(
     return {
       ok: false,
       deletedFactors,
+      deletedPasskeys,
       error:
         err instanceof Error
           ? err.message
@@ -146,15 +153,66 @@ export async function initiateAdminMfaReset(
     };
   }
 
-  await adminClient
+  const { data: removedPasskeys, error: passkeysError } = await adminClient
+    .from("finance_passkeys")
+    .delete()
+    .eq("user_id", params.targetUserId)
+    .select("id");
+  if (passkeysError) {
+    return {
+      ok: false,
+      deletedFactors,
+      deletedPasskeys,
+      error: "Authenticator factors were removed, but Finance passkeys could not be cleared.",
+    };
+  }
+  deletedPasskeys = removedPasskeys?.length ?? 0;
+
+  const { error: challengesError } = await adminClient
+    .from("finance_passkey_challenges")
+    .delete()
+    .eq("user_id", params.targetUserId);
+  if (challengesError) {
+    return {
+      ok: false,
+      deletedFactors,
+      deletedPasskeys,
+      error: "Authenticator factors were removed, but Finance passkey challenges could not be cleared.",
+    };
+  }
+
+  const { error: profileError } = await adminClient
     .from("profiles")
     .update({
       mfa_enabled: false,
+      mfa_enrolled_at: null,
       mfa_verified_at: null,
-      require_mfa_reset: true,
-      account_status: "ACTIVE",
+      require_mfa_reset: false,
     })
     .eq("id", params.targetUserId);
+
+  if (profileError) {
+    return {
+      ok: false,
+      deletedFactors,
+      deletedPasskeys,
+      error: "MFA factors were removed, but the employee profile could not be updated.",
+    };
+  }
+
+  const { error: recoveryCodesError } = await adminClient
+    .from("mfa_recovery_codes")
+    .delete()
+    .eq("user_id", params.targetUserId);
+
+  if (recoveryCodesError) {
+    return {
+      ok: false,
+      deletedFactors,
+      deletedPasskeys,
+      error: "MFA factors were removed, but recovery codes could not be cleared.",
+    };
+  }
 
   await revokeAllUserSessions(adminClient, {
     userId: params.targetUserId,
@@ -165,23 +223,25 @@ export async function initiateAdminMfaReset(
   await Promise.all([
     recordMfaEvent(adminClient, {
       userId: params.targetUserId,
-      eventType: "ADMIN_MFA_RESET_INITIATED",
+      eventType: "ADMIN_MFA_RESET_COMPLETED",
       ipAddress: params.ipAddress,
       userAgent: params.userAgent,
       metadata: {
         actor_id: params.actorId,
         deleted_factors: deletedFactors,
+        deleted_passkeys: deletedPasskeys,
         reason: params.reason,
       },
     }),
     recordAuditLog(adminClient, {
       actorId: params.actorId,
-      action: "EMPLOYEE_MFA_RESET_INITIATED",
+      action: "EMPLOYEE_MFA_CLEARED",
       targetAccountId: params.targetUserId,
       targetResource: "auth.mfa_factors",
       newValue: {
         deleted_factors: deletedFactors,
-        require_mfa_reset: true,
+        deleted_passkeys: deletedPasskeys,
+        require_mfa_reset: false,
         reason: params.reason,
       },
       ipAddress: params.ipAddress,
@@ -189,5 +249,5 @@ export async function initiateAdminMfaReset(
     }),
   ]);
 
-  return { ok: true, deletedFactors };
+  return { ok: true, deletedFactors, deletedPasskeys };
 }

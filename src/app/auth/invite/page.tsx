@@ -10,11 +10,13 @@ import {
   Lock,
   ShieldCheck,
 } from "lucide-react";
+import { ROLE_TO_DEFAULT_PORTAL } from "@/lib/auth/constants";
+import type { StaffRole } from "@/lib/types/auth";
 
 interface InviteSummary {
   fullName: string;
   email: string;
-  assignedRole: "ADMIN" | "FINANCE" | "HR" | "WORKER" | "SUPER_ADMIN";
+  assignedRole: StaffRole;
   department: string;
   jobTitle: string;
   expiresAt: string;
@@ -24,22 +26,41 @@ function InviteAcceptanceContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const token = searchParams.get("token") ?? "";
+  const missingToken = !token;
   const urlError = searchParams.get("error");
+  const urlErrorDescription = searchParams.get("error_description");
 
   const [checking, setChecking] = useState(true);
   const [invite, setInvite] = useState<InviteSummary | null>(null);
-  const [error, setError] = useState<string | null>(
-    urlError
-      ? "Signed-in identity did not match this invitation or invitation could not be redeemed."
-      : null
-  );
+  const [error, setError] = useState<string | null>(null);
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  function getRedemptionError(code: string | null, description: string | null) {
+    if (description) return description;
+
+    switch (code) {
+      case "EMAIL_IDENTITY_MISMATCH":
+        return "The signed-in Google account does not match the email address on this invitation. Sign out or choose the invited account when Google asks you to select an account.";
+      case "EMAIL_NOT_VERIFIED":
+        return "The selected Google identity does not have a verified email address.";
+      case "INVITATION_REUSED":
+        return "This invitation has already been redeemed. If you are the invited account holder, return to the login page and sign in to open your workspace.";
+      case "INVITATION_REVOKED":
+        return "This invitation has been revoked by an administrator.";
+      case "INVITATION_EXPIRED":
+        return "This invitation has expired. Ask an administrator to issue a new one.";
+      default:
+        return "The invitation could not be redeemed.";
+    }
+  }
 
   useEffect(() => {
     let active = true;
     async function load() {
       if (!token) {
-        setError("Missing invitation token.");
+        setError(
+          "Open the complete single-use invitation link sent to your email, or ask your Black Market administrator to resend it."
+        );
         setChecking(false);
         return;
       }
@@ -51,8 +72,14 @@ function InviteAcceptanceContent() {
         const data = await res.json();
         if (!active) return;
 
+        if (urlError) {
+          setError(getRedemptionError(urlError, urlErrorDescription));
+        }
+
         if (!res.ok || !data.valid) {
-          setError(data.error ?? "Invalid or expired staff invitation.");
+          if (!urlError) {
+            setError(data.error ?? "Invalid or expired staff invitation.");
+          }
         } else {
           setInvite(data.invitation);
         }
@@ -66,16 +93,16 @@ function InviteAcceptanceContent() {
     return () => {
       active = false;
     };
-  }, [token]);
+  }, [token, urlError, urlErrorDescription]);
 
   async function handleAcceptWithGoogle() {
     if (!invite) return;
     setError(null);
     setGoogleLoading(true);
     const portal =
-      invite.assignedRole === "SUPER_ADMIN" || invite.assignedRole === "ADMIN"
+      invite.assignedRole === "SUPER_ADMIN"
         ? "ADMIN"
-        : invite.assignedRole;
+        : ROLE_TO_DEFAULT_PORTAL[invite.assignedRole];
 
     try {
       const res = await fetch("/api/auth/oauth", {
@@ -100,85 +127,106 @@ function InviteAcceptanceContent() {
   }
 
   return (
-    <main className="nexora-grid-bg min-h-screen flex items-center justify-center px-4 py-12">
-      <div className="w-full max-w-lg nexora-card rounded-2xl p-8 border-[#8B5CF6]/40">
-        <div className="flex items-center justify-between mb-6">
+    <main className="staff-invite-page">
+      <div className="staff-invite-card">
+        <header className="staff-invite-header">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-xs font-semibold tracking-wider text-[#22D3EE]"
+            className="staff-invite-brand"
           >
-            <Building2 className="h-4 w-4" />
-            NEXORA
+            <span className="staff-invite-brand-icon">
+              <Building2 className="h-4 w-4" />
+            </span>
+            <span>Black Market</span>
           </Link>
-          <span className="inline-flex items-center gap-1 rounded-full bg-[#8B5CF6]/15 border border-[#8B5CF6]/40 px-2.5 py-0.5 text-[11px] font-semibold text-[#8B5CF6]">
-            <Lock className="h-3 w-3" />
+          <span className="staff-invite-badge">
+            <Lock className="h-3.5 w-3.5" />
             STAFF INVITATION
           </span>
-        </div>
+        </header>
 
         {checking ? (
-          <div className="py-10 flex flex-col items-center gap-3 text-sm text-[#F8FAFC]/70">
-            <Loader2 className="h-6 w-6 animate-spin text-[#22D3EE]" />
+          <div className="staff-invite-loading" role="status" aria-live="polite">
+            <Loader2 className="h-6 w-6 animate-spin" />
             <span>Verifying cryptographic invitation token...</span>
           </div>
         ) : error ? (
-          <div className="space-y-5">
-            <div className="flex items-start gap-3 rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm text-red-200">
-              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5" />
+          <div className="staff-invite-error-content">
+            <div className="staff-invite-error" role="alert">
+              <span className="staff-invite-error-icon">
+                <AlertTriangle className="h-5 w-5" />
+              </span>
               <div>
-                <p className="font-semibold">Invitation Cannot Be Redeemed</p>
-                <p className="mt-1 text-red-200/80">{error}</p>
+                <h1>
+                  {missingToken
+                    ? "This invitation link is incomplete"
+                    : "Invitation cannot be verified"}
+                </h1>
+                <p>{error}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={() => router.push("/")}
-              className="w-full rounded-xl border border-white/15 bg-[#0B1120] hover:bg-white/10 px-4 py-2.5 text-sm font-semibold text-[#F8FAFC]"
+              className="staff-invite-home-button"
             >
-              Return to NEXORA Home
+              Return to Black Market Home
             </button>
+            {invite && (
+              <button
+                type="button"
+                onClick={handleAcceptWithGoogle}
+                disabled={googleLoading}
+                className="staff-invite-accept"
+              >
+                {googleLoading && <Loader2 className="h-4 w-4 animate-spin" />}
+                <span>Try Again with the Invited Google Account</span>
+              </button>
+            )}
           </div>
         ) : invite ? (
-          <div className="space-y-6">
-            <div>
-              <h1 className="text-2xl font-bold text-[#F8FAFC]">
+          <div className="staff-invite-content">
+            <div className="staff-invite-intro">
+              <h1 className="staff-invite-title">
                 Welcome, {invite.fullName}
               </h1>
-              <p className="mt-1 text-sm text-[#F8FAFC]/70">
-                Verify your invited identity to activate your authorized staff
-                portal and enroll mandatory two-step verification.
+              <p>
+                Verify with the email address attached to this invitation.
+                Your assigned portal access is fixed.
               </p>
             </div>
 
-            <div className="rounded-xl border border-white/10 bg-[#070B14] p-4 space-y-2.5 text-sm">
-              <div className="flex justify-between">
-                <span className="text-[#F8FAFC]/60">Invited Email</span>
-                <span className="font-mono text-[#22D3EE]">{invite.email}</span>
+            <div className="staff-invite-details">
+              <div className="staff-invite-detail-row">
+                <span>Invited email</span>
+                <strong>{invite.email}</strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#F8FAFC]/60">Assigned Role (Locked)</span>
-                <span className="font-semibold text-[#8B5CF6]">
+              <div className="staff-invite-detail-row">
+                <span>Assigned role · locked</span>
+                <strong>
                   {invite.assignedRole}
-                </span>
+                </strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#F8FAFC]/60">Department</span>
-                <span>{invite.department}</span>
+              <div className="staff-invite-detail-row">
+                <span>Department</span>
+                <strong>{invite.department}</strong>
               </div>
-              <div className="flex justify-between">
-                <span className="text-[#F8FAFC]/60">Expires</span>
-                <span className="text-xs text-[#F8FAFC]/75">
+              <div className="staff-invite-detail-row">
+                <span>Expires</span>
+                <strong>
                   {new Date(invite.expiresAt).toLocaleString()}
-                </span>
+                </strong>
               </div>
             </div>
 
-            <div className="rounded-xl border border-[#22D3EE]/30 bg-[#22D3EE]/10 px-4 py-3 text-xs text-[#F8FAFC]/85 flex items-start gap-2.5">
-              <ShieldCheck className="h-4 w-4 text-[#22D3EE] shrink-0 mt-0.5" />
+            <div className="staff-invite-note">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
               <span>
                 You must authenticate using the exact email address{" "}
-                <strong className="text-[#22D3EE]">{invite.email}</strong>.
-                TOTP authenticator setup is mandatory on first sign-in.
+                <strong>{invite.email}</strong>.
+                {invite.assignedRole === "SUPER_ADMIN"
+                  ? " Super Admin accounts require TOTP setup and verification."
+                  : " Your employee account activates when you sign in with this invitation; no separate account-activation approval is required."}
               </span>
             </div>
 
@@ -186,7 +234,7 @@ function InviteAcceptanceContent() {
               type="button"
               onClick={handleAcceptWithGoogle}
               disabled={googleLoading}
-              className="w-full inline-flex items-center justify-center gap-2.5 rounded-xl bg-[#1677FF] hover:bg-[#1677FF]/90 px-4 py-3 text-sm font-semibold text-[#F8FAFC]"
+              className="staff-invite-accept"
             >
               {googleLoading && <Loader2 className="h-4 w-4 animate-spin" />}
               <span>Verify Invited Google Identity</span>
@@ -200,7 +248,22 @@ function InviteAcceptanceContent() {
 
 export default function InvitePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070B14]" />}>
+    <Suspense
+      fallback={
+        <main className="staff-invite-page">
+          <div className="staff-invite-card">
+            <div
+              className="staff-invite-loading"
+              role="status"
+              aria-live="polite"
+            >
+              <Loader2 className="h-6 w-6 animate-spin" />
+              <span>Loading your secure invitation...</span>
+            </div>
+          </div>
+        </main>
+      }
+    >
       <InviteAcceptanceContent />
     </Suspense>
   );

@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordAuditLog, recordMfaEvent } from "@/lib/auth/audit";
@@ -24,7 +25,13 @@ export async function GET() {
   const supabase = await createSupabaseServerClient();
   const adminClient = createSupabaseAdminClient();
 
-  const [{ data: factors }, { data: sessions }, { data: mfaEvents }, { count: unusedRecoveryCount }] =
+  const [
+    { data: factors },
+    { data: sessions },
+    { data: mfaEvents },
+    { count: unusedRecoveryCount },
+    { data: financePasskeys },
+  ] =
     await Promise.all([
       supabase.auth.mfa.listFactors(),
       adminClient
@@ -46,6 +53,11 @@ export async function GET() {
         .select("id", { count: "exact", head: true })
         .eq("user_id", context.userId)
         .is("used_at", null),
+      adminClient
+        .from("finance_passkeys")
+        .select("id, display_name, created_at, last_used_at")
+        .eq("user_id", context.userId)
+        .order("created_at", { ascending: false }),
     ]);
 
   return NextResponse.json({
@@ -54,6 +66,8 @@ export async function GET() {
     aal: context.aal,
     isStaff: context.isStaff,
     factors: factors?.totp ?? [],
+    financePasskeys: financePasskeys ?? [],
+    hasFinancePasskey: context.hasFinancePasskey,
     sessions: sessions ?? [],
     mfaEvents: mfaEvents ?? [],
     remainingRecoveryCodes: unusedRecoveryCount ?? 0,
@@ -109,7 +123,16 @@ export async function POST(request: Request) {
 
   switch (parsed.data.action) {
     case "regenerate_recovery_codes": {
-      if (context.isStaff && context.aal !== "aal2") {
+      if (context.role !== "CUSTOMER" && context.role !== "SUPER_ADMIN") {
+        return NextResponse.json(
+          {
+            error: "Recovery codes are not available for employee accounts.",
+            code: "EMPLOYEE_MFA_DISABLED",
+          },
+          { status: 403 }
+        );
+      }
+      if (context.role === "SUPER_ADMIN" && context.aal !== "aal2") {
         return NextResponse.json(
           { error: "AAL2 MFA verification required." },
           { status: 403 }
@@ -158,12 +181,19 @@ export async function POST(request: Request) {
     }
 
     case "unenroll_factor": {
-      // Staff CANNOT silently disable MFA! Require Super Admin-assisted MFA reset.
+      if (context.role === "SUPER_ADMIN") {
+        return NextResponse.json(
+          {
+            error: "Super Admin two-step verification cannot be disabled.",
+          },
+          { status: 403 }
+        );
+      }
       if (context.isStaff) {
         return NextResponse.json(
           {
-            error:
-              "Staff cannot disable mandatory two-step verification. Request an authorized MFA reset from Super Admin.",
+            error: "TOTP management is not available for employee accounts.",
+            code: "EMPLOYEE_MFA_DISABLED",
           },
           { status: 403 }
         );
@@ -173,7 +203,7 @@ export async function POST(request: Request) {
         factorId: parsed.data.factorId,
       });
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 400 });
+        return apiErrorResponse(error, "api/settings/security", 400);
       }
 
       await adminClient

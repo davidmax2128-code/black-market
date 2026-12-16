@@ -66,7 +66,7 @@ function MfaVerifyContent() {
       <div className="w-full max-w-md nexora-card rounded-2xl p-8 border-[#1677FF]/40">
         <div className="flex items-center justify-between mb-6">
           <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
-            NEXORA
+            Black Market
           </span>
           <ShieldCheck className="h-5 w-5 text-[#22D3EE]" />
         </div>
