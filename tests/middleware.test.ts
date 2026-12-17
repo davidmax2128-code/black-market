@@ -82,6 +82,7 @@ vi.mock("@/lib/supabase/config", () => ({
 }));
 
 import { NextRequest } from "next/server";
+import { middleware } from "@/middleware";
 import { updateSessionAndEnforcePortals } from "@/lib/supabase/middleware";
 
 describe("Finance middleware routing", () => {
@@ -137,5 +138,15 @@ describe("Finance middleware routing", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("location")).toBeNull();
+  });
+
+  it("marks middleware-managed pages and API responses as private and non-cacheable", async () => {
+    const request = new NextRequest("https://example.com/api/portals/finance/dashboard");
+
+    const response = await middleware(request);
+
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-store, max-age=0, must-revalidate"
+    );
   });
 });

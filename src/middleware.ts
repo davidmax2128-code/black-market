@@ -43,6 +43,10 @@ export async function middleware(request: NextRequest) {
   });
   const response = await updateSessionAndEnforcePortals(requestWithNonce);
   response.headers.set("Content-Security-Policy", policy);
+  response.headers.set(
+    "Cache-Control",
+    "private, no-store, max-age=0, must-revalidate"
+  );
   return response;
 }
 
