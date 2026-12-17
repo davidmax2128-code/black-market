@@ -2,8 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ArrowUpRight, MessageCircle, Search, Send, Wifi, WifiOff } from "lucide-react";
-import { useProjectMessageRealtime } from "@/lib/realtime/useProjectMessageRealtime";
+import { ArrowLeft, ArrowUpRight, MessageCircle, Search, Send } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 
@@ -43,7 +42,6 @@ export function CustomerMessagesClient({
   const [hasMore, setHasMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refresh, setRefresh] = useState(0);
   const [projectSearch, setProjectSearch] = useState("");
   const [mobileShowThread, setMobileShowThread] = useState(Boolean(initialProjectId));
   const { reducedMotion } = useMotionSafe();
@@ -64,9 +62,6 @@ export function CustomerMessagesClient({
       setHasMore(payload.hasMore === true);
     }
   }, [projectId]);
-  const refreshMessages = useCallback(() => setRefresh((value) => value + 1), []);
-  const realtimeStatus = useProjectMessageRealtime(projectId, refreshMessages);
-
   useEffect(() => {
     let active = true;
     async function loadProjects() {
@@ -103,7 +98,7 @@ export function CustomerMessagesClient({
     return () => {
       active = false;
     };
-  }, [loadMessages, refresh]);
+  }, [loadMessages]);
 
   const activeProject = useMemo(
     () => projects.find((project) => project.id === projectId) ?? null,
@@ -270,10 +265,6 @@ export function CustomerMessagesClient({
             <p className="truncate font-semibold text-white">{activeProject?.title}</p>
             <p className="mt-1 text-xs text-white/50">Project team · {activeProject?.service_name}</p>
           </div>
-          <span className={`inline-flex shrink-0 items-center gap-1.5 text-xs ${realtimeStatus === "connected" ? "text-emerald-300" : "text-amber-200"}`}>
-            {realtimeStatus === "connected" ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-            {realtimeStatus === "connected" ? "Live" : realtimeStatus === "connecting" ? "Connecting…" : "Live unavailable"}
-          </span>
         </header>
 
         <div ref={messageListRef} className="customer-message-list flex-1 space-y-3 overflow-y-auto p-4 sm:p-5" aria-live="polite">

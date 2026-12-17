@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download, Loader2, MessageCircle, Package } from "lucide-react";
-import { useProjectNotificationRealtime } from "@/lib/realtime/useProjectNotificationRealtime";
 import { Skeleton } from "@/components/ui";
 
 interface CustomerProject {
@@ -61,10 +60,6 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
   const [busyNotification, setBusyNotification] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [realtimeRefresh, setRealtimeRefresh] = useState(0);
-  const realtimeStatus = useProjectNotificationRealtime(() =>
-    setRealtimeRefresh((current) => current + 1)
-  );
 
   useEffect(() => {
     let active = true;
@@ -116,7 +111,7 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
     return () => {
       active = false;
     };
-  }, [realtimeRefresh]);
+  }, []);
 
   const visibleProjects = projectId
     ? projects.filter((project) => project.id === projectId)
@@ -220,11 +215,6 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
 
   return (
     <section className="space-y-5">
-      {realtimeStatus !== "connected" && (
-        <p className="text-xs text-amber-200" role="status">
-          Live updates are unavailable. Refresh this page to load the latest data.
-        </p>
-      )}
       {notifications.length > 0 && (
         <aside className="customer-panel">
           <h2 className="mb-3 text-sm font-bold text-white">Project notifications</h2>

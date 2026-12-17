@@ -19,6 +19,7 @@ import { date, formatCustomerName, text } from "./workspace/workspace-model";
 import type { WorkspaceData } from "./workspace/workspace-model";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
+import { useCustomerFinancialRealtime } from "@/lib/realtime/customerFinancialRealtime";
 
 const Dashboard = dynamic(
   () => import("./workspace/tabs/DashboardTab").then((module) => module.Dashboard),
@@ -118,6 +119,23 @@ export function CustomerWorkspaceClient({
   const [depositAmount, setDepositAmount] = useState("");
   const [upiQrCode, setUpiQrCode] = useState<string | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+
+  useCustomerFinancialRealtime(initialData.customerId, {
+    onWalletBalanceChange: (balanceCents) => {
+      setData((current) => ({
+        ...current,
+        wallet: { ...current.wallet, balance_cents: balanceCents },
+      }));
+    },
+    onOrderStatusChange: (orderId, status) => {
+      setData((current) => ({
+        ...current,
+        orders: current.orders.map((order) =>
+          String(order.id) === orderId ? { ...order, status } : order
+        ),
+      }));
+    },
+  });
 
   const selectTab = useCallback((tab: CustomerWorkspaceTab) => {
     setActiveTab(tab);
