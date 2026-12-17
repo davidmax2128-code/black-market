@@ -137,6 +137,98 @@ export function CustomerWorkspaceClient({
     },
   });
 
+  const refreshWorkspaceSection = useCallback(
+    async (
+      tab: CustomerWorkspaceTab,
+      options: { page?: number; append?: boolean } = {}
+    ) => {
+      const sectionByTab: Partial<Record<CustomerWorkspaceTab, string>> = {
+        dashboard: "dashboard",
+        wallet: "wallet",
+        "new-order": "new-order",
+        orders: "orders",
+        invoices: "invoices",
+        profile: "profile",
+        settings: "settings",
+      };
+      const section = sectionByTab[tab];
+      if (!section) return;
+      const pageKey =
+        tab === "wallet"
+          ? "transactions"
+          : tab === "orders" || tab === "invoices"
+            ? tab
+            : null;
+      const page = options.page ?? 1;
+
+      const response = await fetch(
+        `/api/portals/customer/workspace?section=${section}${
+          pageKey ? `&page=${page}` : ""
+        }`,
+        { cache: "no-store" }
+      );
+      const payload = (await response.json()) as
+        | (Partial<WorkspaceData> & { error?: string })
+        | null;
+      if (!response.ok || !payload || typeof payload !== "object") {
+        throw new Error(payload?.error ?? "Could not refresh workspace data.");
+      }
+      setData((current) => {
+        const mergedData: WorkspaceData = {
+          ...current,
+          ...payload,
+          pagination: payload.pagination
+            ? { ...current.pagination, ...payload.pagination }
+            : current.pagination,
+        };
+        if (options.append && pageKey) {
+          const currentRows = current[pageKey];
+          const incomingRows = payload[pageKey] ?? [];
+          const currentIds = new Set(
+            currentRows.map((row) => String(row.id))
+          );
+          mergedData[pageKey] = [
+            ...currentRows,
+            ...incomingRows.filter(
+              (row) => !currentIds.has(String(row.id))
+            ),
+          ];
+        }
+        return mergedData;
+      });
+      const refreshedOrders = payload.orders;
+      if (tab === "orders" && !options.append && refreshedOrders?.length) {
+        const refreshedOrderIds = new Set(
+          refreshedOrders.map((order) => String(order.id))
+        );
+        const firstOrderId = String(refreshedOrders[0]?.id);
+        setSelectedOrderId((current) =>
+          current && refreshedOrderIds.has(current) ? current : firstOrderId
+        );
+      }
+    },
+    []
+  );
+
+  async function loadMoreWorkspaceSection(
+    tab: "wallet" | "orders" | "invoices"
+  ) {
+    const pageKey = tab === "wallet" ? "transactions" : tab;
+    const pageInfo = data.pagination?.[pageKey];
+    if (!pageInfo?.hasMore) return;
+    try {
+      await refreshWorkspaceSection(tab, {
+        page: pageInfo.page + 1,
+        append: true,
+      });
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Could not load older records.",
+        "error"
+      );
+    }
+  }
+
   const selectTab = useCallback((tab: CustomerWorkspaceTab) => {
     setActiveTab(tab);
     const url = new URL(window.location.href);
@@ -151,16 +243,41 @@ export function CustomerWorkspaceClient({
         detail: tab,
       })
     );
-  }, []);
+    void refreshWorkspaceSection(tab).catch((error: unknown) => {
+      showToast(
+        error instanceof Error ? error.message : "Could not refresh workspace data.",
+        "error"
+      );
+    });
+  }, [refreshWorkspaceSection, showToast]);
 
   useEffect(() => {
     const openNotifications = () => setNotificationOpen(true);
     const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
       isCustomerWorkspaceTab(event.detail) && selectTab(event.detail);
+    if (initialTab !== "dashboard") {
+      void refreshWorkspaceSection(initialTab).catch((error: unknown) => {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh workspace data.",
+          "error"
+        );
+      });
+    }
     const syncTabFromUrl = () => {
       const tab = new URLSearchParams(window.location.search).get("tab");
-      if (tab && isCustomerWorkspaceTab(tab)) setActiveTab(tab);
-      else setActiveTab("dashboard");
+      const nextTab =
+        tab && isCustomerWorkspaceTab(tab) ? tab : "dashboard";
+      setActiveTab(nextTab);
+      void refreshWorkspaceSection(nextTab).catch((error: unknown) => {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh workspace data.",
+          "error"
+        );
+      });
     };
     window.addEventListener("nexora:open-notifications", openNotifications);
     window.addEventListener("nexora:open-tab", openTab);
@@ -170,7 +287,7 @@ export function CustomerWorkspaceClient({
       window.removeEventListener("nexora:open-tab", openTab);
       window.removeEventListener("popstate", syncTabFromUrl);
     };
-  }, [selectTab]);
+  }, [initialTab, refreshWorkspaceSection, selectTab, showToast]);
 
   const selectedProduct = useMemo(
     () =>
@@ -181,9 +298,9 @@ export function CustomerWorkspaceClient({
     (selectedProduct?.price_cents ?? 0) * Number(quantity || 1),
     0
   );
-  const unreadNotifications = data.notifications.filter(
-    (notification) => !notification.is_read
-  ).length;
+  const unreadNotifications =
+    data.dashboardSummary?.unreadNotifications ??
+    data.notifications.filter((notification) => !notification.is_read).length;
   const displayName = formatCustomerName(fullName || email.split("@")[0]);
   const pageHeaders: Record<
     CustomerWorkspaceTab,
@@ -262,14 +379,6 @@ export function CustomerWorkspaceClient({
     };
   }, [depositAmount, upiId]);
 
-  async function refresh() {
-    const response = await fetch("/api/portals/customer/workspace", {
-      cache: "no-store",
-    });
-    if (!response.ok) throw new Error("Could not refresh workspace data.");
-    setData(await response.json());
-  }
-
   async function runAction(
     payload: Record<string, unknown>,
     successMessage = "Your changes were saved."
@@ -280,7 +389,14 @@ export function CustomerWorkspaceClient({
       action === "notifications-read-all" ||
       action === "notification-delete";
     const previousNotifications = data.notifications;
+    const previousUnreadCount =
+      data.dashboardSummary?.unreadNotifications ??
+      previousNotifications.filter((notification) => !notification.is_read).length;
+    const previousSummary = data.dashboardSummary;
     if (action === "notification-read") {
+      const notification = previousNotifications.find(
+        (item) => String(item.id) === String(payload.notificationId)
+      );
       setData((current) => ({
         ...current,
         notifications: current.notifications.map((notification) =>
@@ -288,6 +404,13 @@ export function CustomerWorkspaceClient({
             ? { ...notification, is_read: true }
             : notification
         ),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications:
+            notification && !notification.is_read
+              ? Math.max(previousUnreadCount - 1, 0)
+              : previousUnreadCount,
+        },
       }));
     } else if (action === "notifications-read-all") {
       setData((current) => ({
@@ -296,14 +419,28 @@ export function CustomerWorkspaceClient({
           ...notification,
           is_read: true,
         })),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications: 0,
+        },
       }));
     } else if (action === "notification-delete") {
+      const notification = previousNotifications.find(
+        (item) => String(item.id) === String(payload.notificationId)
+      );
       setData((current) => ({
         ...current,
         notifications: current.notifications.filter(
           (notification) =>
             String(notification.id) !== String(payload.notificationId)
         ),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications:
+            notification && !notification.is_read
+              ? Math.max(previousUnreadCount - 1, 0)
+              : previousUnreadCount,
+        },
       }));
     }
     setBusy(true);
@@ -335,7 +472,7 @@ export function CustomerWorkspaceClient({
       setMessage(successMessage);
       showToast(successMessage, "success");
       try {
-        await refresh();
+        await refreshWorkspaceSection(activeTab);
       } catch {
         setMessage("Your changes were saved, but the latest data could not be refreshed.");
         setMessageIsError(true);
@@ -347,6 +484,7 @@ export function CustomerWorkspaceClient({
         setData((current) => ({
           ...current,
           notifications: previousNotifications,
+          dashboardSummary: previousSummary,
         }));
       }
       const errorMessage = error instanceof Error ? error.message : "Request failed.";
@@ -373,7 +511,7 @@ export function CustomerWorkspaceClient({
       setMessage(result.message ?? "Top-up submitted and is pending confirmation.");
       showToast(result.message ?? "Top-up submitted and is pending confirmation.", "success");
       try {
-        await refresh();
+        await refreshWorkspaceSection("wallet");
       } catch {
         const refreshMessage =
           "Your top-up was submitted, but the latest wallet activity could not be refreshed.";
@@ -605,6 +743,12 @@ export function CustomerWorkspaceClient({
               upiQrCode={upiQrCode}
               runAction={runAction}
               submitDeposit={submitDeposit}
+              hasMoreTransactions={
+                data.pagination?.transactions?.hasMore ?? false
+              }
+              loadMoreTransactions={() =>
+                loadMoreWorkspaceSection("wallet")
+              }
             />
           )}
 
@@ -635,12 +779,20 @@ export function CustomerWorkspaceClient({
               detailRevision={orderDetailsRevision}
               busy={busy}
               runAction={runAction}
+              hasMoreOrders={data.pagination?.orders?.hasMore ?? false}
+              loadMoreOrders={() => loadMoreWorkspaceSection("orders")}
             />
           )}
 
           {activeTab === "projects" && <CustomerProjectsPanel />}
 
-          {activeTab === "invoices" && <Invoices data={data} />}
+          {activeTab === "invoices" && (
+            <Invoices
+              data={data}
+              hasMore={data.pagination?.invoices?.hasMore ?? false}
+              loadMore={() => loadMoreWorkspaceSection("invoices")}
+            />
+          )}
 
           {activeTab === "profile" && (
             <Profile

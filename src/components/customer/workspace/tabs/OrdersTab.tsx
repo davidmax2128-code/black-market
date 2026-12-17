@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import { ChevronRight, Download, FileText, MessageCircle, Package, SlidersHorizontal, Star } from "lucide-react";
+import { ChevronRight, Download, FileText, LoaderCircle, MessageCircle, Package, SlidersHorizontal, Star } from "lucide-react";
 import { motion } from "framer-motion";
 import { Dialog } from "@/components/ui/Dialog";
 import { date, money, shortId, text } from "../workspace-model";
@@ -16,6 +16,8 @@ export function Orders({
   detailRevision,
   busy,
   runAction,
+  hasMoreOrders,
+  loadMoreOrders,
 }: {
   data: WorkspaceData;
   selectedOrderId?: string;
@@ -23,12 +25,15 @@ export function Orders({
   detailRevision: number;
   busy: boolean;
   runAction: (payload: RecordValue) => Promise<unknown>;
+  hasMoreOrders: boolean;
+  loadMoreOrders: () => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [loadingMoreOrders, setLoadingMoreOrders] = useState(false);
   const [detailRequestVersion, setDetailRequestVersion] = useState(0);
   const [orderDetails, setOrderDetails] = useState<{
     orderId: string;
@@ -251,6 +256,30 @@ export function Orders({
               Next <ChevronRight aria-hidden="true" />
             </button>
           </div>
+        )}
+        {hasMoreOrders && (
+          <button
+            type="button"
+            className="customer-secondary-button"
+            disabled={loadingMoreOrders}
+            onClick={async () => {
+              setLoadingMoreOrders(true);
+              try {
+                await loadMoreOrders();
+              } finally {
+                setLoadingMoreOrders(false);
+              }
+            }}
+          >
+            {loadingMoreOrders ? (
+              <>
+                <LoaderCircle className="animate-spin" aria-hidden="true" />
+                Loading orders
+              </>
+            ) : (
+              "Load older orders"
+            )}
+          </button>
         )}
       </Panel>
 

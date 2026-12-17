@@ -221,7 +221,7 @@ export function Dashboard({
             </p>
           </div>
           <span className="customer-catalog-count">
-            {data.products.length} available
+            {data.dashboardSummary?.productCount ?? data.products.length} available
           </span>
         </div>
         {data.products.length ? (

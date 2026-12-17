@@ -25,31 +25,19 @@ export default async function CustomerPortalPage({
   const userId = context.userId;
 
   const [
-    { data: profile, error: profileError },
     { data: wallet, error: walletError },
-    { data: transactions, error: transactionsError },
     { data: orders, error: ordersError },
     { data: invoices, error: invoicesError },
     { data: projects, error: projectsError },
     { data: notifications, error: notificationsError },
-    { data: products, error: productsError },
-    { data: activeSessions, error: activeSessionsError },
+    { count: unreadNotifications, error: unreadNotificationsError },
+    { data: products, count: productCount, error: productsError },
   ] = await Promise.all([
-    adminClient
-      .from("customer_profiles")
-      .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
-      .eq("user_id", userId)
-      .maybeSingle(),
     adminClient
       .from("wallet_accounts")
       .upsert({ user_id: userId }, { onConflict: "user_id" })
       .select("user_id, balance_cents")
       .single(),
-    adminClient
-      .from("wallet_transactions")
-      .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
     adminClient
       .from("orders")
       .select("id, amount_cents, status, service_type, created_at")
@@ -62,37 +50,35 @@ export default async function CustomerPortalPage({
       .order("issued_at", { ascending: false }),
     adminClient
       .from("worker_projects")
-      .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
-      .eq("customer_id", userId)
-      .order("created_at", { ascending: false }),
+      .select("status")
+      .eq("customer_id", userId),
     adminClient
       .from("customer_notifications")
       .select("id, title, message, kind, is_read, created_at")
       .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(6),
+    adminClient
+      .from("customer_notifications")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .eq("is_read", false),
     adminClient
       .from("products")
-      .select("id, slug, name, description, price_cents")
+      .select("id, slug, name, description, price_cents", { count: "exact" })
       .eq("is_published", true)
-      .order("name"),
-    adminClient
-      .from("active_sessions")
-      .select("id, device_info, ip_address, last_active_at")
-      .eq("user_id", userId)
-      .is("revoked_at", null)
-      .order("last_active_at", { ascending: false }),
+      .order("name")
+      .limit(3),
   ]);
 
   const queryError = [
-    profileError,
     walletError,
-    transactionsError,
     ordersError,
     invoicesError,
     projectsError,
     notificationsError,
+    unreadNotificationsError,
     productsError,
-    activeSessionsError,
   ].find((error) => error !== null);
   if (queryError) {
     console.error("Could not load data for the customer workspace.", queryError);
@@ -101,15 +87,19 @@ export default async function CustomerPortalPage({
 
   const initialData = {
     customerId: userId,
-    profile: profile ?? null,
+    profile: null,
     wallet: wallet ?? { user_id: userId, balance_cents: 0 },
-    transactions: transactions ?? [],
+    transactions: [],
     orders: orders ?? [],
     invoices: invoices ?? [],
     projects: projects ?? [],
     notifications: notifications ?? [],
     products: products ?? [],
-    activeSessions: activeSessions ?? [],
+    activeSessions: [],
+    dashboardSummary: {
+      unreadNotifications: unreadNotifications ?? 0,
+      productCount: productCount ?? 0,
+    },
   };
 
   return (
@@ -120,7 +110,7 @@ export default async function CustomerPortalPage({
       fullName={context.profile.full_name}
       role={context.role}
       aal={context.aal}
-      notificationCount={(notifications ?? []).filter((item) => !item.is_read).length}
+      notificationCount={unreadNotifications ?? 0}
       initialCustomerTab={initialTab}
     >
       <CustomerWorkspaceClient

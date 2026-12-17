@@ -110,7 +110,8 @@ export async function GET(request: Request) {
 
   const adminClient = createSupabaseAdminClient();
   const userId = decision.context.userId;
-  const requestedOrderId = new URL(request.url).searchParams.get("orderId");
+  const searchParams = new URL(request.url).searchParams;
+  const requestedOrderId = searchParams.get("orderId");
 
   if (requestedOrderId !== null) {
     const parsedOrderId = z.string().uuid().safeParse(requestedOrderId);
@@ -187,6 +188,239 @@ export async function GET(request: Request) {
       ),
       orderFiles: orderFiles ?? [],
       orderRatings: orderRatings ? [orderRatings] : [],
+    });
+  }
+
+  const requestedSection = searchParams.get("section");
+  if (requestedSection !== null) {
+    const section = z
+      .enum(["dashboard", "wallet", "orders", "invoices", "new-order", "profile", "settings"])
+      .safeParse(requestedSection);
+    if (!section.success) {
+      return NextResponse.json({ error: "Invalid workspace section." }, { status: 400 });
+    }
+    const pagedSections = new Set(["wallet", "orders", "invoices"]);
+    const parsedPage = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(1000)
+      .safeParse(searchParams.get("page") ?? "1");
+    if (pagedSections.has(section.data) && !parsedPage.success) {
+      return NextResponse.json({ error: "Invalid page number." }, { status: 400 });
+    }
+    const page = parsedPage.success ? parsedPage.data : 1;
+    const pageSize = 25;
+    const rangeStart = (page - 1) * pageSize;
+
+    if (section.data === "wallet") {
+      const [
+        { data: wallet, error: walletError },
+        { data: transactionRows, count: transactionCount, error: transactionsError },
+      ] = await Promise.all([
+        adminClient
+          .from("wallet_accounts")
+          .select("user_id, balance_cents")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        adminClient
+          .from("wallet_transactions")
+          .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at", { count: "exact" })
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .range(rangeStart, rangeStart + pageSize),
+      ]);
+      const queryError = walletError ?? transactionsError;
+      if (queryError) {
+        return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
+      }
+      return NextResponse.json({
+        wallet: wallet ?? { user_id: userId, balance_cents: 0 },
+        transactions: transactionRows?.slice(0, pageSize) ?? [],
+        pagination: {
+          transactions: {
+            page,
+            hasMore: (transactionRows?.length ?? 0) > pageSize,
+            total: transactionCount ?? 0,
+          },
+        },
+      });
+    }
+
+    if (section.data === "orders") {
+      const { data: orderRows, count, error } = await adminClient
+        .from("orders")
+        .select("id, amount_cents, status, service_type, created_at", { count: "exact" })
+        .eq("customer_id", userId)
+        .order("created_at", { ascending: false })
+        .range(rangeStart, rangeStart + pageSize);
+      if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 500);
+      return NextResponse.json({
+        orders: orderRows?.slice(0, pageSize) ?? [],
+        pagination: {
+          orders: {
+            page,
+            hasMore: (orderRows?.length ?? 0) > pageSize,
+            total: count ?? 0,
+          },
+        },
+      });
+    }
+
+    if (section.data === "invoices") {
+      const { data: invoiceRows, count, error } = await adminClient
+        .from("invoices")
+        .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name", { count: "exact" })
+        .eq("customer_id", userId)
+        .order("issued_at", { ascending: false })
+        .range(rangeStart, rangeStart + pageSize);
+      if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 500);
+      return NextResponse.json({
+        invoices: invoiceRows?.slice(0, pageSize) ?? [],
+        pagination: {
+          invoices: {
+            page,
+            hasMore: (invoiceRows?.length ?? 0) > pageSize,
+            total: count ?? 0,
+          },
+        },
+      });
+    }
+
+    if (section.data === "profile") {
+      const { data: profile, error } = await adminClient
+        .from("customer_profiles")
+        .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
+        .eq("user_id", userId)
+        .maybeSingle();
+      if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 500);
+      return NextResponse.json({ profile: profile ?? null });
+    }
+
+    if (section.data === "settings") {
+      const [
+        { data: profile, error: profileError },
+        { data: activeSessions, error: sessionsError },
+      ] = await Promise.all([
+        adminClient
+          .from("customer_profiles")
+          .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        adminClient
+          .from("active_sessions")
+          .select("id, device_info, ip_address, last_active_at")
+          .eq("user_id", userId)
+          .is("revoked_at", null)
+          .order("last_active_at", { ascending: false }),
+      ]);
+      const queryError = profileError ?? sessionsError;
+      if (queryError) {
+        return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
+      }
+      return NextResponse.json({
+        profile: profile ?? null,
+        activeSessions: activeSessions ?? [],
+      });
+    }
+
+    if (section.data === "new-order") {
+      const [
+        { data: wallet, error: walletError },
+        { data: products, error: productsError },
+      ] = await Promise.all([
+        adminClient
+          .from("wallet_accounts")
+          .select("user_id, balance_cents")
+          .eq("user_id", userId)
+          .maybeSingle(),
+        adminClient
+          .from("products")
+          .select("id, slug, name, description, price_cents")
+          .eq("is_published", true)
+          .order("name")
+          .limit(100),
+      ]);
+      const queryError = walletError ?? productsError;
+      if (queryError) {
+        return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
+      }
+      return NextResponse.json({
+        wallet: wallet ?? { user_id: userId, balance_cents: 0 },
+        products: products ?? [],
+      });
+    }
+
+    const [
+      { data: wallet, error: walletError },
+      { data: orders, error: ordersError },
+      { data: invoices, error: invoicesError },
+      { data: projects, error: projectsError },
+      { data: notifications, error: notificationsError },
+      { count: unreadNotifications, error: unreadNotificationsError },
+      { data: products, count: productCount, error: productsError },
+    ] = await Promise.all([
+      adminClient
+        .from("wallet_accounts")
+        .select("user_id, balance_cents")
+        .eq("user_id", userId)
+        .maybeSingle(),
+      adminClient
+        .from("orders")
+        .select("id, amount_cents, status, service_type, created_at")
+        .eq("customer_id", userId)
+        .order("created_at", { ascending: false }),
+      adminClient
+        .from("invoices")
+        .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name")
+        .eq("customer_id", userId)
+        .order("issued_at", { ascending: false }),
+      adminClient
+        .from("worker_projects")
+        .select("status")
+        .eq("customer_id", userId),
+      adminClient
+        .from("customer_notifications")
+        .select("id, title, message, kind, is_read, created_at")
+        .eq("user_id", userId)
+        .order("created_at", { ascending: false })
+        .limit(6),
+      adminClient
+        .from("customer_notifications")
+        .select("id", { count: "exact", head: true })
+        .eq("user_id", userId)
+        .eq("is_read", false),
+      adminClient
+        .from("products")
+        .select("id, slug, name, description, price_cents", { count: "exact" })
+        .eq("is_published", true)
+        .order("name")
+        .limit(3),
+    ]);
+    const queryError = [
+      walletError,
+      ordersError,
+      invoicesError,
+      projectsError,
+      notificationsError,
+      unreadNotificationsError,
+      productsError,
+    ].find((error) => error !== null);
+    if (queryError) {
+      return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
+    }
+    return NextResponse.json({
+      customerId: userId,
+      wallet: wallet ?? { user_id: userId, balance_cents: 0 },
+      orders: orders ?? [],
+      invoices: invoices ?? [],
+      projects: projects ?? [],
+      notifications: notifications ?? [],
+      products: products ?? [],
+      dashboardSummary: {
+        unreadNotifications: unreadNotifications ?? 0,
+        productCount: productCount ?? 0,
+      },
     });
   }
 

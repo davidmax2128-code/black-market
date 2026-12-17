@@ -65,8 +65,17 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
     let active = true;
     async function loadProjects() {
       try {
-        const response = await fetch("/api/portals/customer/projects");
-        const payload: unknown = await response.json();
+        const query = projectId
+          ? `?projectId=${encodeURIComponent(projectId)}`
+          : "";
+        const [response, notificationResponse] = await Promise.all([
+          fetch(`/api/portals/customer/projects${query}`),
+          fetch("/api/portals/customer/notifications"),
+        ]);
+        const [payload, notificationData] = await Promise.all([
+          response.json() as Promise<unknown>,
+          notificationResponse.json(),
+        ]);
         if (!response.ok || !isProjectList(payload)) {
           const message =
             payload &&
@@ -77,26 +86,11 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
               : "Could not load your projects.";
           throw new Error(message);
         }
-
-        const notificationResponse = await fetch("/api/portals/customer/notifications");
-        const notificationData = await notificationResponse.json();
         if (!notificationResponse.ok) {
           throw new Error(notificationData.error ?? "Could not load project notifications.");
         }
-        const details = await Promise.all(
-          payload.projects.map(async (project) => {
-            const detailResponse = await fetch(
-              `/api/portals/customer/projects/${project.id}`
-            );
-            const detail: unknown = await detailResponse.json();
-            if (!detailResponse.ok || !detail || typeof detail !== "object") {
-              throw new Error("Could not load project messages.");
-            }
-            return { ...project, ...(detail as Partial<CustomerProject>) };
-          })
-        );
         if (active) {
-          setProjects(details);
+          setProjects(payload.projects);
           setNotifications(notificationData.notifications ?? []);
         }
       } catch (cause) {
@@ -111,7 +105,7 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [projectId]);
 
   const visibleProjects = projectId
     ? projects.filter((project) => project.id === projectId)

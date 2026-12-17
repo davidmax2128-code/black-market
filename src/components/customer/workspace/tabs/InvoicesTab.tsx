@@ -7,10 +7,19 @@ import type { WorkspaceData } from "../workspace-model";
 import { EmptyState, Panel } from "../shared";
 import { useToast } from "@/components/ui/ToastProvider";
 
-export function Invoices({ data }: { data: WorkspaceData }) {
+export function Invoices({
+  data,
+  hasMore,
+  loadMore,
+}: {
+  data: WorkspaceData;
+  hasMore: boolean;
+  loadMore: () => Promise<void>;
+}) {
   const [query, setQuery] = useState("");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadMessage, setDownloadMessage] = useState("");
+  const [loadingMore, setLoadingMore] = useState(false);
   const { showToast } = useToast();
   const invoices = data.invoices.filter((invoice) =>
     `${invoice.invoice_number ?? ""} ${invoice.service_name ?? ""}`
@@ -54,8 +63,11 @@ export function Invoices({ data }: { data: WorkspaceData }) {
   return (
     <Panel title="Purchase history" className="customer-invoices">
       <div className="customer-invoice-summary">
-        <span>{data.invoices.length} invoice{data.invoices.length === 1 ? "" : "s"}</span>
-        <strong>Total billed · {money(totalCents)}</strong>
+        <span>
+          {data.pagination?.invoices?.total ?? data.invoices.length} invoice
+          {(data.pagination?.invoices?.total ?? data.invoices.length) === 1 ? "" : "s"}
+        </span>
+        <strong>Billed in loaded history · {money(totalCents)}</strong>
       </div>
       <label className="customer-field customer-invoice-search">
         <span>Search invoices</span>
@@ -126,6 +138,23 @@ export function Invoices({ data }: { data: WorkspaceData }) {
           />
         )}
       </div>
+      {hasMore && (
+        <button
+          type="button"
+          className="customer-secondary-button"
+          disabled={loadingMore}
+          onClick={async () => {
+            setLoadingMore(true);
+            try {
+              await loadMore();
+            } finally {
+              setLoadingMore(false);
+            }
+          }}
+        >
+          {loadingMore ? "Loading…" : "Load older invoices"}
+        </button>
+      )}
     </Panel>
   );
 }

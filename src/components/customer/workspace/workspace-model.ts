@@ -8,6 +8,19 @@ export type Product = {
   slug: string;
 };
 
+export type DashboardSummary = {
+  activeProjects: number;
+  completedProjects: number;
+  unreadNotifications: number;
+  productCount: number;
+};
+
+export type WorkspacePageInfo = {
+  page: number;
+  hasMore: boolean;
+  total: number;
+};
+
 export type WorkspaceData = {
   customerId: string;
   profile: RecordValue | null;
@@ -19,10 +32,15 @@ export type WorkspaceData = {
   notifications: RecordValue[];
   products: Product[];
   activeSessions: RecordValue[];
+  dashboardSummary?: Partial<DashboardSummary>;
+  pagination?: Partial<
+    Record<"transactions" | "orders" | "invoices", WorkspacePageInfo>
+  >;
 };
 
 export function getCustomerDashboardMetrics(
-  data: Pick<WorkspaceData, "orders" | "invoices" | "projects">
+  data: Pick<WorkspaceData, "orders" | "invoices" | "projects"> &
+    Pick<WorkspaceData, "dashboardSummary">
 ) {
   const completedProjectStatuses = new Set([
     "APPROVED",
@@ -65,12 +83,16 @@ export function getCustomerDashboardMetrics(
 
   return {
     totalOrders: data.orders.length,
-    activeProjects: projectStatuses.filter(
-      (status) => status && !completedProjectStatuses.has(status)
-    ).length,
-    completedProjects: projectStatuses.filter((status) =>
-      completedProjectStatuses.has(status)
-    ).length,
+    activeProjects:
+      data.dashboardSummary?.activeProjects ??
+      projectStatuses.filter(
+        (status) => status && !completedProjectStatuses.has(status)
+      ).length,
+    completedProjects:
+      data.dashboardSummary?.completedProjects ??
+      projectStatuses.filter((status) =>
+        completedProjectStatuses.has(status)
+      ).length,
     pendingPaymentCount: pendingPayments.size,
     pendingPaymentAmountCents: Array.from(pendingPayments.values()).reduce(
       (total, amount) =>

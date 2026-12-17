@@ -18,6 +18,8 @@ export function Wallet({
   upiQrCode,
   runAction,
   submitDeposit,
+  hasMoreTransactions,
+  loadMoreTransactions,
 }: {
   data: WorkspaceData;
   busy: boolean;
@@ -27,6 +29,8 @@ export function Wallet({
   upiQrCode: string | null;
   runAction: (payload: RecordValue) => Promise<unknown>;
   submitDeposit: (formData: FormData) => Promise<unknown>;
+  hasMoreTransactions: boolean;
+  loadMoreTransactions: () => Promise<void>;
 }) {
   const [depositStep, setDepositStep] = useState(1);
   const [utr, setUtr] = useState("");
@@ -36,6 +40,7 @@ export function Wallet({
   const [geminiConsent, setGeminiConsent] = useState(false);
   const [refundDialogOpen, setRefundDialogOpen] = useState(false);
   const [refundConfirmation, setRefundConfirmation] = useState("");
+  const [loadingMoreTransactions, setLoadingMoreTransactions] = useState(false);
   const refundFormRef = useRef<HTMLFormElement>(null);
   const walletHeroRef = useRef<HTMLDivElement>(null);
   const { reducedMotion, triggerHaptic } = useMotionSafe();
@@ -169,7 +174,7 @@ export function Wallet({
         <div className="customer-wallet-stats">
           <span>
             <ArrowDownLeft />
-            <small>Credits</small>
+            <small>Credits shown</small>
             <strong>
               {money(
                 credits.reduce(
@@ -189,7 +194,7 @@ export function Wallet({
           </span>
           <span>
             <ArrowUpRight />
-            <small>Debits</small>
+            <small>Debits shown</small>
             <strong>
               {money(
                 debits.reduce(
@@ -481,6 +486,23 @@ export function Wallet({
           })}
           {!data.transactions.length && (
             <EmptyState icon={History} title="No transactions" copy="Wallet activity will appear here." />
+          )}
+          {hasMoreTransactions && (
+            <button
+              type="button"
+              className="customer-secondary-button"
+              disabled={loadingMoreTransactions}
+              onClick={async () => {
+                setLoadingMoreTransactions(true);
+                try {
+                  await loadMoreTransactions();
+                } finally {
+                  setLoadingMoreTransactions(false);
+                }
+              }}
+            >
+              {loadingMoreTransactions ? "Loading…" : "Load older transactions"}
+            </button>
           )}
         </div>
       </Panel>

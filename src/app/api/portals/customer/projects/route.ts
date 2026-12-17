@@ -1,9 +1,10 @@
 import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export async function GET() {
+export async function GET(request: Request) {
   const decision = await requireApiAuth({
     portal: "CUSTOMER",
     requiredPermission: "customer:orders",
@@ -15,12 +16,25 @@ export async function GET() {
     );
   }
 
+  const requestedProjectId = new URL(request.url).searchParams.get("projectId");
+  const parsedProjectId =
+    requestedProjectId === null
+      ? null
+      : z.string().uuid().safeParse(requestedProjectId);
+  if (parsedProjectId && !parsedProjectId.success) {
+    return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
+  }
+
   const supabase = createSupabaseAdminClient();
-  const { data: projects, error } = await supabase
+  let projectQuery = supabase
     .from("worker_projects")
     .select("id, order_id, title, service_name, project_category, customer_visible_progress, customer_visible_status, status, deadline, created_at, updated_at")
     .eq("customer_id", decision.context.userId)
     .order("created_at", { ascending: false });
+  if (parsedProjectId?.success) {
+    projectQuery = projectQuery.eq("id", parsedProjectId.data);
+  }
+  const { data: projects, error } = await projectQuery;
   if (error) {
     return apiErrorResponse(error, "api/portals/customer/projects", 500);
   }
