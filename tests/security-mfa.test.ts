@@ -18,10 +18,12 @@ const mfaState = {
   verifyShouldFail: false,
   challengeShouldFail: false,
   enrollmentFriendlyNames: [] as string[],
-  factorsList: [{ id: "factor-1", status: "verified" }] as Array<{
+  factorsList: [] as Array<{
     id: string;
     status: string;
   }>,
+  factorsListError: null as { message: string } | null,
+  enrollmentChallengeCount: 0,
 };
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -43,7 +45,7 @@ vi.mock("@/lib/supabase/server", () => ({
       mfa: {
         listFactors: async () => ({
           data: { totp: mfaState.factorsList },
-          error: null,
+          error: mfaState.factorsListError,
         }),
         unenroll: async () => ({ error: null }),
         enroll: async (options: { friendlyName?: string }) => {
@@ -59,10 +61,12 @@ vi.mock("@/lib/supabase/server", () => ({
             error: null,
           };
         },
-        challenge: async () =>
-          mfaState.challengeShouldFail
+        challenge: async () => {
+          mfaState.enrollmentChallengeCount += 1;
+          return mfaState.challengeShouldFail
             ? { data: null, error: { message: "Challenge expired" } }
-            : { data: { id: "chal-1" }, error: null },
+            : { data: { id: "chal-1" }, error: null };
+        },
         verify: async () =>
           mfaState.verifyShouldFail
             ? { error: { message: "Invalid TOTP token" } }
@@ -100,7 +104,9 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
     mfaState.verifyShouldFail = false;
     mfaState.challengeShouldFail = false;
     mfaState.enrollmentFriendlyNames = [];
-    mfaState.factorsList = [{ id: "factor-1", status: "verified" }];
+    mfaState.factorsList = [];
+    mfaState.factorsListError = null;
+    mfaState.enrollmentChallengeCount = 0;
     resetRateLimitForTests();
     mfaState.db.tables.profiles.push({
       id: "staff-1",
@@ -284,7 +290,91 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
     }
   });
 
+  it("requires recent AAL2 verification before adding another verified TOTP factor", async () => {
+    mfaState.authContext = buildAuthContext({
+      role: "ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: true,
+    });
+    mfaState.factorsList = [{ id: "factor-existing", status: "verified" }];
+
+    const blockedResponse = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(blockedResponse.status).toBe(403);
+    expect(await blockedResponse.json()).toMatchObject({
+      code: "MFA_STEPUP_REQUIRED",
+    });
+    expect(mfaState.enrollmentFriendlyNames).toHaveLength(0);
+
+    mfaState.authContext = buildAuthContext({
+      role: "ADMIN",
+      aal: "aal2",
+      hasVerifiedTotpFactor: true,
+      mfaVerifiedAt: new Date().toISOString(),
+    });
+    const allowedResponse = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+    expect(allowedResponse.status).toBe(200);
+    expect(mfaState.enrollmentFriendlyNames).toHaveLength(1);
+  });
+
+  it("does not start enrollment when the existing MFA factor check fails", async () => {
+    mfaState.factorsListError = { message: "MFA service unavailable" };
+
+    const response = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "start" }),
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: "MFA_FACTOR_CHECK_FAILED",
+    });
+    expect(mfaState.enrollmentFriendlyNames).toHaveLength(0);
+  });
+
+  it("does not verify a pending factor from an AAL1 session that already has MFA", async () => {
+    mfaState.authContext = buildAuthContext({
+      role: "ADMIN",
+      aal: "aal1",
+      hasVerifiedTotpFactor: true,
+    });
+
+    const response = await enrollPost(
+      new Request("http://localhost:3000/api/auth/mfa/enroll", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "verify",
+          factorId: "factor-pending",
+          code: "123456",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.json()).toMatchObject({
+      code: "MFA_STEPUP_REQUIRED",
+    });
+    expect(mfaState.enrollmentChallengeCount).toBe(0);
+  });
+
   it("handles correct code, incorrect code, expired challenge, and missing MFA factor", async () => {
+    mfaState.factorsList = [{ id: "factor-1", status: "verified" }];
+
     // Correct code
     const okRes = await verifyPost(
       new Request("http://localhost:3000/api/auth/mfa/verify", {

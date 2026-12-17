@@ -2,6 +2,7 @@ import "server-only";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import {
   PORTAL_CONFIG,
+  ROLE_PERMISSIONS_MATRIX,
   ROLE_TO_DEFAULT_PORTAL,
   isStaffRole,
 } from "@/lib/auth/constants";
@@ -123,7 +124,10 @@ export async function resolvePostAuthFlow(
   );
 
   // Check if profile exists and check suspension
-  const [{ data: existingProfile }, { data: existingRoleRow }] =
+  const [
+    { data: existingProfile, error: profileError },
+    { data: existingRoleRow, error: roleError },
+  ] =
     await Promise.all([
       adminClient
         .from("profiles")
@@ -137,6 +141,12 @@ export async function resolvePostAuthFlow(
         .maybeSingle(),
     ]);
 
+  if (profileError) {
+    throw new Error(`Could not verify account profile: ${profileError.message}`);
+  }
+  if (roleError) {
+    throw new Error(`Could not verify account role: ${roleError.message}`);
+  }
   if (
     existingProfile &&
     (existingProfile.account_status === "SUSPENDED" ||
@@ -244,7 +254,15 @@ export async function resolvePostAuthFlow(
     };
   }
 
-  let role = existingRoleRow?.role as AppRole | undefined;
+  const roleValue = existingRoleRow?.role;
+  if (
+    roleValue !== undefined &&
+    (typeof roleValue !== "string" ||
+      !Object.prototype.hasOwnProperty.call(ROLE_PERMISSIONS_MATRIX, roleValue))
+  ) {
+    throw new Error("Account has an unsupported assigned role.");
+  }
+  let role = roleValue as AppRole | undefined;
 
   // Customers self-register; staff identities, including existing customers, require an invitation.
   if (!role && params.portal === "CUSTOMER") {
@@ -256,7 +274,7 @@ export async function resolvePostAuthFlow(
     const avatarUrl =
       (params.user.user_metadata?.avatar_url as string | undefined) ?? null;
 
-    await adminClient.from("profiles").upsert(
+    const { error: profileUpsertError } = await adminClient.from("profiles").upsert(
       {
         id: params.user.id,
         email,
@@ -270,8 +288,11 @@ export async function resolvePostAuthFlow(
       },
       { onConflict: "id" }
     );
+    if (profileUpsertError) {
+      throw new Error(`Could not provision customer profile: ${profileUpsertError.message}`);
+    }
 
-    await adminClient.from("user_roles").upsert(
+    const { error: roleUpsertError } = await adminClient.from("user_roles").upsert(
       {
         user_id: params.user.id,
         role: "CUSTOMER",
@@ -279,11 +300,21 @@ export async function resolvePostAuthFlow(
       },
       { onConflict: "user_id" }
     );
+    if (roleUpsertError) {
+      throw new Error(`Could not assign customer role: ${roleUpsertError.message}`);
+    }
 
-    await adminClient.from("customer_profiles").upsert(
+    const { error: customerProfileError } = await adminClient
+      .from("customer_profiles")
+      .upsert(
       { user_id: params.user.id },
       { onConflict: "user_id" }
     );
+    if (customerProfileError) {
+      throw new Error(
+        `Could not provision customer workspace: ${customerProfileError.message}`
+      );
+    }
 
     await recordAuditLog(adminClient, {
       actorId: params.user.id,
@@ -301,13 +332,17 @@ export async function resolvePostAuthFlow(
     (!role || role === "CUSTOMER")
   ) {
     // Staff portal: check ONLY for a valid, pending, unexpired invitation for this exact verified email
-    const { data: pendingInvite } = await adminClient
+    const { data: pendingInvite, error: inviteError } = await adminClient
       .from("staff_invitations")
       .select("id")
       .eq("email", email)
       .eq("status", "PENDING")
       .gt("expires_at", new Date().toISOString())
       .maybeSingle();
+
+    if (inviteError) {
+      throw new Error(`Could not verify staff invitation: ${inviteError.message}`);
+    }
 
     if (pendingInvite && emailConfirmed) {
       const redemption = await redeemStaffInvitation(adminClient, {

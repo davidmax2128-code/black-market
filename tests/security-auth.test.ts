@@ -3,13 +3,24 @@ import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { InMemorySupabaseMock, buildAuthContext } from "./helpers/mock-supabase";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: () => undefined,
+    set: vi.fn(),
+    delete: vi.fn(),
+  }),
+}));
 
 const mockState = {
   db: new InMemorySupabaseMock(),
   signUpResult: {
-    data: { user: { id: "cust-new-1", email: "newcust@example.com" }, session: null },
+    data: {
+      user: { id: "cust-new-1", email: "newcust@example.com" },
+      session: null as { access_token: string; refresh_token: string } | null,
+    },
     error: null as { message: string } | null,
   },
+  signOutCount: 0,
   exchangeResult: {
     data: { user: null as User | null },
     error: { message: "invalid_grant" } as { message: string } | null,
@@ -25,7 +36,10 @@ vi.mock("@/lib/supabase/server", () => ({
     auth: {
       signUp: async () => mockState.signUpResult,
       exchangeCodeForSession: async () => mockState.exchangeResult,
-      signOut: async () => ({ error: null }),
+      signOut: async () => {
+        mockState.signOutCount += 1;
+        return { error: null };
+      },
       mfa: {
         getAuthenticatorAssuranceLevel: async () => ({
           data: { currentLevel: "aal1" },
@@ -72,6 +86,8 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     process.env.SUPABASE_SERVICE_ROLE_KEY = "mock-service-role-key";
     process.env.SUPER_ADMIN_EMAIL = SUPER_ADMIN_EMAIL;
     mockState.db = new InMemorySupabaseMock();
+    mockState.signUpResult.data.session = null;
+    mockState.signOutCount = 0;
     resetRateLimitForTests();
     mockState.db.tables.profiles.push({
       id: "sa-1",
@@ -106,6 +122,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
         role: "SUPER_ADMIN",
       }),
     });
+
     const maliciousRes = await registerPost(maliciousReq);
     expect(maliciousRes.status).toBe(403);
     expect(mockState.db.tables.security_alerts.length).toBeGreaterThan(0);
@@ -142,7 +159,70 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
   });
 
+  it("registers an active custom session when email signup returns a Supabase session", async () => {
+    mockState.signUpResult.data.session = {
+      access_token: "access-token",
+      refresh_token: "refresh-token",
+    };
+
+    const response = await registerPost(
+      new Request("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "client@example.com",
+          password: "StrongPassword123!",
+          fullName: "Legitimate Client",
+          phoneNumber: "+919876543210",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(
+      mockState.db.tables.active_sessions.some(
+        (row) => row.user_id === "cust-new-1"
+      )
+    ).toBe(true);
+  });
+
+  it("signs out and fails registration when custom session insertion fails", async () => {
+    mockState.signUpResult.data.session = {
+      access_token: "access-token",
+      refresh_token: "refresh-token",
+    };
+    mockState.db.queryErrors.active_sessions = {
+      message: "session insert unavailable",
+    };
+
+    const response = await registerPost(
+      new Request("http://localhost:3000/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "client@example.com",
+          password: "StrongPassword123!",
+          fullName: "Legitimate Client",
+          phoneNumber: "+919876543210",
+        }),
+      })
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toMatchObject({
+      code: "SESSION_REGISTRATION_FAILED",
+    });
+    expect(mockState.signOutCount).toBe(1);
+    expect(mockState.db.tables.active_sessions).toHaveLength(0);
+  });
+
   it("does not overwrite an existing staff role during customer registration", async () => {
+    mockState.db.tables.profiles.push({
+      id: "cust-new-1",
+      email: "existing-staff@example.com",
+      full_name: "Existing Staff",
+      account_status: "ACTIVE",
+    });
     mockState.db.tables.user_roles.push({
       user_id: "cust-new-1",
       role: "ADMIN",
@@ -170,6 +250,30 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     expect(
       mockState.db.tables.customer_profiles.some(
         (row) => row.user_id === "cust-new-1"
+      )
+    ).toBe(false);
+  });
+
+  it("fails closed when the OAuth role lookup returns a database error", async () => {
+    mockState.db.queryErrors.user_roles = {
+      message: "role lookup unavailable",
+    };
+
+    await expect(
+      resolvePostAuthFlow(mockState.db as unknown as SupabaseClient, {
+        user: makeGoogleUser("oauth-error-1", "client@example.com"),
+        portal: "CUSTOMER",
+        authMethod: "GOOGLE_OAUTH",
+        aal: "aal1",
+        hasVerifiedTotpFactor: false,
+        ipAddress: "127.0.0.1",
+        userAgent: "Vitest",
+      })
+    ).rejects.toThrow("Could not verify account role: role lookup unavailable");
+
+    expect(
+      mockState.db.tables.user_roles.some(
+        (row) => row.user_id === "oauth-error-1"
       )
     ).toBe(false);
   });

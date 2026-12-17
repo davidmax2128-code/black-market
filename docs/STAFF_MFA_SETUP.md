@@ -9,6 +9,8 @@ Workers do not require TOTP, and customer MFA is optional.
 - Staff access is enforced by Next.js middleware and server-side guards.
 - No staff role has a "Skip MFA" option.
 - Employees cannot silently unenroll their own MFA factor; resets require Super Admin authorization at `/admin/security`.
+- Adding another TOTP factor requires recent verification with an existing
+  factor. If the existing factor is unavailable, request an authorized reset.
 
 ## TOTP staff enrollment
 

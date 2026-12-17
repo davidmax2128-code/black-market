@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { apiErrorResponse } from "@/lib/api/error-response";
 import { createSecurityAlert, recordAuditLog } from "@/lib/auth/audit";
+import { registerActiveSession } from "@/lib/auth/session";
 import { normalizePhoneNumber } from "@/lib/auth/worker-phone";
 import {
   checkRateLimit,
@@ -252,6 +253,34 @@ export async function POST(request: Request) {
     ipAddress,
     userAgent,
   });
+
+  if (data.session) {
+    try {
+      await registerActiveSession(adminClient, {
+        userId: data.user.id,
+        portal: "CUSTOMER",
+        aalLevel: "aal1",
+        ipAddress,
+        userAgent,
+      });
+    } catch (sessionError) {
+      const { error: signOutError } = await supabase.auth.signOut();
+      if (signOutError) {
+        return apiErrorResponse(
+          signOutError,
+          "api/auth/register/session-signout",
+          503,
+          "SESSION_REGISTRATION_FAILED"
+        );
+      }
+      return apiErrorResponse(
+        sessionError,
+        "api/auth/register/session",
+        503,
+        "SESSION_REGISTRATION_FAILED"
+      );
+    }
+  }
 
   return NextResponse.json({
     ok: true,
