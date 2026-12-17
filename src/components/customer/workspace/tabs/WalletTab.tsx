@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleDollarSign, History, Loader2, WalletCards } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
+import { StatusBadge } from "../StatusBadge";
 import { aiReviewStatus, date, getReceiptFileError, getTopupStepError, money, sparklinePoints, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { EmptyState, Field, Panel } from "../shared";
@@ -472,9 +473,14 @@ export function Wallet({
                 </div>
                 <div>
                   <strong>{isCredit ? "+" : "-"}{money(Number(transaction.amount_cents))}</strong>
-                  <small className="customer-transaction-status" data-status={String(transaction.status).toLowerCase()}>
-                    {text(transaction.status)}
-                  </small>
+                  <StatusBadge
+                    status={
+                      transaction.transaction_type === "REFUND" &&
+                      String(transaction.status).toUpperCase() === "COMPLETED"
+                        ? "REFUNDED"
+                        : transaction.status
+                    }
+                  />
                   {reviewStatus && (
                     <small className="customer-ai-review-status">
                       {reviewStatus}

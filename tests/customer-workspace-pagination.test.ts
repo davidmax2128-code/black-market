@@ -22,10 +22,11 @@ describe("customer workspace pagination", () => {
       allowed: true,
       context: { userId: "customer-id", role: "CUSTOMER" },
     });
-    mocks.from.mockImplementation(() => {
+    mocks.from.mockImplementation((table: string) => {
       const builder = {
         select: vi.fn(() => builder),
         eq: vi.fn(() => builder),
+        in: vi.fn(() => builder),
         order: vi.fn(() => builder),
         range: vi.fn((start: number, end: number) => {
           mocks.range(start, end);
@@ -36,10 +37,14 @@ describe("customer workspace pagination", () => {
           reject: (reason: unknown) => unknown
         ) =>
           Promise.resolve({
-            data: Array.from({ length: 26 }, (_, index) => ({
-              id: `order-${index + 1}`,
-            })),
-            count: 53,
+            data:
+              table === "orders"
+                ? Array.from({ length: 26 }, (_, index) => ({
+                    id: `order-${index + 1}`,
+                    status: "PENDING",
+                  }))
+                : [],
+            count: table === "orders" ? 53 : 0,
             error: null,
           }).then(resolve, reject),
       };

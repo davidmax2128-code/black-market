@@ -16,7 +16,10 @@ import {
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
 import { date, formatCustomerName, text } from "./workspace/workspace-model";
-import type { WorkspaceData } from "./workspace/workspace-model";
+import type {
+  WorkspaceData,
+  WorkspaceOrderFilters,
+} from "./workspace/workspace-model";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { useCustomerFinancialRealtime } from "@/lib/realtime/customerFinancialRealtime";
@@ -119,6 +122,7 @@ export function CustomerWorkspaceClient({
   const [depositAmount, setDepositAmount] = useState("");
   const [upiQrCode, setUpiQrCode] = useState<string | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const sectionRequestVersions = useRef({ orders: 0, invoices: 0 });
 
   useCustomerFinancialRealtime(initialData.customerId, {
     onWalletBalanceChange: (balanceCents) => {
@@ -128,19 +132,53 @@ export function CustomerWorkspaceClient({
       }));
     },
     onOrderStatusChange: (orderId, status) => {
-      setData((current) => ({
-        ...current,
-        orders: current.orders.map((order) =>
-          String(order.id) === orderId ? { ...order, status } : order
-        ),
-      }));
+      setData((current) => {
+        const existingOrder = current.orders.find(
+          (order) => String(order.id) === orderId
+        );
+        const activeStatuses = new Set([
+          "PENDING",
+          "PAID",
+          "IN_PROGRESS",
+          "PROCESSING",
+        ]);
+        const wasActive = activeStatuses.has(
+          String(existingOrder?.status ?? "").toUpperCase()
+        );
+        const isActive = activeStatuses.has(status.toUpperCase());
+        const activeOrderCount =
+          current.dashboardSummary?.activeOrders ??
+          current.orders.filter((order) =>
+            activeStatuses.has(String(order.status ?? "").toUpperCase())
+          ).length;
+        return {
+          ...current,
+          orders: current.orders.map((order) =>
+            String(order.id) === orderId ? { ...order, status } : order
+          ),
+          dashboardSummary: {
+            ...current.dashboardSummary,
+            activeOrders: Math.max(
+              0,
+              activeOrderCount +
+                (existingOrder
+                  ? Number(isActive) - Number(wasActive)
+                  : 0)
+            ),
+          },
+        };
+      });
     },
   });
 
   const refreshWorkspaceSection = useCallback(
     async (
       tab: CustomerWorkspaceTab,
-      options: { page?: number; append?: boolean } = {}
+      options: {
+        page?: number;
+        append?: boolean;
+        filters?: WorkspaceOrderFilters | { query: string };
+      } = {}
     ) => {
       const sectionByTab: Partial<Record<CustomerWorkspaceTab, string>> = {
         dashboard: "dashboard",
@@ -160,11 +198,22 @@ export function CustomerWorkspaceClient({
             ? tab
             : null;
       const page = options.page ?? 1;
+      const requestVersion =
+        tab === "orders" || tab === "invoices"
+          ? ++sectionRequestVersions.current[tab]
+          : null;
+      const query = new URLSearchParams({ section });
+      if (pageKey) query.set("page", String(page));
+      if (options.filters?.query.trim()) {
+        query.set("q", options.filters.query.trim());
+      }
+      if (tab === "orders" && options.filters && "status" in options.filters) {
+        query.set("status", options.filters.status);
+        query.set("sort", options.filters.sortOrder);
+      }
 
       const response = await fetch(
-        `/api/portals/customer/workspace?section=${section}${
-          pageKey ? `&page=${page}` : ""
-        }`,
+        `/api/portals/customer/workspace?${query.toString()}`,
         { cache: "no-store" }
       );
       const payload = (await response.json()) as
@@ -172,6 +221,18 @@ export function CustomerWorkspaceClient({
         | null;
       if (!response.ok || !payload || typeof payload !== "object") {
         throw new Error(payload?.error ?? "Could not refresh workspace data.");
+      }
+      const currentRequestVersion =
+        tab === "orders"
+          ? sectionRequestVersions.current.orders
+          : tab === "invoices"
+            ? sectionRequestVersions.current.invoices
+            : null;
+      if (
+        requestVersion !== null &&
+        requestVersion !== currentRequestVersion
+      ) {
+        return;
       }
       setData((current) => {
         const mergedData: WorkspaceData = {
@@ -210,8 +271,36 @@ export function CustomerWorkspaceClient({
     []
   );
 
+  const refreshOrders = useCallback(
+    async (filters: WorkspaceOrderFilters) => {
+      try {
+        await refreshWorkspaceSection("orders", { filters });
+      } catch (error) {
+        showToast(
+          error instanceof Error ? error.message : "Could not load orders.",
+          "error"
+        );
+      }
+    },
+    [refreshWorkspaceSection, showToast]
+  );
+  const refreshInvoices = useCallback(
+    async (query: string) => {
+      try {
+        await refreshWorkspaceSection("invoices", { filters: { query } });
+      } catch (error) {
+        showToast(
+          error instanceof Error ? error.message : "Could not load invoices.",
+          "error"
+        );
+      }
+    },
+    [refreshWorkspaceSection, showToast]
+  );
+
   async function loadMoreWorkspaceSection(
-    tab: "wallet" | "orders" | "invoices"
+    tab: "wallet" | "orders" | "invoices",
+    filters?: WorkspaceOrderFilters | { query: string }
   ) {
     const pageKey = tab === "wallet" ? "transactions" : tab;
     const pageInfo = data.pagination?.[pageKey];
@@ -220,6 +309,7 @@ export function CustomerWorkspaceClient({
       await refreshWorkspaceSection(tab, {
         page: pageInfo.page + 1,
         append: true,
+        filters,
       });
     } catch (error) {
       showToast(
@@ -780,7 +870,23 @@ export function CustomerWorkspaceClient({
               busy={busy}
               runAction={runAction}
               hasMoreOrders={data.pagination?.orders?.hasMore ?? false}
-              loadMoreOrders={() => loadMoreWorkspaceSection("orders")}
+              loadMoreOrders={(filters) =>
+                loadMoreWorkspaceSection("orders", filters)
+              }
+              onFiltersChange={refreshOrders}
+              onRetryOrder={(order) => {
+                const product = data.products.find(
+                  (item) => item.slug === String(order.service_type)
+                );
+                if (product) {
+                  setSelectedProductId(product.id);
+                  setServiceType(product.slug);
+                }
+                setServiceDetails({});
+                setQuantity("");
+                selectTab("new-order");
+              }}
+              onContactSupport={() => selectTab("support")}
             />
           )}
 
@@ -790,7 +896,10 @@ export function CustomerWorkspaceClient({
             <Invoices
               data={data}
               hasMore={data.pagination?.invoices?.hasMore ?? false}
-              loadMore={() => loadMoreWorkspaceSection("invoices")}
+              loadMore={(query) =>
+                loadMoreWorkspaceSection("invoices", { query })
+              }
+              onSearchChange={refreshInvoices}
             />
           )}
 

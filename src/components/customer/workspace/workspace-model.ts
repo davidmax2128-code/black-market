@@ -9,16 +9,119 @@ export type Product = {
 };
 
 export type DashboardSummary = {
+  totalOrders: number;
+  activeOrders: number;
   activeProjects: number;
   completedProjects: number;
   unreadNotifications: number;
   productCount: number;
 };
 
+export type CustomerStatusKind =
+  | "pending"
+  | "processing"
+  | "paid"
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "refunded"
+  | "unknown";
+
+const customerStatusLabels: Record<Exclude<CustomerStatusKind, "unknown">, string> = {
+  pending: "Pending",
+  processing: "Processing",
+  paid: "Paid",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  refunded: "Refunded",
+};
+
+function normalizeCustomerStatus(value: unknown) {
+  return String(value ?? "")
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, "_");
+}
+
+export function getCustomerStatusPresentation(value: unknown) {
+  const status = normalizeCustomerStatus(value);
+  const kind: CustomerStatusKind =
+    ["PENDING", "ISSUED", "CREATED", "AUTHORIZED"].includes(status)
+      ? "pending"
+      : ["IN_PROGRESS", "PROCESSING", "IN_REVIEW", "UNDER_REVIEW"].includes(status)
+        ? "processing"
+        : ["PAID", "CAPTURED"].includes(status)
+          ? "paid"
+          : ["COMPLETED", "DELIVERED", "CLOSED"].includes(status)
+            ? "completed"
+            : ["FAILED", "REJECTED"].includes(status)
+              ? "failed"
+              : ["CANCELLED", "CANCELED", "VOID"].includes(status)
+                ? "cancelled"
+                : status === "REFUNDED"
+                  ? "refunded"
+                  : "unknown";
+  const fallbackLabel = status
+    ? status
+        .toLowerCase()
+        .split("_")
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ")
+    : "Unknown";
+  return {
+    kind,
+    label:
+      kind === "unknown"
+        ? fallbackLabel
+        : customerStatusLabels[kind],
+  };
+}
+
+export function getCustomerOrderStatus(order: RecordValue) {
+  const orderStatus = normalizeCustomerStatus(order.status);
+  const paymentStatus = normalizeCustomerStatus(order.payment_status);
+  if (["CANCELLED", "CANCELED"].includes(orderStatus)) return "CANCELLED";
+  if (orderStatus === "REFUNDED" || paymentStatus === "REFUNDED") {
+    return "REFUNDED";
+  }
+  if (["COMPLETED", "DELIVERED", "CLOSED"].includes(orderStatus)) {
+    return "COMPLETED";
+  }
+  if (["IN_PROGRESS", "PROCESSING"].includes(orderStatus)) {
+    return "PROCESSING";
+  }
+  if (["FAILED", "REJECTED"].includes(orderStatus) || paymentStatus === "FAILED") {
+    return "FAILED";
+  }
+  if (["PAID", "CAPTURED"].includes(orderStatus) || paymentStatus === "CAPTURED") {
+    return "PAID";
+  }
+  return orderStatus || paymentStatus || "PENDING";
+}
+
+export function getCustomerInvoiceStatus(invoice: RecordValue) {
+  const invoiceStatus = normalizeCustomerStatus(invoice.status);
+  const paymentStatus = normalizeCustomerStatus(invoice.payment_status);
+  if (invoiceStatus === "REFUNDED" || paymentStatus === "REFUNDED") {
+    return "REFUNDED";
+  }
+  if (invoiceStatus === "VOID") return "CANCELLED";
+  if (paymentStatus === "FAILED") return "FAILED";
+  if (invoiceStatus === "PAID" || paymentStatus === "CAPTURED") return "PAID";
+  return invoiceStatus || paymentStatus || "PENDING";
+}
+
 export type WorkspacePageInfo = {
   page: number;
   hasMore: boolean;
   total: number;
+};
+
+export type WorkspaceOrderFilters = {
+  query: string;
+  status: string;
+  sortOrder: "newest" | "oldest";
 };
 
 export type WorkspaceData = {
@@ -42,6 +145,15 @@ export function getCustomerDashboardMetrics(
   data: Pick<WorkspaceData, "orders" | "invoices" | "projects"> &
     Pick<WorkspaceData, "dashboardSummary">
 ) {
+  const activeOrderStatuses = new Set([
+    "PENDING",
+    "PAID",
+    "IN_PROGRESS",
+    "PROCESSING",
+  ]);
+  const activeOrders = data.orders.filter((order) =>
+    activeOrderStatuses.has(String(order.status ?? "").toUpperCase())
+  ).length;
   const completedProjectStatuses = new Set([
     "APPROVED",
     "CLOSED",
@@ -82,7 +194,8 @@ export function getCustomerDashboardMetrics(
   }
 
   return {
-    totalOrders: data.orders.length,
+    totalOrders: data.dashboardSummary?.totalOrders ?? data.orders.length,
+    activeOrders: data.dashboardSummary?.activeOrders ?? activeOrders,
     activeProjects:
       data.dashboardSummary?.activeProjects ??
       projectStatuses.filter(
@@ -218,7 +331,8 @@ export function money(cents: number) {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
   }).format(cents / 100);
 }
 

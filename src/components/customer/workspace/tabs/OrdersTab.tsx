@@ -4,8 +4,20 @@ import React, { useEffect, useRef, useState } from "react";
 import { ChevronRight, Download, FileText, LoaderCircle, MessageCircle, Package, SlidersHorizontal, Star } from "lucide-react";
 import { motion } from "framer-motion";
 import { Dialog } from "@/components/ui/Dialog";
-import { date, money, shortId, text } from "../workspace-model";
-import type { RecordValue, WorkspaceData } from "../workspace-model";
+import {
+  date,
+  getCustomerOrderStatus,
+  getCustomerStatusPresentation,
+  money,
+  shortId,
+  text,
+} from "../workspace-model";
+import type {
+  RecordValue,
+  WorkspaceData,
+  WorkspaceOrderFilters,
+} from "../workspace-model";
+import { StatusBadge } from "../StatusBadge";
 import { EmptyState, Panel, Textarea } from "../shared";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 
@@ -18,6 +30,9 @@ export function Orders({
   runAction,
   hasMoreOrders,
   loadMoreOrders,
+  onFiltersChange,
+  onRetryOrder,
+  onContactSupport,
 }: {
   data: WorkspaceData;
   selectedOrderId?: string;
@@ -26,7 +41,10 @@ export function Orders({
   busy: boolean;
   runAction: (payload: RecordValue) => Promise<unknown>;
   hasMoreOrders: boolean;
-  loadMoreOrders: () => Promise<void>;
+  loadMoreOrders: (filters: WorkspaceOrderFilters) => Promise<void>;
+  onFiltersChange: (filters: WorkspaceOrderFilters) => Promise<void>;
+  onRetryOrder: (order: RecordValue) => void;
+  onContactSupport: () => void;
 }) {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -44,9 +62,21 @@ export function Orders({
   } | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
+  const filtersInitialized = useRef(false);
   const selectedOrder = data.orders.find(
     (order) => String(order.id) === selectedOrderId
   );
+
+  useEffect(() => {
+    if (!filtersInitialized.current) {
+      filtersInitialized.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void onFiltersChange({ query, status: statusFilter, sortOrder });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [onFiltersChange, query, sortOrder, statusFilter]);
 
   useEffect(() => {
     if (!selectedOrderId) {
@@ -114,7 +144,7 @@ export function Orders({
           .includes(query.trim().toLowerCase());
       const matchesStatus =
         statusFilter === "ALL" ||
-        String(order.status).toUpperCase() === statusFilter;
+        getCustomerOrderStatus(order) === statusFilter;
       return matchesQuery && matchesStatus;
     })
     .sort((left, right) => {
@@ -142,7 +172,7 @@ export function Orders({
                 setQuery(event.target.value);
                 setPage(1);
               }}
-              placeholder="Service or order ID"
+              placeholder="Service or complete order ID"
             />
           </label>
           <label className="customer-field customer-order-filter-option">
@@ -152,8 +182,18 @@ export function Orders({
               setPage(1);
             }}>
               <option value="ALL">All statuses</option>
-              {Array.from(new Set(data.orders.map((order) => String(order.status).toUpperCase()))).map((status) => (
-                <option key={status} value={status}>{status.replaceAll("_", " ")}</option>
+              {[
+                "PENDING",
+                "PROCESSING",
+                "PAID",
+                "COMPLETED",
+                "FAILED",
+                "CANCELLED",
+                "REFUNDED",
+              ].map((status) => (
+                <option key={status} value={status}>
+                  {getCustomerStatusPresentation(status).label}
+                </option>
               ))}
             </select>
           </label>
@@ -194,8 +234,18 @@ export function Orders({
                 setPage(1);
               }}>
                 <option value="ALL">All statuses</option>
-                {Array.from(new Set(data.orders.map((order) => String(order.status).toUpperCase()))).map((status) => (
-                  <option key={status} value={status}>{status.replaceAll("_", " ")}</option>
+                {[
+                  "PENDING",
+                  "PROCESSING",
+                  "PAID",
+                  "COMPLETED",
+                  "FAILED",
+                  "CANCELLED",
+                  "REFUNDED",
+                ].map((status) => (
+                  <option key={status} value={status}>
+                    {getCustomerStatusPresentation(status).label}
+                  </option>
                 ))}
               </select>
             </label>
@@ -235,9 +285,7 @@ export function Orders({
             </div>
             <div>
               <strong>{money(Number(order.amount_cents))}</strong>
-              <small className="customer-transaction-status" data-status={String(order.status).toLowerCase()}>
-                {text(order.status)}
-              </small>
+              <StatusBadge status={getCustomerOrderStatus(order)} />
             </div>
             <ChevronRight />
           </button>
@@ -265,7 +313,11 @@ export function Orders({
             onClick={async () => {
               setLoadingMoreOrders(true);
               try {
-                await loadMoreOrders();
+                await loadMoreOrders({
+                  query,
+                  status: statusFilter,
+                  sortOrder,
+                });
               } finally {
                 setLoadingMoreOrders(false);
               }
@@ -307,6 +359,8 @@ export function Orders({
               rating={orderDetails.orderRatings[0]}
               busy={busy}
               runAction={runAction}
+              onRetryOrder={() => onRetryOrder(selectedOrder)}
+              onContactSupport={onContactSupport}
             />
           ) : (
             <p role="status">Loading order details…</p>
@@ -327,6 +381,8 @@ export function OrderDetails({
   rating,
   busy,
   runAction,
+  onRetryOrder,
+  onContactSupport,
 }: {
   order: RecordValue;
   history: RecordValue[];
@@ -335,6 +391,8 @@ export function OrderDetails({
   rating?: RecordValue;
   busy: boolean;
   runAction: (payload: RecordValue) => Promise<unknown>;
+  onRetryOrder: () => void;
+  onContactSupport: () => void;
 }) {
   const [revisionDialogOpen, setRevisionDialogOpen] = useState(false);
   const [revisionMessage, setRevisionMessage] = useState("");
@@ -343,6 +401,15 @@ export function OrderDetails({
   );
   const messageListRef = useRef<HTMLDivElement>(null);
   const { reducedMotion } = useMotionSafe();
+  const orderStatus = getCustomerOrderStatus(order);
+  const orderStatusKind = getCustomerStatusPresentation(orderStatus).kind;
+  const outcomeHistory = [...history]
+    .reverse()
+    .find((item) =>
+      orderStatusKind === "failed"
+        ? ["FAILED", "REJECTED"].includes(String(item.status).toUpperCase())
+        : ["CANCELLED", "CANCELED"].includes(String(item.status).toUpperCase())
+    );
 
   useEffect(() => {
     setRatingValue(normalizeRating(rating?.rating));
@@ -365,14 +432,60 @@ export function OrderDetails({
           <h3>{text(order.service_type, "Service order")}</h3>
           <p>{date(order.created_at, true)}</p>
         </div>
-        <span>{text(order.status)}</span>
+        <StatusBadge status={orderStatus} />
       </div>
 
       <div className="customer-order-metrics">
         <span><small>Amount</small><strong>{money(Number(order.amount_cents))}</strong></span>
-        <span><small>Progress</small><strong>{text(order.status)}</strong></span>
-        <span><small>Payment</small><strong>{text(order.status) === "PENDING" ? "Pending" : "Paid"}</strong></span>
+        <span><small>Order status</small><StatusBadge status={orderStatus} /></span>
+        <span>
+          <small>Payment</small>
+          <StatusBadge status={order.payment_status ?? order.status} />
+        </span>
       </div>
+
+      {orderStatusKind === "failed" && (
+        <div className="customer-order-outcome" role="status">
+          <StatusBadge status={orderStatus} />
+          <p>
+            {text(
+              outcomeHistory?.note,
+              "The payment could not be completed."
+            )}
+          </p>
+          <p>Next step: create a new order and try again.</p>
+          <button
+            type="button"
+            className="customer-primary-button"
+            onClick={onRetryOrder}
+          >
+            Create a replacement order
+          </button>
+        </div>
+      )}
+      {orderStatusKind === "cancelled" && (
+        <div className="customer-order-outcome" role="status">
+          <StatusBadge status={orderStatus} />
+          <p>
+            {text(outcomeHistory?.note, "This order was cancelled.")}
+          </p>
+          <p>Next step: contact support if you need help with this order.</p>
+          <button
+            type="button"
+            className="customer-secondary-button"
+            onClick={onContactSupport}
+          >
+            Contact support
+          </button>
+        </div>
+      )}
+      {orderStatusKind === "refunded" && (
+        <p className="customer-order-refund">
+          Refunded {money(Number(order.refund_amount_cents ?? order.amount_cents))}
+          {" · "}
+          {date(order.refunded_at ?? order.updated_at)}
+        </p>
+      )}
 
       <div className="customer-order-sections">
         <section>
@@ -382,7 +495,7 @@ export function OrderDetails({
               <div key={String(item.id)}>
                 <span />
                 <div>
-                  <strong>{text(item.status)}</strong>
+                  <StatusBadge status={item.status} />
                   <p>{text(item.note)}</p>
                   <small>{date(item.created_at, true)}</small>
                 </div>

@@ -13,12 +13,22 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
+  WalletCards,
 } from "lucide-react";
 import { CustomerPortalScene } from "@/components/customer/CustomerPortalScene";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
-import { getCustomerDashboardMetrics, date, money, shortId, text } from "../workspace-model";
+import {
+  getCustomerDashboardMetrics,
+  getCustomerInvoiceStatus,
+  getCustomerOrderStatus,
+  date,
+  money,
+  shortId,
+  text,
+} from "../workspace-model";
 import type { Product, WorkspaceData } from "../workspace-model";
+import { StatusBadge } from "../StatusBadge";
 import type { CustomerWorkspaceTab } from "@/lib/customer/navigation";
 
 export function Dashboard({
@@ -39,15 +49,23 @@ export function Dashboard({
 
   return (
     <div className="customer-dashboard">
-      <section className="customer-dashboard-stats" aria-label="Workspace overview">
-        <DashboardStat label="Total orders" value={metrics.totalOrders} />
+      <section className="customer-dashboard-wallet-card" aria-label="Wallet balance">
+        <div>
+          <p className="customer-eyebrow">Primary balance</p>
+          <h2>Wallet balance</h2>
+          <strong>{money(Number(data.wallet.balance_cents ?? 0))}</strong>
+          <p>Available for your next order.</p>
+        </div>
+        <button type="button" onClick={() => onOpenTab("wallet")}>
+          <WalletCards aria-hidden="true" />
+          Manage wallet
+          <ArrowRight aria-hidden="true" />
+        </button>
+      </section>
+
+      <section className="customer-dashboard-stats" aria-label="Active work">
+        <DashboardStat label="Active orders" value={metrics.activeOrders} />
         <DashboardStat label="Active projects" value={metrics.activeProjects} />
-        <DashboardStat label="Completed projects" value={metrics.completedProjects} />
-        <DashboardStat
-          label="Pending payments"
-          value={metrics.pendingPaymentCount}
-          detail={money(metrics.pendingPaymentAmountCents)}
-        />
       </section>
 
       <section className="customer-ambient-panel">
@@ -97,9 +115,7 @@ export function Dashboard({
             <h2 id="customer-order-pipeline-title">Your work, in motion.</h2>
           </div>
           {latestOrder ? (
-            <span className="customer-pipeline-current-status">
-              {text(latestOrder.status, "Order received")}
-            </span>
+            <StatusBadge status={getCustomerOrderStatus(latestOrder)} />
           ) : (
             <button type="button" onClick={() => onOpenProduct(data.products[0])} disabled={!data.products.length}>
               Start your first order <ArrowRight />
@@ -163,9 +179,7 @@ export function Dashboard({
                     </span>
                     <span>
                       <strong>{money(Number(order.amount_cents ?? 0))}</strong>
-                      <small className="customer-transaction-status" data-status={String(order.status ?? "").toLowerCase()}>
-                        {text(order.status)}
-                      </small>
+                      <StatusBadge status={getCustomerOrderStatus(order)} />
                     </span>
                     <ChevronRight aria-hidden="true" />
                   </button>
@@ -198,9 +212,17 @@ export function Dashboard({
                   </span>
                   <span>
                     <strong>{money(Number(invoice.amount_cents ?? 0))}</strong>
-                    <small className="customer-transaction-status" data-status={String(invoice.status ?? "issued").toLowerCase()}>
-                      {text(invoice.status, "Issued")}
-                    </small>
+                    <StatusBadge status={getCustomerInvoiceStatus(invoice)} />
+                    {getCustomerInvoiceStatus(invoice) === "REFUNDED" && (
+                      <small>
+                        Refunded{" "}
+                        {money(Number(invoice.refund_amount_cents ?? invoice.amount_cents))}
+                        {" · "}
+                        {invoice.refunded_at
+                          ? date(invoice.refunded_at)
+                          : "Refund date unavailable"}
+                      </small>
+                    )}
                   </span>
                 </li>
               ))}

@@ -5,6 +5,10 @@ import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import {
+  attachCustomerPaymentDisplay,
+  getCustomerPaymentDisplayByOrder,
+} from "@/lib/customer/payment-display";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({
@@ -248,15 +252,96 @@ export async function GET(request: Request) {
     }
 
     if (section.data === "orders") {
-      const { data: orderRows, count, error } = await adminClient
+      const parsedStatus = z
+        .enum([
+          "ALL",
+          "PENDING",
+          "PROCESSING",
+          "PAID",
+          "COMPLETED",
+          "FAILED",
+          "CANCELLED",
+          "REFUNDED",
+        ])
+        .safeParse(searchParams.get("status") ?? "ALL");
+      const parsedSort = z
+        .enum(["newest", "oldest"])
+        .safeParse(searchParams.get("sort") ?? "newest");
+      const orderSearch = (searchParams.get("q") ?? "").trim();
+      if (!parsedStatus.success || !parsedSort.success || orderSearch.length > 100) {
+        return NextResponse.json({ error: "Invalid order filters." }, { status: 400 });
+      }
+
+      let failedOrderIds: string[] | null = null;
+      if (parsedStatus.data === "FAILED") {
+        const { data: failedPayments, error: paymentError } = await adminClient
+          .from("customer_payments")
+          .select("order_id")
+          .eq("customer_id", userId)
+          .eq("status", "FAILED");
+        if (paymentError) {
+          return apiErrorResponse(
+            paymentError,
+            "api/portals/customer/workspace",
+            500
+          );
+        }
+        failedOrderIds = [
+          ...new Set((failedPayments ?? []).map((payment) => payment.order_id)),
+        ];
+        if (!failedOrderIds.length) {
+          return NextResponse.json({
+            orders: [],
+            pagination: {
+              orders: { page, hasMore: false, total: 0 },
+            },
+          });
+        }
+      }
+
+      let orderQuery = adminClient
         .from("orders")
-        .select("id, amount_cents, status, service_type, created_at", { count: "exact" })
-        .eq("customer_id", userId)
-        .order("created_at", { ascending: false })
+        .select("id, amount_cents, status, service_type, created_at, updated_at", { count: "exact" })
+        .eq("customer_id", userId);
+      if (orderSearch) {
+        const orderIdSearch = z.string().uuid().safeParse(orderSearch);
+        orderQuery = orderIdSearch.success
+          ? orderQuery.eq("id", orderIdSearch.data)
+          : orderQuery.ilike("service_type", `%${orderSearch}%`);
+      }
+      if (parsedStatus.data === "FAILED" && failedOrderIds) {
+        orderQuery = orderQuery.in("id", failedOrderIds);
+      } else if (parsedStatus.data === "PROCESSING") {
+        orderQuery = orderQuery.in("status", ["IN_PROGRESS", "PROCESSING"]);
+      } else if (parsedStatus.data !== "ALL") {
+        orderQuery = orderQuery.eq("status", parsedStatus.data);
+      }
+      const {
+        data: orderRows,
+        count,
+        error,
+      } = await orderQuery
+        .order("created_at", { ascending: parsedSort.data === "oldest" })
         .range(rangeStart, rangeStart + pageSize);
       if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 500);
+      const pageOrders = orderRows?.slice(0, pageSize) ?? [];
+      const paymentDisplay = await getCustomerPaymentDisplayByOrder(
+        adminClient,
+        userId,
+        pageOrders.map((order) => String(order.id))
+      );
+      if (paymentDisplay.error) {
+        return apiErrorResponse(
+          paymentDisplay.error,
+          "api/portals/customer/workspace",
+          500
+        );
+      }
       return NextResponse.json({
-        orders: orderRows?.slice(0, pageSize) ?? [],
+        orders: attachCustomerPaymentDisplay(
+          pageOrders,
+          paymentDisplay.details
+        ),
         pagination: {
           orders: {
             page,
@@ -268,15 +353,53 @@ export async function GET(request: Request) {
     }
 
     if (section.data === "invoices") {
-      const { data: invoiceRows, count, error } = await adminClient
+      const rawInvoiceSearch = (searchParams.get("q") ?? "").trim();
+      if (rawInvoiceSearch.length > 100) {
+        return NextResponse.json({ error: "Invoice search is too long." }, { status: 400 });
+      }
+      const invoiceSearch = rawInvoiceSearch
+        .replace(/[^\p{L}\p{N}\s._-]/gu, "")
+        .trim();
+      if (rawInvoiceSearch && !invoiceSearch) {
+        return NextResponse.json({
+          invoices: [],
+          pagination: {
+            invoices: { page, hasMore: false, total: 0 },
+          },
+        });
+      }
+      let invoiceQuery = adminClient
         .from("invoices")
         .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name", { count: "exact" })
-        .eq("customer_id", userId)
+        .eq("customer_id", userId);
+      if (invoiceSearch) {
+        invoiceQuery = invoiceQuery.or(
+          `invoice_number.ilike.%${invoiceSearch}%,service_name.ilike.%${invoiceSearch}%`
+        );
+      }
+      const { data: invoiceRows, count, error } = await invoiceQuery
         .order("issued_at", { ascending: false })
         .range(rangeStart, rangeStart + pageSize);
       if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 500);
+      const pageInvoices = invoiceRows?.slice(0, pageSize) ?? [];
+      const paymentDisplay = await getCustomerPaymentDisplayByOrder(
+        adminClient,
+        userId,
+        pageInvoices.map((invoice) => String(invoice.order_id))
+      );
+      if (paymentDisplay.error) {
+        return apiErrorResponse(
+          paymentDisplay.error,
+          "api/portals/customer/workspace",
+          500
+        );
+      }
       return NextResponse.json({
-        invoices: invoiceRows?.slice(0, pageSize) ?? [],
+        invoices: attachCustomerPaymentDisplay(
+          pageInvoices,
+          paymentDisplay.details,
+          "order_id"
+        ),
         pagination: {
           invoices: {
             page,
@@ -353,7 +476,8 @@ export async function GET(request: Request) {
 
     const [
       { data: wallet, error: walletError },
-      { data: orders, error: ordersError },
+      { data: orders, count: totalOrders, error: ordersError },
+      { count: activeOrders, error: activeOrdersError },
       { data: invoices, error: invoicesError },
       { data: projects, error: projectsError },
       { data: notifications, error: notificationsError },
@@ -367,14 +491,21 @@ export async function GET(request: Request) {
         .maybeSingle(),
       adminClient
         .from("orders")
-        .select("id, amount_cents, status, service_type, created_at")
+        .select("id, amount_cents, status, service_type, created_at, updated_at", { count: "exact" })
         .eq("customer_id", userId)
-        .order("created_at", { ascending: false }),
+        .order("created_at", { ascending: false })
+        .limit(5),
+      adminClient
+        .from("orders")
+        .select("id", { count: "exact", head: true })
+        .eq("customer_id", userId)
+        .in("status", ["PENDING", "PAID", "IN_PROGRESS"]),
       adminClient
         .from("invoices")
         .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name")
         .eq("customer_id", userId)
-        .order("issued_at", { ascending: false }),
+        .order("issued_at", { ascending: false })
+        .limit(3),
       adminClient
         .from("worker_projects")
         .select("status")
@@ -400,6 +531,7 @@ export async function GET(request: Request) {
     const queryError = [
       walletError,
       ordersError,
+      activeOrdersError,
       invoicesError,
       projectsError,
       notificationsError,
@@ -409,15 +541,36 @@ export async function GET(request: Request) {
     if (queryError) {
       return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
     }
+    const paymentDisplay = await getCustomerPaymentDisplayByOrder(
+      adminClient,
+      userId,
+      [
+        ...(orders ?? []).map((order) => String(order.id)),
+        ...(invoices ?? []).map((invoice) => String(invoice.order_id)),
+      ]
+    );
+    if (paymentDisplay.error) {
+      return apiErrorResponse(
+        paymentDisplay.error,
+        "api/portals/customer/workspace",
+        500
+      );
+    }
     return NextResponse.json({
       customerId: userId,
       wallet: wallet ?? { user_id: userId, balance_cents: 0 },
-      orders: orders ?? [],
-      invoices: invoices ?? [],
+      orders: attachCustomerPaymentDisplay(orders ?? [], paymentDisplay.details),
+      invoices: attachCustomerPaymentDisplay(
+        invoices ?? [],
+        paymentDisplay.details,
+        "order_id"
+      ),
       projects: projects ?? [],
       notifications: notifications ?? [],
       products: products ?? [],
       dashboardSummary: {
+        totalOrders: totalOrders ?? 0,
+        activeOrders: activeOrders ?? 0,
         unreadNotifications: unreadNotifications ?? 0,
         productCount: productCount ?? 0,
       },

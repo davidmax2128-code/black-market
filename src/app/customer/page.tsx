@@ -7,6 +7,10 @@ import {
   isCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
+import {
+  attachCustomerPaymentDisplay,
+  getCustomerPaymentDisplayByOrder,
+} from "@/lib/customer/payment-display";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +30,8 @@ export default async function CustomerPortalPage({
 
   const [
     { data: wallet, error: walletError },
-    { data: orders, error: ordersError },
+    { data: orders, count: totalOrders, error: ordersError },
+    { count: activeOrders, error: activeOrdersError },
     { data: invoices, error: invoicesError },
     { data: projects, error: projectsError },
     { data: notifications, error: notificationsError },
@@ -40,14 +45,21 @@ export default async function CustomerPortalPage({
       .single(),
     adminClient
       .from("orders")
-      .select("id, amount_cents, status, service_type, created_at")
+      .select("id, amount_cents, status, service_type, created_at, updated_at", { count: "exact" })
       .eq("customer_id", userId)
-      .order("created_at", { ascending: false }),
+      .order("created_at", { ascending: false })
+      .limit(5),
+    adminClient
+      .from("orders")
+      .select("id", { count: "exact", head: true })
+      .eq("customer_id", userId)
+      .in("status", ["PENDING", "PAID", "IN_PROGRESS"]),
     adminClient
       .from("invoices")
       .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name")
       .eq("customer_id", userId)
-      .order("issued_at", { ascending: false }),
+      .order("issued_at", { ascending: false })
+      .limit(3),
     adminClient
       .from("worker_projects")
       .select("status")
@@ -74,6 +86,7 @@ export default async function CustomerPortalPage({
   const queryError = [
     walletError,
     ordersError,
+    activeOrdersError,
     invoicesError,
     projectsError,
     notificationsError,
@@ -85,18 +98,40 @@ export default async function CustomerPortalPage({
     throw new Error("Could not load the customer workspace. Please try again.");
   }
 
+  const paymentDisplay = await getCustomerPaymentDisplayByOrder(
+    adminClient,
+    userId,
+    [
+      ...(orders ?? []).map((order) => String(order.id)),
+      ...(invoices ?? []).map((invoice) => String(invoice.order_id)),
+    ]
+  );
+  if (paymentDisplay.error) {
+    console.error(
+      "Could not load customer payment status.",
+      paymentDisplay.error
+    );
+    throw new Error("Could not load the customer workspace. Please try again.");
+  }
+
   const initialData = {
     customerId: userId,
     profile: null,
     wallet: wallet ?? { user_id: userId, balance_cents: 0 },
     transactions: [],
-    orders: orders ?? [],
-    invoices: invoices ?? [],
+    orders: attachCustomerPaymentDisplay(orders ?? [], paymentDisplay.details),
+    invoices: attachCustomerPaymentDisplay(
+      invoices ?? [],
+      paymentDisplay.details,
+      "order_id"
+    ),
     projects: projects ?? [],
     notifications: notifications ?? [],
     products: products ?? [],
     activeSessions: [],
     dashboardSummary: {
+      totalOrders: totalOrders ?? 0,
+      activeOrders: activeOrders ?? 0,
       unreadNotifications: unreadNotifications ?? 0,
       productCount: productCount ?? 0,
     },

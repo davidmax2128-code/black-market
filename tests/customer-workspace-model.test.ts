@@ -2,9 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   formatCustomerName,
   getCustomerDashboardMetrics,
+  getCustomerInvoiceStatus,
+  getCustomerOrderStatus,
+  getCustomerStatusPresentation,
   getMissingOrderRequirements,
   getReceiptFileError,
   getTopupStepError,
+  money,
   sparklinePoints,
 } from "@/components/customer/workspace/workspace-model";
 
@@ -39,10 +43,51 @@ describe("customer workspace form helpers", () => {
       })
     ).toEqual({
       totalOrders: 3,
+      activeOrders: 3,
       activeProjects: 1,
       completedProjects: 2,
       pendingPaymentCount: 2,
       pendingPaymentAmountCents: 13500,
+    });
+
+  });
+
+  it("uses dashboard summary counts and formats Indian rupees to two decimals", () => {
+    expect(
+      getCustomerDashboardMetrics({
+        orders: [{ id: "recent-order", status: "PENDING" }],
+        invoices: [],
+        projects: [],
+        dashboardSummary: {
+          totalOrders: 42,
+          activeOrders: 7,
+          activeProjects: 3,
+          completedProjects: 9,
+        },
+      })
+    ).toMatchObject({
+      totalOrders: 42,
+      activeOrders: 7,
+      activeProjects: 3,
+      completedProjects: 9,
+    });
+    expect(money(12500000)).toBe("₹1,25,000.00");
+  });
+
+  it("normalizes order and payment states into explicit customer labels", () => {
+    expect(
+      getCustomerOrderStatus({
+        status: "PENDING",
+        payment_status: "FAILED",
+      })
+    ).toBe("FAILED");
+    expect(getCustomerOrderStatus({ status: "IN_PROGRESS" })).toBe("PROCESSING");
+    expect(
+      getCustomerInvoiceStatus({ status: "ISSUED", payment_status: "FAILED" })
+    ).toBe("FAILED");
+    expect(getCustomerStatusPresentation("REFUNDED")).toEqual({
+      kind: "refunded",
+      label: "Refunded",
     });
   });
 

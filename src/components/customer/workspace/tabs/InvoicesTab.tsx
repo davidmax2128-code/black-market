@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, FileText, LoaderCircle, ReceiptText } from "lucide-react";
-import { date, money, shortId, text } from "../workspace-model";
+import {
+  date,
+  getCustomerInvoiceStatus,
+  money,
+  shortId,
+  text,
+} from "../workspace-model";
 import type { WorkspaceData } from "../workspace-model";
+import { StatusBadge } from "../StatusBadge";
 import { EmptyState, Panel } from "../shared";
 import { useToast } from "@/components/ui/ToastProvider";
 
@@ -11,15 +18,18 @@ export function Invoices({
   data,
   hasMore,
   loadMore,
+  onSearchChange,
 }: {
   data: WorkspaceData;
   hasMore: boolean;
-  loadMore: () => Promise<void>;
+  loadMore: (query: string) => Promise<void>;
+  onSearchChange: (query: string) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [downloadMessage, setDownloadMessage] = useState("");
   const [loadingMore, setLoadingMore] = useState(false);
+  const searchInitialized = useRef(false);
   const { showToast } = useToast();
   const invoices = data.invoices.filter((invoice) =>
     `${invoice.invoice_number ?? ""} ${invoice.service_name ?? ""}`
@@ -30,6 +40,17 @@ export function Invoices({
     (total, invoice) => total + Number(invoice.amount_cents ?? 0),
     0
   );
+
+  useEffect(() => {
+    if (!searchInitialized.current) {
+      searchInitialized.current = true;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void onSearchChange(query);
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [onSearchChange, query]);
 
   async function downloadInvoice(invoiceId: string, invoiceNumber: string) {
     setDownloadingId(invoiceId);
@@ -104,9 +125,17 @@ export function Invoices({
             </span>
             <span data-label="Amount">
               <strong>{money(Number(invoice.amount_cents))}</strong>
-              <small className="customer-transaction-status" data-status={String(invoice.status ?? "issued").toLowerCase()}>
-                {text(invoice.status, "Issued")}
-              </small>
+              <StatusBadge status={getCustomerInvoiceStatus(invoice)} />
+              {getCustomerInvoiceStatus(invoice) === "REFUNDED" && (
+                <small>
+                  Refunded{" "}
+                  {money(Number(invoice.refund_amount_cents ?? invoice.amount_cents))}
+                  {" · "}
+                  {invoice.refunded_at
+                    ? date(invoice.refunded_at)
+                    : "Refund date unavailable"}
+                </small>
+              )}
             </span>
             <button
               type="button"
@@ -146,7 +175,7 @@ export function Invoices({
           onClick={async () => {
             setLoadingMore(true);
             try {
-              await loadMore();
+              await loadMore(query);
             } finally {
               setLoadingMore(false);
             }
