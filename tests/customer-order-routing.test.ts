@@ -27,6 +27,7 @@ import { POST } from "@/app/api/portals/customer/workspace/route";
 const orderPayload = {
   action: "order",
   productId: "11111111-1111-4111-8111-111111111111",
+  idempotencyKey: "33333333-3333-4333-8333-333333333333",
   serviceType: "exe-application",
   serviceDetails: {
     applicationName: "Desktop tool",
@@ -87,6 +88,7 @@ describe("customer order to Worker project pipeline", () => {
       p_service_type: orderPayload.serviceType,
       p_service_details: orderPayload.serviceDetails,
       p_discount_cents: 0,
+      p_idempotency_key: orderPayload.idempotencyKey,
     });
   });
 
@@ -101,6 +103,30 @@ describe("customer order to Worker project pipeline", () => {
     expect(response.status).toBe(409);
     expect(payload.code).toBe("INSUFFICIENT_WALLET_BALANCE");
     expect(payload.error).toContain("wallet balance");
+  });
+
+  it("rejects reusing an order key for different order details", async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "P0001",
+        message: "Idempotency key was already used for a different order request.",
+      },
+    });
+    const response = await POST(makeRequest(orderPayload));
+    const payload = (await response.json()) as { code: string };
+
+    expect(response.status).toBe(409);
+    expect(payload.code).toBe("ORDER_IDEMPOTENCY_KEY_REUSED");
+  });
+
+  it("requires a valid idempotency key before calling the order RPC", async () => {
+    const payloadWithoutKey: Record<string, unknown> = { ...orderPayload };
+    delete payloadWithoutKey.idempotencyKey;
+    const response = await POST(makeRequest(payloadWithoutKey));
+
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it("requires a saved customer phone before calling the order RPC", async () => {
@@ -128,6 +154,7 @@ describe("customer order to Worker project pipeline", () => {
       p_service_type: orderPayload.serviceType,
       p_service_details: orderPayload.serviceDetails,
       p_discount_cents: 0,
+      p_idempotency_key: orderPayload.idempotencyKey,
     });
   });
 

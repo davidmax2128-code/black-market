@@ -10,6 +10,7 @@ const actionSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("order"),
     productId: z.string().uuid(),
+    idempotencyKey: z.string().uuid(),
     serviceType: z.string().trim().min(2).max(80),
     serviceDetails: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
     discountCents: z.number().int().nonnegative().max(10_000_000).optional(),
@@ -331,6 +332,7 @@ export async function POST(request: Request) {
         p_service_type: data.serviceType,
         p_service_details: data.serviceDetails,
         p_discount_cents: 0,
+        p_idempotency_key: data.idempotencyKey,
       }
     );
     if (error) {
@@ -358,6 +360,15 @@ export async function POST(request: Request) {
         return NextResponse.json(
           { error: "This service is no longer available. Refresh the catalog and try again.", code: "SERVICE_UNAVAILABLE" },
           { status: 404 }
+        );
+      }
+      if (databaseMessage.includes("idempotency key was already used")) {
+        return NextResponse.json(
+          {
+            error: "This order request key was already used for different order details. Submit the updated order again.",
+            code: "ORDER_IDEMPOTENCY_KEY_REUSED",
+          },
+          { status: 409 }
         );
       }
       if (error.code === "PGRST202" || error.code === "42883") {

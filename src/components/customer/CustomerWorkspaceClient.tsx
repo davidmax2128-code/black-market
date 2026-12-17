@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import { useToast } from "@/components/ui/ToastProvider";
@@ -110,6 +110,7 @@ export function CustomerWorkspaceClient({
     initialData.products[0]?.slug ?? "website-creation"
   );
   const [serviceDetails, setServiceDetails] = useState<Record<string, string>>({});
+  const orderAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [quantity, setQuantity] = useState<number | "">("");
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
@@ -376,18 +377,30 @@ export function CustomerWorkspaceClient({
       "exe-application",
       "ppt-making",
     ].includes(serviceType);
+    const orderRequest = {
+      action: "order",
+      productId: selectedProductId,
+      serviceType,
+      serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
+    };
+    const fingerprint = JSON.stringify(orderRequest);
+    const currentAttempt = orderAttemptRef.current;
+    const attempt =
+      currentAttempt?.fingerprint === fingerprint
+        ? currentAttempt
+        : { fingerprint, key: crypto.randomUUID() };
+    orderAttemptRef.current = attempt;
     const result = await runAction(
       {
-        action: "order",
-        productId: selectedProductId,
-        serviceType,
-        serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
+        ...orderRequest,
+        idempotencyKey: attempt.key,
       },
       isWorkerProject
         ? "Order placed. Your verified project is waiting for a Super Admin to assign a Worker."
         : "Order placed successfully. Opening your orders."
     );
     if (result?.orderId) {
+      orderAttemptRef.current = null;
       setSelectedOrderId(result.orderId);
       selectTab("orders");
     }
