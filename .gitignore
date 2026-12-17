@@ -35,3 +35,4 @@ next-env.d.ts
 /supabase/.temp/
 /.open-next/
 /.wrangler/
+.dev.vars
