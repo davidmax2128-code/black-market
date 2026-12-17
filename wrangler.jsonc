@@ -6,6 +6,7 @@
   "compatibility_date": "2026-12-17",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
+  "preview_urls": false,
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
@@ -16,30 +17,16 @@
   "placement": {
     "mode": "smart"
   },
-  "r2_buckets": [
+  "kv_namespaces": [
     {
-      "binding": "NEXT_INC_CACHE_R2_BUCKET",
-      "bucket_name": "nexora-digital-studio-cache"
+      "binding": "NEXT_INC_CACHE_KV",
+      "id": "3491bfde004049cc8ad1e98886b71d1b"
     }
   ],
   "services": [
     {
       "binding": "WORKER_SELF_REFERENCE",
       "service": "nexora-digital-studio"
-    }
-  ],
-  "durable_objects": {
-    "bindings": [
-      {
-        "name": "NEXT_CACHE_DO_QUEUE",
-        "class_name": "DOQueueHandler"
-      }
-    ]
-  },
-  "migrations": [
-    {
-      "tag": "v1",
-      "new_sqlite_classes": ["DOQueueHandler"]
     }
   ]
 }
