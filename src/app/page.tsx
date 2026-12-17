@@ -9,6 +9,7 @@ import {
   Monitor,
   Sparkles,
 } from "lucide-react";
+import { unstable_cache } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ContactForm } from "@/components/public/ContactForm";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
@@ -28,6 +29,23 @@ interface PublishedProduct {
   description: string;
   price_cents: number;
 }
+
+const getPublishedProducts = unstable_cache(
+  async (): Promise<PublishedProduct[]> => {
+    const { data, error } = await createSupabaseAdminClient()
+      .from("products")
+      .select("slug, name, description, price_cents")
+      .eq("is_published", true)
+      .order("name")
+      .limit(3)
+      .returns<PublishedProduct[]>();
+
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  },
+  ["public-product-catalog"],
+  { revalidate: 300 }
+);
 
 function formatPrice(priceCents: number) {
   return new Intl.NumberFormat("en-IN", {
@@ -142,19 +160,14 @@ export default async function HomePage() {
     );
     catalogUnavailable = true;
   } else {
-    const { data, error } = await createSupabaseAdminClient()
-      .from("products")
-      .select("slug, name, description, price_cents")
-      .eq("is_published", true)
-      .order("name")
-      .limit(3)
-      .returns<PublishedProduct[]>();
-
-    if (error) {
-      console.error("Public product catalog query failed:", error.message);
+    try {
+      products = await getPublishedProducts();
+    } catch (error) {
+      console.error(
+        "Public product catalog query failed:",
+        error instanceof Error ? error.message : "Unknown catalog error."
+      );
       catalogUnavailable = true;
-    } else {
-      products = data ?? [];
     }
   }
 

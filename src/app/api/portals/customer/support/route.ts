@@ -9,8 +9,9 @@ const replySchema = z.object({
   ticketId: z.string().uuid(),
   body: z.string().trim().min(2).max(4000),
 });
+const ticketPageSize = 20;
 
-export async function GET() {
+export async function GET(request: Request) {
   const decision = await requireApiAuth({
     portal: "CUSTOMER",
     requiredPermission: "customer:tickets",
@@ -22,20 +23,30 @@ export async function GET() {
     );
   }
 
+  const rawOffset = new URL(request.url).searchParams.get("offset");
+  const parsedOffset = z.coerce.number().int().min(0).max(100_000).safeParse(rawOffset ?? 0);
+  if (!parsedOffset.success) {
+    return NextResponse.json({ error: "Invalid ticket page offset." }, { status: 400 });
+  }
+  const offset = parsedOffset.data;
   const supabase = createSupabaseAdminClient();
-  const { data: tickets, error } = await supabase
+  const { data: ticketRows, error } = await supabase
     .from("support_tickets")
     .select("id, subject, description, status, assigned_worker_id, created_at, updated_at")
     .eq("customer_id", decision.context.userId)
-    .order("updated_at", { ascending: false });
+    .order("updated_at", { ascending: false })
+    .order("id", { ascending: false })
+    .range(offset, offset + ticketPageSize);
   if (error) {
     return apiErrorResponse(error, "api/portals/customer/support", 500);
   }
 
-  const ticketIds = (tickets ?? []).map((ticket) => ticket.id);
+  const hasMore = (ticketRows ?? []).length > ticketPageSize;
+  const tickets = (ticketRows ?? []).slice(0, ticketPageSize);
+  const ticketIds = tickets.map((ticket) => ticket.id);
   const workerIds = [
     ...new Set(
-      (tickets ?? [])
+      tickets
         .map((ticket) => ticket.assigned_worker_id)
         .filter((id): id is string => Boolean(id))
     ),
@@ -72,13 +83,15 @@ export async function GET() {
   );
 
   return NextResponse.json({
-    tickets: (tickets ?? []).map((ticket) => ({
+    tickets: tickets.map((ticket) => ({
       ...ticket,
       worker: ticket.assigned_worker_id
         ? workers.get(ticket.assigned_worker_id) ?? null
         : null,
       messages: messagesByTicket.get(ticket.id) ?? [],
     })),
+    hasMore,
+    nextOffset: hasMore ? offset + tickets.length : null,
   });
 }
 

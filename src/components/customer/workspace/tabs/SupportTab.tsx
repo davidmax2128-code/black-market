@@ -38,24 +38,45 @@ export function Support({
   const [ticketDialogOpen, setTicketDialogOpen] = useState(false);
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [loadingTickets, setLoadingTickets] = useState(true);
+  const [loadingMoreTickets, setLoadingMoreTickets] = useState(false);
+  const [hasMoreTickets, setHasMoreTickets] = useState(false);
   const [ticketError, setTicketError] = useState<string | null>(null);
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
 
-  const loadTickets = useCallback(async () => {
-    const response = await fetch("/api/portals/customer/support", { cache: "no-store" });
+  const loadTickets = useCallback(async (offset = 0, append = false) => {
+    const response = await fetch(
+      `/api/portals/customer/support?offset=${offset}`,
+      { cache: "no-store" }
+    );
     const payload = (await response.json()) as {
       tickets?: SupportTicket[];
       error?: string;
+      hasMore?: boolean;
     };
     if (!response.ok) throw new Error(payload.error ?? "Could not load your support tickets.");
-    setTickets(payload.tickets ?? []);
+    const loadedTickets = payload.tickets ?? [];
+    setTickets((current) => {
+      if (!append) return loadedTickets;
+      const byId = new Map(current.map((ticket) => [ticket.id, ticket]));
+      for (const ticket of loadedTickets) byId.set(ticket.id, ticket);
+      return [...byId.values()].sort(
+        (left, right) =>
+          new Date(right.updated_at).getTime() -
+          new Date(left.updated_at).getTime()
+      );
+    });
+    if (!append || offset > 0) {
+      setHasMoreTickets(Boolean(payload.hasMore));
+    } else if (payload.hasMore) {
+      setHasMoreTickets(true);
+    }
     setTicketError(null);
   }, []);
 
   useEffect(() => {
     let active = true;
-    loadTickets()
+    loadTickets(0, false)
       .catch((cause) => {
         if (active) {
           setTicketError(cause instanceof Error ? cause.message : "Could not load your support tickets.");
@@ -83,11 +104,27 @@ export function Support({
       const payload = (await response.json()) as { error?: string };
       if (!response.ok) throw new Error(payload.error ?? "Could not send your reply.");
       setReplyDrafts((current) => ({ ...current, [ticketId]: "" }));
-      await loadTickets();
+      await loadTickets(0, true);
     } catch (cause) {
       setTicketError(cause instanceof Error ? cause.message : "Could not send your reply.");
     } finally {
       setReplyingTo(null);
+    }
+  }
+
+  async function loadMoreTickets() {
+    setLoadingMoreTickets(true);
+    setTicketError(null);
+    try {
+      await loadTickets(tickets.length, true);
+    } catch (cause) {
+      setTicketError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not load older support tickets."
+      );
+    } finally {
+      setLoadingMoreTickets(false);
     }
   }
 
@@ -238,6 +275,16 @@ export function Support({
         {!loadingTickets && !tickets.length && (
           <EmptyState icon={Headphones} title="No support tickets" copy="Create a ticket when you need help." />
         )}
+        {hasMoreTickets && (
+          <button
+            type="button"
+            className="customer-secondary-button mt-4"
+            disabled={loadingMoreTickets}
+            onClick={() => void loadMoreTickets()}
+          >
+            {loadingMoreTickets ? "Loading…" : "Load older tickets"}
+          </button>
+        )}
       </Panel>
       <Dialog
         open={ticketDialogOpen}
@@ -261,7 +308,7 @@ export function Support({
               form.reset();
               setTicketDialogOpen(false);
               try {
-                await loadTickets();
+                await loadTickets(0, true);
               } catch (cause) {
                 setTicketError(cause instanceof Error ? cause.message : "Ticket created, but the inbox could not refresh.");
               }

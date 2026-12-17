@@ -14,6 +14,7 @@ const {
   queryBuilders: [] as Array<{
     table: string;
     eq: ReturnType<typeof vi.fn>;
+    range: ReturnType<typeof vi.fn>;
   }>,
 }));
 
@@ -48,6 +49,7 @@ function makeQueryBuilder(table: string) {
     in: vi.fn(() => builder),
     select: vi.fn(() => builder),
     order: vi.fn(() => builder),
+    range: vi.fn(() => builder),
     then: (resolve: (value: typeof result) => unknown, reject: (reason: unknown) => unknown) =>
       Promise.resolve(result).then(resolve, reject),
   };
@@ -95,17 +97,48 @@ describe("customer support ticket workflow", () => {
       allowed: true,
       context: { userId: "customer-id", role: "CUSTOMER" },
     });
-    const response = await getCustomerSupportTickets();
+    const response = await getCustomerSupportTickets(
+      new Request("https://studio.example/api/portals/customer/support")
+    );
     const payload = (await response.json()) as { tickets: unknown[] };
 
     expect(response.status).toBe(200);
     expect(payload.tickets).toEqual([]);
     expect(queryBuilders.find((builder) => builder.table === "support_tickets")?.eq)
       .toHaveBeenCalledWith("customer_id", "customer-id");
+    expect(queryBuilders.find((builder) => builder.table === "support_tickets")?.range)
+      .toHaveBeenCalledWith(0, 20);
     expect(requireApiAuthMock).toHaveBeenCalledWith({
       portal: "CUSTOMER",
       requiredPermission: "customer:tickets",
     });
+  });
+
+  it("uses the requested offset for older customer tickets", async () => {
+    requireApiAuthMock.mockResolvedValue({
+      allowed: true,
+      context: { userId: "customer-id", role: "CUSTOMER" },
+    });
+    const response = await getCustomerSupportTickets(
+      new Request("https://studio.example/api/portals/customer/support?offset=20")
+    );
+
+    expect(response.status).toBe(200);
+    expect(queryBuilders.find((builder) => builder.table === "support_tickets")?.range)
+      .toHaveBeenCalledWith(20, 40);
+  });
+
+  it("rejects invalid customer ticket offsets", async () => {
+    requireApiAuthMock.mockResolvedValue({
+      allowed: true,
+      context: { userId: "customer-id", role: "CUSTOMER" },
+    });
+    const response = await getCustomerSupportTickets(
+      new Request("https://studio.example/api/portals/customer/support?offset=-1")
+    );
+
+    expect(response.status).toBe(400);
+    expect(fromMock).not.toHaveBeenCalled();
   });
 
   it("does not reveal a ticket reply target outside the Worker assignment", async () => {

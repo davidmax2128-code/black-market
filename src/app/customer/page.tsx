@@ -24,68 +24,80 @@ export default async function CustomerPortalPage({
   const adminClient = createSupabaseAdminClient();
   const userId = context.userId;
 
-  await adminClient.from("wallet_accounts").upsert(
-    { user_id: userId },
-    { onConflict: "user_id" }
-  );
-
   const [
-    { data: profile },
-    { data: wallet },
-    { data: transactions },
-    { data: orders },
-    { data: invoices },
+    { data: profile, error: profileError },
+    { data: wallet, error: walletError },
+    { data: transactions, error: transactionsError },
+    { data: orders, error: ordersError },
+    { data: invoices, error: invoicesError },
     { data: projects, error: projectsError },
-    { data: notifications },
-    { data: tickets },
-    { data: feedback },
-    { data: products },
-    { data: activeSessions },
-    { data: deletionRequests },
+    { data: notifications, error: notificationsError },
+    { data: products, error: productsError },
+    { data: activeSessions, error: activeSessionsError },
   ] = await Promise.all([
-    adminClient.from("customer_profiles").select("*").eq("user_id", userId).maybeSingle(),
-    adminClient.from("wallet_accounts").select("*").eq("user_id", userId).maybeSingle(),
-    adminClient.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("orders").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("invoices").select("*").eq("customer_id", userId).order("issued_at", { ascending: false }),
+    adminClient
+      .from("customer_profiles")
+      .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    adminClient
+      .from("wallet_accounts")
+      .upsert({ user_id: userId }, { onConflict: "user_id" })
+      .select("user_id, balance_cents")
+      .single(),
+    adminClient
+      .from("wallet_transactions")
+      .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("orders")
+      .select("id, amount_cents, status, service_type, created_at")
+      .eq("customer_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("invoices")
+      .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name")
+      .eq("customer_id", userId)
+      .order("issued_at", { ascending: false }),
     adminClient
       .from("worker_projects")
       .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
       .eq("customer_id", userId)
       .order("created_at", { ascending: false }),
-    adminClient.from("customer_notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("support_tickets").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("customer_feedback").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("products").select("*").eq("is_published", true).order("name"),
-    adminClient.from("active_sessions").select("id,device_info,ip_address,last_active_at,created_at,revoked_at").eq("user_id", userId).is("revoked_at", null).order("last_active_at", { ascending: false }),
-    adminClient.from("account_deletion_requests").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    adminClient
+      .from("customer_notifications")
+      .select("id, title, message, kind, is_read, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("products")
+      .select("id, slug, name, description, price_cents")
+      .eq("is_published", true)
+      .order("name"),
+    adminClient
+      .from("active_sessions")
+      .select("id, device_info, ip_address, last_active_at")
+      .eq("user_id", userId)
+      .is("revoked_at", null)
+      .order("last_active_at", { ascending: false }),
   ]);
 
-  if (projectsError) {
-    console.error("Could not load projects for the customer workspace.", projectsError);
+  const queryError = [
+    profileError,
+    walletError,
+    transactionsError,
+    ordersError,
+    invoicesError,
+    projectsError,
+    notificationsError,
+    productsError,
+    activeSessionsError,
+  ].find((error) => error !== null);
+  if (queryError) {
+    console.error("Could not load data for the customer workspace.", queryError);
     throw new Error("Could not load the customer workspace. Please try again.");
   }
-
-  const orderIds = (orders ?? []).map((order) => order.id);
-  const [
-    { data: historyRows },
-    { data: messageRows },
-    { data: fileRows },
-    { data: ratingRows },
-  ] = await Promise.all([
-    orderIds.length
-      ? adminClient.from("order_status_history").select("*").in("order_id", orderIds)
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_messages").select("*").in("order_id", orderIds).order("created_at")
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_files").select("*").in("order_id", orderIds).order("created_at", { ascending: false })
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_ratings").select("*").in("order_id", orderIds)
-      : Promise.resolve({ data: [] }),
-  ]);
 
   const initialData = {
     customerId: userId,
@@ -96,15 +108,8 @@ export default async function CustomerPortalPage({
     invoices: invoices ?? [],
     projects: projects ?? [],
     notifications: notifications ?? [],
-    tickets: tickets ?? [],
-    feedback: feedback ?? [],
     products: products ?? [],
     activeSessions: activeSessions ?? [],
-    deletionRequests: deletionRequests ?? [],
-    orderHistory: historyRows ?? [],
-    orderMessages: messageRows ?? [],
-    orderFiles: fileRows ?? [],
-    orderRatings: ratingRows ?? [],
   };
 
   return (

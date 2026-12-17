@@ -5,7 +5,6 @@ import { AnimatePresence, motion } from "framer-motion";
 import dynamic from "next/dynamic";
 import { useToast } from "@/components/ui/ToastProvider";
 import { Skeleton } from "@/components/ui/Skeleton";
-import QRCode from "qrcode";
 import {
   Bell,
   X,
@@ -101,6 +100,7 @@ export function CustomerWorkspaceClient({
     useState<CustomerWorkspaceTab>(initialTab);
   const [data, setData] = useState(initialData);
   const [busy, setBusy] = useState(false);
+  const [orderDetailsRevision, setOrderDetailsRevision] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
   const [messageIsError, setMessageIsError] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState(
@@ -225,11 +225,14 @@ export function CustomerWorkspaceClient({
       `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
         "Black Market Digital Studio"
       )}&am=${amount.toFixed(2)}&cu=INR`;
-    QRCode.toDataURL(upiUrl, {
-      margin: 2,
-      width: 220,
-      color: { dark: "#050505", light: "#FFFFFF" },
-    })
+    void import("qrcode")
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(upiUrl, {
+          margin: 2,
+          width: 220,
+          color: { dark: "#050505", light: "#FFFFFF" },
+        })
+      )
       .then((value) => {
         if (active) setUpiQrCode(value);
       })
@@ -304,6 +307,13 @@ export function CustomerWorkspaceClient({
         );
       }
       actionSucceeded = true;
+      if (
+        action === "message" ||
+        action === "revision" ||
+        action === "rating"
+      ) {
+        setOrderDetailsRevision((revision) => revision + 1);
+      }
       setMessage(successMessage);
       showToast(successMessage, "success");
       try {
@@ -604,6 +614,7 @@ export function CustomerWorkspaceClient({
               data={data}
               selectedOrderId={selectedOrderId}
               setSelectedOrderId={setSelectedOrderId}
+              detailRevision={orderDetailsRevision}
               busy={busy}
               runAction={runAction}
             />

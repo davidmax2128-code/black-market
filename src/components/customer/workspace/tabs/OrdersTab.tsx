@@ -13,12 +13,14 @@ export function Orders({
   data,
   selectedOrderId,
   setSelectedOrderId,
+  detailRevision,
   busy,
   runAction,
 }: {
   data: WorkspaceData;
   selectedOrderId?: string;
   setSelectedOrderId: (id: string) => void;
+  detailRevision: number;
   busy: boolean;
   runAction: (payload: RecordValue) => Promise<unknown>;
 }) {
@@ -27,9 +29,78 @@ export function Orders({
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [detailRequestVersion, setDetailRequestVersion] = useState(0);
+  const [orderDetails, setOrderDetails] = useState<{
+    orderId: string;
+    orderHistory: RecordValue[];
+    orderMessages: RecordValue[];
+    orderFiles: RecordValue[];
+    orderRatings: RecordValue[];
+  } | null>(null);
+  const [detailsLoading, setDetailsLoading] = useState(false);
+  const [detailsError, setDetailsError] = useState<string | null>(null);
   const selectedOrder = data.orders.find(
     (order) => String(order.id) === selectedOrderId
   );
+
+  useEffect(() => {
+    if (!selectedOrderId) {
+      setOrderDetails(null);
+      setDetailsLoading(false);
+      setDetailsError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    let active = true;
+    setOrderDetails(null);
+    setDetailsLoading(true);
+    setDetailsError(null);
+
+    void fetch(
+      `/api/portals/customer/workspace?orderId=${encodeURIComponent(selectedOrderId)}`,
+      { cache: "no-store", signal: controller.signal }
+    )
+      .then(async (response) => {
+        const payload = (await response.json()) as {
+          orderHistory?: RecordValue[];
+          orderMessages?: RecordValue[];
+          orderFiles?: RecordValue[];
+          orderRatings?: RecordValue[];
+          error?: string;
+        };
+        if (!response.ok) {
+          throw new Error(payload.error ?? "Could not load this order's details.");
+        }
+        if (active) {
+          setOrderDetails({
+            orderId: selectedOrderId,
+            orderHistory: payload.orderHistory ?? [],
+            orderMessages: payload.orderMessages ?? [],
+            orderFiles: payload.orderFiles ?? [],
+            orderRatings: payload.orderRatings ?? [],
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        if (active && !controller.signal.aborted) {
+          setDetailsError(
+            error instanceof Error
+              ? error.message
+              : "Could not load this order's details."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setDetailsLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [selectedOrderId, detailRequestVersion, detailRevision]);
+
   const visibleOrders = data.orders
     .filter((order) => {
       const matchesQuery =
@@ -185,23 +256,32 @@ export function Orders({
 
       <Panel title="Order details" className="customer-order-detail">
         {selectedOrder ? (
-          <OrderDetails
-            order={selectedOrder}
-            history={data.orderHistory.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            messages={data.orderMessages.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            files={data.orderFiles.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            rating={data.orderRatings.find(
-              (item) => item.order_id === selectedOrderId
-            )}
-            busy={busy}
-            runAction={runAction}
-          />
+          detailsLoading ? (
+            <p role="status">Loading order details…</p>
+          ) : detailsError ? (
+            <div role="alert" className="customer-form-error">
+              <p>{detailsError}</p>
+              <button
+                type="button"
+                className="customer-secondary-button"
+                onClick={() => setDetailRequestVersion((version) => version + 1)}
+              >
+                Try again
+              </button>
+            </div>
+          ) : orderDetails && orderDetails.orderId === selectedOrderId ? (
+            <OrderDetails
+              order={selectedOrder}
+              history={orderDetails.orderHistory}
+              messages={orderDetails.orderMessages}
+              files={orderDetails.orderFiles}
+              rating={orderDetails.orderRatings[0]}
+              busy={busy}
+              runAction={runAction}
+            />
+          ) : (
+            <p role="status">Loading order details…</p>
+          )
         ) : (
           <EmptyState icon={Package} title="Select an order" copy="Choose an order to view its timeline and files." />
         )}

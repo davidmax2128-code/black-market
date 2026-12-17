@@ -99,7 +99,7 @@ async function customerDecision() {
   });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
   const decision = await customerDecision();
   if (!decision.allowed) {
     return NextResponse.json(
@@ -110,68 +110,159 @@ export async function GET() {
 
   const adminClient = createSupabaseAdminClient();
   const userId = decision.context.userId;
+  const requestedOrderId = new URL(request.url).searchParams.get("orderId");
 
-  await adminClient.from("wallet_accounts").upsert(
-    { user_id: userId },
-    { onConflict: "user_id" }
-  );
+  if (requestedOrderId !== null) {
+    const parsedOrderId = z.string().uuid().safeParse(requestedOrderId);
+    if (!parsedOrderId.success) {
+      return NextResponse.json({ error: "Invalid order ID." }, { status: 400 });
+    }
+
+    const { data: ownedOrder, error: ownershipError } = await adminClient
+      .from("orders")
+      .select("id")
+      .eq("id", parsedOrderId.data)
+      .eq("customer_id", userId)
+      .maybeSingle();
+    if (ownershipError) {
+      return apiErrorResponse(
+        ownershipError,
+        "api/portals/customer/workspace/order-detail",
+        500
+      );
+    }
+    if (!ownedOrder) {
+      return NextResponse.json({ error: "Order not found." }, { status: 404 });
+    }
+
+    const [
+      { data: orderHistory, error: orderHistoryError },
+      { data: orderMessages, error: orderMessagesError },
+      { data: orderFiles, error: orderFilesError },
+      { data: orderRatings, error: orderRatingsError },
+    ] = await Promise.all([
+      adminClient
+        .from("order_status_history")
+        .select("id, order_id, status, note, created_at")
+        .eq("order_id", parsedOrderId.data)
+        .order("created_at", { ascending: true }),
+      adminClient
+        .from("order_messages")
+        .select("id, order_id, sender_id, message, created_at")
+        .eq("order_id", parsedOrderId.data)
+        .order("created_at", { ascending: true }),
+      adminClient
+        .from("order_files")
+        .select("id, order_id, file_name, created_at")
+        .eq("order_id", parsedOrderId.data)
+        .order("created_at", { ascending: false }),
+      adminClient
+        .from("order_ratings")
+        .select("order_id, rating, comment, created_at")
+        .eq("order_id", parsedOrderId.data)
+        .maybeSingle(),
+    ]);
+
+    const detailError = [
+      orderHistoryError,
+      orderMessagesError,
+      orderFilesError,
+      orderRatingsError,
+    ].find((error) => error !== null);
+    if (detailError) {
+      return apiErrorResponse(
+        detailError,
+        "api/portals/customer/workspace/order-detail",
+        500
+      );
+    }
+
+    return NextResponse.json({
+      orderHistory: orderHistory ?? [],
+      orderMessages: (orderMessages ?? []).map(
+        ({ sender_id, ...message }) => ({
+          ...message,
+          sender_role: sender_id === userId ? "CUSTOMER" : "TEAM",
+        })
+      ),
+      orderFiles: orderFiles ?? [],
+      orderRatings: orderRatings ? [orderRatings] : [],
+    });
+  }
 
   const [
-    { data: profile },
-    { data: wallet },
-    { data: transactions },
-    { data: orders },
-    { data: invoices },
+    { data: profile, error: profileError },
+    { data: wallet, error: walletError },
+    { data: transactions, error: transactionsError },
+    { data: orders, error: ordersError },
+    { data: invoices, error: invoicesError },
     { data: projects, error: projectsError },
-    { data: notifications },
-    { data: tickets },
-    { data: feedback },
-    { data: products },
-    { data: activeSessions },
-    { data: deletionRequests },
+    { data: notifications, error: notificationsError },
+    { data: products, error: productsError },
+    { data: activeSessions, error: activeSessionsError },
   ] = await Promise.all([
-    adminClient.from("customer_profiles").select("*").eq("user_id", userId).maybeSingle(),
-    adminClient.from("wallet_accounts").select("*").eq("user_id", userId).maybeSingle(),
-    adminClient.from("wallet_transactions").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("orders").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("invoices").select("*").eq("customer_id", userId).order("issued_at", { ascending: false }),
+    adminClient
+      .from("customer_profiles")
+      .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
+      .eq("user_id", userId)
+      .maybeSingle(),
+    adminClient
+      .from("wallet_accounts")
+      .upsert({ user_id: userId }, { onConflict: "user_id" })
+      .select("user_id, balance_cents")
+      .single(),
+    adminClient
+      .from("wallet_transactions")
+      .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("orders")
+      .select("id, amount_cents, status, service_type, created_at")
+      .eq("customer_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("invoices")
+      .select("id, order_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name")
+      .eq("customer_id", userId)
+      .order("issued_at", { ascending: false }),
     adminClient
       .from("worker_projects")
       .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
       .eq("customer_id", userId)
       .order("created_at", { ascending: false }),
-    adminClient.from("customer_notifications").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("support_tickets").select("*").eq("customer_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("customer_feedback").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
-    adminClient.from("products").select("*").eq("is_published", true).order("name"),
-    adminClient.from("active_sessions").select("id,device_info,ip_address,last_active_at,created_at,revoked_at").eq("user_id", userId).is("revoked_at", null).order("last_active_at", { ascending: false }),
-    adminClient.from("account_deletion_requests").select("*").eq("user_id", userId).order("created_at", { ascending: false }),
+    adminClient
+      .from("customer_notifications")
+      .select("id, title, message, kind, is_read, created_at")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false }),
+    adminClient
+      .from("products")
+      .select("id, slug, name, description, price_cents")
+      .eq("is_published", true)
+      .order("name"),
+    adminClient
+      .from("active_sessions")
+      .select("id, device_info, ip_address, last_active_at")
+      .eq("user_id", userId)
+      .is("revoked_at", null)
+      .order("last_active_at", { ascending: false }),
   ]);
 
-  if (projectsError) {
-    return apiErrorResponse(projectsError, "api/portals/customer/workspace", 500);
+  const queryError = [
+    profileError,
+    walletError,
+    transactionsError,
+    ordersError,
+    invoicesError,
+    projectsError,
+    notificationsError,
+    productsError,
+    activeSessionsError,
+  ].find((error) => error !== null);
+  if (queryError) {
+    return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
   }
-
-  const orderIds = (orders ?? []).map((order) => order.id);
-  const [
-    { data: orderHistory },
-    { data: orderMessages },
-    { data: orderFiles },
-    { data: orderRatings },
-  ] = await Promise.all([
-    orderIds.length
-      ? adminClient.from("order_status_history").select("*").in("order_id", orderIds)
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_messages").select("*").in("order_id", orderIds).order("created_at")
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_files").select("*").in("order_id", orderIds).order("created_at", { ascending: false })
-      : Promise.resolve({ data: [] }),
-    orderIds.length
-      ? adminClient.from("order_ratings").select("*").in("order_id", orderIds)
-      : Promise.resolve({ data: [] }),
-  ]);
 
   return NextResponse.json({
     customerId: userId,
@@ -182,15 +273,8 @@ export async function GET() {
     invoices: invoices ?? [],
     projects: projects ?? [],
     notifications: notifications ?? [],
-    tickets: tickets ?? [],
-    feedback: feedback ?? [],
     products: products ?? [],
     activeSessions: activeSessions ?? [],
-    deletionRequests: deletionRequests ?? [],
-    orderHistory: orderHistory ?? [],
-    orderMessages: orderMessages ?? [],
-    orderFiles: orderFiles ?? [],
-    orderRatings: orderRatings ?? [],
   });
 }
 

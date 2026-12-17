@@ -17,15 +17,8 @@ export type WorkspaceData = {
   invoices: RecordValue[];
   projects: RecordValue[];
   notifications: RecordValue[];
-  tickets: RecordValue[];
-  feedback: RecordValue[];
   products: Product[];
   activeSessions: RecordValue[];
-  deletionRequests: RecordValue[];
-  orderHistory: RecordValue[];
-  orderMessages: RecordValue[];
-  orderFiles: RecordValue[];
-  orderRatings: RecordValue[];
 };
 
 export function getCustomerDashboardMetrics(
