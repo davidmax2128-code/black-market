@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   getPasskeyErrorMessage,
   getPasskeyReauthenticationPath,
-} from "@/components/auth/FinancePasskeyFlow";
+} from "@/lib/auth/passkey-errors";
 
 describe("Finance passkey error messages", () => {
   it("explains how to retry when the browser cancels or times out", () => {
