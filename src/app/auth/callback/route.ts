@@ -1,5 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { PORTAL_CONFIG } from "@/lib/auth/constants";
+import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
+  PORTAL_CONFIG,
+} from "@/lib/auth/constants";
 import { recordLoginEvent } from "@/lib/auth/audit";
 import { resolvePostAuthFlow } from "@/lib/auth/oauth";
 import {
@@ -15,7 +19,6 @@ const VALID_PORTALS: readonly PortalType[] = [
   "SUPER_ADMIN",
   "ADMIN",
   "FINANCE",
-  "HR",
   "WORKER",
   "CUSTOMER",
 ];
@@ -32,6 +35,8 @@ export async function GET(request: NextRequest) {
   const portal = parsePortal(searchParams.get("portal"));
   const inviteToken = searchParams.get("invite");
   const requestedNext = searchParams.get("next");
+  const rememberCustomerSession =
+    portal === "CUSTOMER" && searchParams.get("remember") === "1";
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
   const appBase = getAppUrl(request.nextUrl.origin);
 
@@ -53,7 +58,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({
+    rememberCustomerSession:
+      portal === "CUSTOMER" ? rememberCustomerSession : undefined,
+  });
   const { data: exchangeData, error: exchangeError } =
     await supabase.auth.exchangeCodeForSession(code);
 
@@ -99,6 +107,7 @@ export async function GET(request: NextRequest) {
       requestedNext,
       PORTAL_CONFIG[portal].dashboardPath
     ),
+    rememberCustomerSession,
     ipAddress,
     userAgent,
   });
@@ -109,5 +118,23 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(new URL(outcome.redirectTo, appBase));
   }
 
-  return NextResponse.redirect(new URL(outcome.redirectTo, appBase));
+  const response = NextResponse.redirect(new URL(outcome.redirectTo, appBase));
+  if (portal === "CUSTOMER") {
+    response.cookies.set(
+      CUSTOMER_REMEMBER_COOKIE,
+      rememberCustomerSession ? "1" : "0",
+      {
+        httpOnly: true,
+        secure: appBase.startsWith("https://"),
+        sameSite: "lax",
+        path: "/",
+        ...(rememberCustomerSession
+          ? { maxAge: CUSTOMER_REMEMBER_MAX_AGE_SECONDS }
+          : {}),
+      }
+    );
+  } else {
+    response.cookies.delete(CUSTOMER_REMEMBER_COOKIE);
+  }
+  return response;
 }

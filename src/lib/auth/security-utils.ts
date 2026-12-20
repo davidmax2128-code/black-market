@@ -1,5 +1,6 @@
 import crypto from "node:crypto";
 import { ALLOWED_REDIRECT_PREFIXES } from "@/lib/auth/constants";
+import { getOptionalEnv } from "@/lib/env";
 
 /**
  * Generates SHA-256 hex digest for storing tokens, recovery codes, and session identifiers safely.
@@ -104,11 +105,12 @@ export function sanitizeRedirectPath(
  * Validates Origin/Referer against allowlisted origins to mitigate CSRF on state-changing API calls.
  */
 export function getAllowedOrigins(): string[] {
+  const env = getOptionalEnv();
   const appUrls = [
-    process.env.NEXT_PUBLIC_APP_URL,
-    process.env.NEXT_PUBLIC_SITE_URL,
+    env.NEXT_PUBLIC_APP_URL,
+    env.NEXT_PUBLIC_SITE_URL,
   ].filter((url): url is string => Boolean(url?.trim()));
-  const extra = (process.env.ALLOWED_ORIGINS ?? "")
+  const extra = (env.ALLOWED_ORIGINS ?? "")
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean);
@@ -129,9 +131,10 @@ export function getAllowedOrigins(): string[] {
 }
 
 export function getAppUrl(fallback = "http://localhost:3000"): string {
+  const env = getOptionalEnv();
   return (
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_SITE_URL ||
+    env.NEXT_PUBLIC_APP_URL ||
+    env.NEXT_PUBLIC_SITE_URL ||
     fallback
   ).replace(/\/$/, "");
 }
@@ -146,41 +149,105 @@ export function isAllowedOrigin(request: Request): boolean {
   return allowed.includes(origin);
 }
 
-/**
- * Sliding-window in-memory brute-force protection for auth & MFA endpoints.
- */
-const rateLimitStore = new Map<string, number[]>();
+export type RateLimitResult = {
+  allowed: boolean;
+  remaining: number;
+  retryAfterSeconds: number;
+};
 
-export function checkRateLimit(
-  key: string,
+type RateLimitBackend = (
+  keyHash: string,
   maxAttempts: number,
   windowMs: number
-): { allowed: boolean; remaining: number; retryAfterSeconds: number } {
-  const now = Date.now();
-  const cutoff = now - windowMs;
-  const timestamps = (rateLimitStore.get(key) ?? []).filter((t) => t > cutoff);
+) => Promise<RateLimitResult>;
 
-  if (timestamps.length >= maxAttempts) {
-    const oldest = timestamps[0] ?? now;
-    const retryAfterSeconds = Math.max(
-      1,
-      Math.ceil((oldest + windowMs - now) / 1000)
-    );
-    rateLimitStore.set(key, timestamps);
-    return { allowed: false, remaining: 0, retryAfterSeconds };
+async function supabaseRateLimitBackend(
+  keyHash: string,
+  maxAttempts: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
+  const { data, error } = await createSupabaseAdminClient().rpc(
+    "consume_api_rate_limit",
+    {
+      p_key_hash: keyHash,
+      p_max_attempts: maxAttempts,
+      p_window_ms: windowMs,
+    }
+  );
+
+  if (error) {
+    console.error("Distributed rate-limit request failed.", {
+      code: error.code,
+    });
+    throw new Error("Rate-limit service is unavailable.");
   }
 
-  timestamps.push(now);
-  rateLimitStore.set(key, timestamps);
+  const result = Array.isArray(data) ? data[0] : data;
+  if (
+    !result ||
+    typeof result !== "object" ||
+    typeof result.allowed !== "boolean" ||
+    typeof result.remaining !== "number" ||
+    typeof result.retry_after_seconds !== "number"
+  ) {
+    throw new Error("Rate-limit service returned an invalid response.");
+  }
+
   return {
-    allowed: true,
-    remaining: Math.max(0, maxAttempts - timestamps.length),
-    retryAfterSeconds: 0,
+    allowed: result.allowed,
+    remaining: result.remaining,
+    retryAfterSeconds: result.retry_after_seconds,
   };
 }
 
+let rateLimitBackend: RateLimitBackend = supabaseRateLimitBackend;
+const testRateLimitStore = new Map<string, number[]>();
+
+/**
+ * Uses a database-backed sliding window so limits are shared by serverless instances.
+ */
+export async function checkRateLimit(
+  key: string,
+  maxAttempts: number,
+  windowMs: number
+): Promise<RateLimitResult> {
+  if (!key || !Number.isInteger(maxAttempts) || maxAttempts < 1 || windowMs < 1) {
+    throw new Error("Invalid rate limit configuration.");
+  }
+
+  const keyHash = crypto.createHash("sha256").update(key, "utf8").digest("hex");
+  return rateLimitBackend(keyHash, maxAttempts, windowMs);
+}
+
 export function resetRateLimitForTests(): void {
-  rateLimitStore.clear();
+  testRateLimitStore.clear();
+  rateLimitBackend = async (keyHash, maxAttempts, windowMs) => {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const attempts = (testRateLimitStore.get(keyHash) ?? []).filter(
+      (timestamp) => timestamp > cutoff
+    );
+    if (attempts.length >= maxAttempts) {
+      const oldest = attempts[0] ?? now;
+      testRateLimitStore.set(keyHash, attempts);
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSeconds: Math.max(
+          1,
+          Math.ceil((oldest + windowMs - now) / 1000)
+        ),
+      };
+    }
+    attempts.push(now);
+    testRateLimitStore.set(keyHash, attempts);
+    return {
+      allowed: true,
+      remaining: Math.max(0, maxAttempts - attempts.length),
+      retryAfterSeconds: 0,
+    };
+  };
 }
 
 export function getClientMetadata(headersList: {

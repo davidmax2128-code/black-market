@@ -1,10 +1,24 @@
 import type { Metadata } from "next";
+import { Inter, Playfair_Display } from "next/font/google";
 import "./globals.css";
+import { AppProviders } from "@/components/providers/AppProviders";
+
+const interfaceFont = Inter({
+  subsets: ["latin"],
+  variable: "--font-noir-sans",
+  display: "swap",
+});
+const displayFont = Playfair_Display({
+  subsets: ["latin"],
+  weight: ["500", "600"],
+  variable: "--font-noir-display",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
-  title: "NEXORA — Digital Studio",
+  title: "Black Market Digital Studio",
   description:
-    "NEXORA Digital Studio client and staff workspaces, protected by centralized authentication, role-based access control, and staff multi-factor verification.",
+    "Turning Vision Into Technology. Black Market builds thoughtful websites, useful software, and connected digital experiences.",
 };
 
 export default function RootLayout({
@@ -13,9 +27,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${interfaceFont.variable} ${displayFont.variable}`}>
       <body className="min-h-screen bg-[#070B14] text-[#F8FAFC] font-sans antialiased selection:bg-[#1677FF]/30 selection:text-[#F8FAFC]">
-        {children}
+        <AppProviders>{children}</AppProviders>
       </body>
     </html>
   );

@@ -20,12 +20,15 @@ function ForgotPasswordContent() {
   const [sentMessage, setSentMessage] = useState<string | null>(null);
 
   const loginBackPath =
-    portal === "ADMIN" ||
-    portal === "FINANCE" ||
-    portal === "HR" ||
-    portal === "WORKER"
-      ? `/${portal.toLowerCase()}/login`
-      : "/customer/login";
+    portal === "SUPER_ADMIN"
+      ? "/super-admin/login"
+      : portal === "ADMIN"
+        ? "/admin/login"
+        : portal === "FINANCE"
+          ? "/finance/login"
+        : portal === "WORKER"
+          ? "/worker/login"
+          : "/customer/login";
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -57,15 +60,15 @@ function ForgotPasswordContent() {
     <main className="nexora-grid-bg min-h-screen flex items-center justify-center px-4 py-12">
       <div className="w-full max-w-md nexora-card rounded-2xl p-8 border-[#1677FF]/35">
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[#22D3EE]">
-          NEXORA
+          Black Market
         </p>
         <h1 className="mt-2 text-2xl font-bold text-[#F8FAFC]">
           Verified Account Recovery
         </h1>
         <p className="mt-1.5 text-sm text-[#F8FAFC]/70">
           Enter your verified account email. Active accounts will receive a
-          secure password recovery link. Staff MFA recovery requires either a
-          single-use recovery code or Super Admin authorization.
+          secure password recovery link. Employee accounts do not require TOTP;
+          Super Admin accounts still require authenticator verification.
         </p>
 
         {error && (

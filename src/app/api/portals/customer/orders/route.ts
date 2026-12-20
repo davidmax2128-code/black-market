@@ -1,3 +1,4 @@
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
@@ -21,17 +22,17 @@ export async function GET() {
     await Promise.all([
       supabase
         .from("orders")
-        .select("*")
+        .select("id, customer_id, product_id, amount_cents, status, service_type, service_details, discount_cents, idempotency_key, created_at, updated_at")
         .eq("customer_id", decision.context.userId)
         .order("created_at", { ascending: false }),
       supabase
         .from("invoices")
-        .select("*")
+        .select("id, order_id, customer_id, invoice_number, amount_cents, status, issued_at, course_code, course_name, course_slot, service_name, discount_cents, payment_source")
         .eq("customer_id", decision.context.userId)
         .order("issued_at", { ascending: false }),
       supabase
         .from("support_tickets")
-        .select("*")
+        .select("id, customer_id, subject, description, status, created_at, updated_at")
         .eq("customer_id", decision.context.userId)
         .order("created_at", { ascending: false }),
     ]);
@@ -81,11 +82,11 @@ export async function POST(request: Request) {
       subject: parsed.data.subject,
       description: parsed.data.description,
     })
-    .select("*")
+    .select("id, customer_id, subject, description, status, created_at, updated_at")
     .single();
 
   if (error) {
-    return NextResponse.json({ error: error.message }, { status: 400 });
+    return apiErrorResponse(error, "api/portals/customer/orders", 400);
   }
 
   return NextResponse.json({ ticket: data }, { status: 201 });

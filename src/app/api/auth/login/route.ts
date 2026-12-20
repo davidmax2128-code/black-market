@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { PORTAL_CONFIG } from "@/lib/auth/constants";
+import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
+  PORTAL_CONFIG,
+} from "@/lib/auth/constants";
 import { recordLoginEvent } from "@/lib/auth/audit";
 import { resolvePostAuthFlow } from "@/lib/auth/oauth";
 import {
@@ -10,9 +14,9 @@ import {
   normalizeEmail,
 } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { getSupabasePublicKey } from "@/lib/supabase/config";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import type { PortalType } from "@/lib/types/auth";
+import { getOptionalEnv } from "@/lib/env";
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -21,12 +25,12 @@ const loginSchema = z.object({
     "SUPER_ADMIN",
     "ADMIN",
     "FINANCE",
-    "HR",
     "WORKER",
     "CUSTOMER",
   ]),
   inviteToken: z.string().optional(),
   next: z.string().optional(),
+  rememberMe: z.boolean().optional().default(false),
 });
 
 export async function POST(request: Request) {
@@ -52,7 +56,7 @@ export async function POST(request: Request) {
   const portal = parsed.data.portal as PortalType;
 
   // Brute-force protection: max 8 attempts per 5 minutes per IP+email
-  const rateCheck = checkRateLimit(
+  const rateCheck = await checkRateLimit(
     `login:${ipAddress}:${email}`,
     8,
     5 * 60 * 1000
@@ -66,10 +70,12 @@ export async function POST(request: Request) {
     );
   }
 
+  const env = getOptionalEnv();
   if (
-    !process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    !getSupabasePublicKey() ||
-    !process.env.SUPABASE_SERVICE_ROLE_KEY
+    !env.NEXT_PUBLIC_SUPABASE_URL ||
+    (!env.NEXT_PUBLIC_SUPABASE_ANON_KEY &&
+      !env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) ||
+    !env.SUPABASE_SERVICE_ROLE_KEY
   ) {
     return NextResponse.json(
       {
@@ -80,7 +86,10 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await createSupabaseServerClient({
+    rememberCustomerSession:
+      portal === "CUSTOMER" ? parsed.data.rememberMe : undefined,
+  });
   const { data, error } = await supabase.auth.signInWithPassword({
     email,
     password: parsed.data.password,
@@ -122,6 +131,8 @@ export async function POST(request: Request) {
     hasVerifiedTotpFactor: verifiedFactors.length > 0,
     inviteToken: parsed.data.inviteToken,
     requestedNext: parsed.data.next ?? PORTAL_CONFIG[portal].dashboardPath,
+    rememberCustomerSession:
+      portal === "CUSTOMER" && parsed.data.rememberMe,
     ipAddress,
     userAgent,
   });
@@ -134,8 +145,26 @@ export async function POST(request: Request) {
     );
   }
 
-  return NextResponse.json({
+  const response = NextResponse.json({
     ok: true,
     redirectTo: outcome.redirectTo,
   });
+  if (portal === "CUSTOMER") {
+    response.cookies.set(
+      CUSTOMER_REMEMBER_COOKIE,
+      parsed.data.rememberMe ? "1" : "0",
+      {
+        httpOnly: true,
+        secure: new URL(request.url).protocol === "https:",
+        sameSite: "lax",
+        path: "/",
+        ...(parsed.data.rememberMe
+          ? { maxAge: CUSTOMER_REMEMBER_MAX_AGE_SECONDS }
+          : {}),
+      }
+    );
+  } else {
+    response.cookies.delete(CUSTOMER_REMEMBER_COOKIE);
+  }
+  return response;
 }

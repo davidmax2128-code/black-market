@@ -4,6 +4,7 @@ import { ROLE_PERMISSIONS_MATRIX, isStaffRole } from "@/lib/auth/constants";
 type Row = Record<string, unknown>;
 
 export class InMemorySupabaseMock {
+  queryErrors: Record<string, { message: string }> = {};
   tables: Record<string, Row[]> = {
     profiles: [],
     user_roles: [],
@@ -12,6 +13,8 @@ export class InMemorySupabaseMock {
     staff_invitations: [],
     mfa_security_events: [],
     mfa_recovery_codes: [],
+    finance_passkeys: [],
+    finance_passkey_challenges: [],
     login_events: [],
     active_sessions: [],
     audit_logs: [],
@@ -64,7 +67,10 @@ export class InMemorySupabaseMock {
     if (!this.tables[table]) {
       this.tables[table] = [];
     }
-    return new InMemoryQueryBuilder(this.tables[table]);
+    return new InMemoryQueryBuilder(
+      this.tables[table],
+      () => this.queryErrors[table] ?? null
+    );
   }
 }
 
@@ -75,11 +81,14 @@ class InMemoryQueryBuilder {
   private payload: Row | Row[] | null = null;
   private conflictKey = "id";
 
-  constructor(rows: Row[]) {
+  constructor(
+    rows: Row[],
+    private readonly getQueryError: () => { message: string } | null
+  ) {
     this.rows = rows;
   }
 
-  select(_cols?: string, _opts?: Record<string, unknown>) {
+  select() {
     if (this.op === "select") {
       return this;
     }
@@ -197,18 +206,32 @@ class InMemoryQueryBuilder {
   }
 
   async maybeSingle() {
+    const error = this.getQueryError();
+    if (error) {
+      return { data: null, error };
+    }
     const res = this.execute();
     return { data: res.data[0] ?? null, error: null };
   }
 
   async single() {
+    const error = this.getQueryError();
+    if (error) {
+      return { data: null, error };
+    }
     const res = this.execute();
     return { data: res.data[0] ?? null, error: null };
   }
 
-  then<TResult1 = { data: Row[]; error: null }>(
-    onfulfilled?: ((value: { data: Row[]; error: null }) => TResult1) | null
+  then<TResult1 = { data: Row[]; error: { message: string } | null }>(
+    onfulfilled?:
+      | ((value: { data: Row[]; error: { message: string } | null }) => TResult1)
+      | null
   ) {
+    const error = this.getQueryError();
+    if (error) {
+      return Promise.resolve({ data: [], error }).then(onfulfilled ?? undefined);
+    }
     const res = this.execute();
     return Promise.resolve(res).then(onfulfilled ?? undefined);
   }
@@ -220,7 +243,9 @@ export function buildAuthContext(overrides: {
   role: AppRole;
   aal?: AalLevel;
   hasVerifiedTotpFactor?: boolean;
+  hasFinancePasskey?: boolean;
   accountStatus?: "ACTIVE" | "SUSPENDED" | "PENDING_RECOVERY" | "DEACTIVATED";
+  employeeStatus?: "ACTIVE" | "INACTIVE" | null;
   requireMfaReset?: boolean;
   mfaVerifiedAt?: string | null;
 }): AuthContext {
@@ -254,7 +279,11 @@ export function buildAuthContext(overrides: {
     permissions: [...ROLE_PERMISSIONS_MATRIX[overrides.role]],
     aal: overrides.aal ?? (isStaff ? "aal2" : "aal1"),
     hasVerifiedTotpFactor: overrides.hasVerifiedTotpFactor ?? isStaff,
+    hasFinancePasskey: overrides.hasFinancePasskey ?? false,
     isStaff,
+    employeeStatus:
+      overrides.employeeStatus ??
+      (overrides.role === "WORKER" ? "ACTIVE" : null),
     mfaVerifiedAt:
       overrides.mfaVerifiedAt !== undefined
         ? overrides.mfaVerifiedAt

@@ -1,10 +1,18 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
+} from "@/lib/auth/constants";
 import { getAppUrl } from "@/lib/auth/security-utils";
 import { getSupabasePublicKey } from "@/lib/supabase/config";
+import { getPublicEnv } from "@/lib/public-env";
+import { getOptionalEnv } from "@/lib/env";
 
-export async function createSupabaseServerClient() {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+export async function createSupabaseServerClient(clientOptions?: {
+  rememberCustomerSession?: boolean;
+}) {
+  const { NEXT_PUBLIC_SUPABASE_URL: url } = getPublicEnv();
   const anonKey = getSupabasePublicKey();
 
   if (!url || !anonKey) {
@@ -14,9 +22,14 @@ export async function createSupabaseServerClient() {
   }
 
   const cookieStore = await cookies();
+  const env = getOptionalEnv();
   const isSecure =
     getAppUrl("").startsWith("https://") &&
-    process.env.NODE_ENV === "production";
+    env.NODE_ENV === "production";
+  const rememberCookie = cookieStore.get(CUSTOMER_REMEMBER_COOKIE);
+  const rememberCustomerSession =
+    clientOptions?.rememberCustomerSession ??
+    (rememberCookie ? rememberCookie.value === "1" : undefined);
 
   return createServerClient(url, anonKey, {
     cookies: {
@@ -34,6 +47,11 @@ export async function createSupabaseServerClient() {
           cookiesToSet.forEach(({ name, value, options }) => {
             cookieStore.set(name, value, {
               ...options,
+              ...(rememberCustomerSession === true
+                ? { maxAge: CUSTOMER_REMEMBER_MAX_AGE_SECONDS }
+                : rememberCustomerSession === false
+                  ? { maxAge: undefined }
+                  : {}),
               httpOnly: options?.httpOnly ?? true,
               secure: isSecure,
               sameSite: "lax",

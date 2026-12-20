@@ -1,189 +1,392 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import QRCode from "qrcode";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import dynamic from "next/dynamic";
+import { useToast } from "@/components/ui/ToastProvider";
+import { Skeleton } from "@/components/ui/Skeleton";
 import {
-  ArrowDownLeft,
-  ArrowRight,
-  ArrowUpRight,
   Bell,
-  Check,
-  ChevronRight,
-  CircleDollarSign,
-  Download,
-  FileText,
-  Headphones,
-  HeartHandshake,
-  History,
-  LayoutDashboard,
-  Loader2,
-  Mail,
-  MessageCircle,
-  Package,
-  ReceiptText,
-  Settings,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  UserRound,
-  WalletCards,
   X,
 } from "lucide-react";
-import { CustomerPortalScene } from "@/components/customer/CustomerPortalScene";
+import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
+import {
+  isCustomerWorkspaceTab,
+  type CustomerWorkspaceTab,
+} from "@/lib/customer/navigation";
+import { FormMessage } from "./workspace/FormMessage";
+import { date, formatCustomerName, text } from "./workspace/workspace-model";
+import type {
+  WorkspaceData,
+  WorkspaceOrderFilters,
+} from "./workspace/workspace-model";
+import { MOTION_TOKENS } from "@/lib/motion";
+import { useMotionSafe } from "@/lib/use-motion-safe";
+import { useCustomerFinancialRealtime } from "@/lib/realtime/customerFinancialRealtime";
 
-type RecordValue = Record<string, unknown>;
+const Dashboard = dynamic(
+  () => import("./workspace/tabs/DashboardTab").then((module) => module.Dashboard),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Wallet = dynamic(
+  () => import("./workspace/tabs/WalletTab").then((module) => module.Wallet),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const NewOrder = dynamic(
+  () => import("./workspace/tabs/NewOrderTab").then((module) => module.NewOrder),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Orders = dynamic(
+  () => import("./workspace/tabs/OrdersTab").then((module) => module.Orders),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Invoices = dynamic(
+  () => import("./workspace/tabs/InvoicesTab").then((module) => module.Invoices),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Profile = dynamic(
+  () => import("./workspace/tabs/ProfileTab").then((module) => module.Profile),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const SettingsPanel = dynamic(
+  () => import("./workspace/tabs/SettingsTab").then((module) => module.SettingsPanel),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Support = dynamic(
+  () => import("./workspace/tabs/SupportTab").then((module) => module.Support),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Feedback = dynamic(
+  () => import("./workspace/tabs/FeedbackTab").then((module) => module.Feedback),
+  { loading: () => <CustomerTabSkeleton /> }
+);
+const Notifications = dynamic(
+  () =>
+    import("./workspace/tabs/NotificationsTab").then(
+      (module) => module.Notifications
+    ),
+  { loading: () => <CustomerTabSkeleton /> }
+);
 
-type Product = {
-  id: string;
-  name: string;
-  description: string;
-  price_cents: number;
-  slug: string;
-};
-
-type WorkspaceData = {
-  profile: RecordValue | null;
-  wallet: { balance_cents: number };
-  transactions: RecordValue[];
-  orders: RecordValue[];
-  invoices: RecordValue[];
-  notifications: RecordValue[];
-  tickets: RecordValue[];
-  feedback: RecordValue[];
-  products: Product[];
-  activeSessions: RecordValue[];
-  deletionRequests: RecordValue[];
-  orderHistory: RecordValue[];
-  orderMessages: RecordValue[];
-  orderFiles: RecordValue[];
-  orderRatings: RecordValue[];
-};
-
-type TabId =
-  | "dashboard"
-  | "wallet"
-  | "new-order"
-  | "orders"
-  | "invoices"
-  | "profile"
-  | "settings"
-  | "support"
-  | "feedback";
+function CustomerTabSkeleton() {
+  return (
+    <div className="customer-tab-skeleton" role="status" aria-busy="true">
+      <span className="sr-only">Loading workspace tab</span>
+      <Skeleton className="h-28 w-full rounded-nexora-card" />
+      <div>
+        <Skeleton className="h-36 w-full rounded-nexora-card" />
+        <Skeleton className="h-36 w-full rounded-nexora-card" />
+      </div>
+    </div>
+  );
+}
 
 declare global {
   interface WindowEventMap {
-    "nexora:open-tab": CustomEvent<TabId>;
+    "nexora:open-tab": CustomEvent<CustomerWorkspaceTab>;
+    "nexora:active-tab": CustomEvent<CustomerWorkspaceTab>;
   }
 }
 
-function text(value: unknown, fallback = "—") {
-  return typeof value === "string" && value.trim() ? value : fallback;
-}
 
-function isRecordValue(value: unknown): value is RecordValue {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
-function aiReviewStatus(metadata: unknown): string | null {
-  if (!isRecordValue(metadata) || !isRecordValue(metadata.ai_review)) return null;
-  const status = metadata.ai_review.status;
-  const labels: Record<string, string> = {
-    MATCH: "Receipt details match (payment still pending)",
-    MISMATCH: "Receipt details do not match",
-    INCONCLUSIVE: "Receipt details could not be confirmed",
-    UNAVAILABLE: "AI check unavailable",
-    NOT_CONFIGURED: "AI check not configured",
-  };
-  return typeof status === "string" ? labels[status] ?? null : null;
-}
 
-function money(cents: number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 0,
-  }).format(cents / 100);
-}
-
-function date(value: unknown, includeTime = false) {
-  if (!value) return "—";
-  const parsed = new Date(String(value));
-  if (Number.isNaN(parsed.getTime())) return "—";
-  return includeTime
-    ? parsed.toLocaleString("en-IN", {
-        dateStyle: "medium",
-        timeStyle: "short",
-      })
-    : parsed.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      });
-}
-
-function shortId(value: unknown) {
-  const id = String(value ?? "");
-  return id ? `#${id.slice(0, 8).toUpperCase()}` : "—";
-}
-
-function FormMessage({ message }: { message: string | null }) {
-  if (!message) return null;
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="customer-toast"
-      role="status"
-    >
-      <Check className="h-4 w-4" />
-      {message}
-    </motion.div>
-  );
-}
 
 export function CustomerWorkspaceClient({
   initialData,
   email,
   fullName,
   upiId,
+  initialTab,
 }: {
   initialData: WorkspaceData;
   email: string;
   fullName: string;
   upiId: string;
+  initialTab: CustomerWorkspaceTab;
 }) {
-  const reducedMotion = useReducedMotion();
-  const [activeTab, setActiveTab] = useState<TabId>("dashboard");
+  const { reducedMotion } = useMotionSafe();
+  const { showToast } = useToast();
+  const [activeTab, setActiveTab] =
+    useState<CustomerWorkspaceTab>(initialTab);
   const [data, setData] = useState(initialData);
   const [busy, setBusy] = useState(false);
+  const [orderDetailsRevision, setOrderDetailsRevision] = useState(0);
   const [message, setMessage] = useState<string | null>(null);
+  const [messageIsError, setMessageIsError] = useState(false);
   const [selectedProductId, setSelectedProductId] = useState(
     initialData.products[0]?.id ?? ""
   );
   const [serviceType, setServiceType] = useState(
-    initialData.products[0]?.slug ?? "academic-assignment"
+    initialData.products[0]?.slug ?? "website-creation"
   );
   const [serviceDetails, setServiceDetails] = useState<Record<string, string>>({});
+  const orderAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [quantity, setQuantity] = useState<number | "">("");
-  const [discountCents, setDiscountCents] = useState(0);
+  const [requirementFiles, setRequirementFiles] = useState<File[]>([]);
+  const [requirementUploadProgress, setRequirementUploadProgress] = useState(0);
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
   );
   const [depositAmount, setDepositAmount] = useState("");
   const [upiQrCode, setUpiQrCode] = useState<string | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const sectionRequestVersions = useRef({ orders: 0, invoices: 0 });
+
+  useCustomerFinancialRealtime(initialData.customerId, {
+    onWalletBalanceChange: (balanceCents) => {
+      setData((current) => ({
+        ...current,
+        wallet: { ...current.wallet, balance_cents: balanceCents },
+      }));
+    },
+    onOrderStatusChange: (orderId, status) => {
+      setData((current) => {
+        const existingOrder = current.orders.find(
+          (order) => String(order.id) === orderId
+        );
+        const activeStatuses = new Set([
+          "PENDING",
+          "PAID",
+          "IN_PROGRESS",
+          "PROCESSING",
+        ]);
+        const wasActive = activeStatuses.has(
+          String(existingOrder?.status ?? "").toUpperCase()
+        );
+        const isActive = activeStatuses.has(status.toUpperCase());
+        const activeOrderCount =
+          current.dashboardSummary?.activeOrders ??
+          current.orders.filter((order) =>
+            activeStatuses.has(String(order.status ?? "").toUpperCase())
+          ).length;
+        return {
+          ...current,
+          orders: current.orders.map((order) =>
+            String(order.id) === orderId ? { ...order, status } : order
+          ),
+          dashboardSummary: {
+            ...current.dashboardSummary,
+            activeOrders: Math.max(
+              0,
+              activeOrderCount +
+                (existingOrder
+                  ? Number(isActive) - Number(wasActive)
+                  : 0)
+            ),
+          },
+        };
+      });
+    },
+  });
+
+  const refreshWorkspaceSection = useCallback(
+    async (
+      tab: CustomerWorkspaceTab,
+      options: {
+        page?: number;
+        append?: boolean;
+        filters?: WorkspaceOrderFilters | { query: string };
+      } = {}
+    ) => {
+      const sectionByTab: Partial<Record<CustomerWorkspaceTab, string>> = {
+        dashboard: "dashboard",
+        wallet: "wallet",
+        "new-order": "new-order",
+        orders: "orders",
+        invoices: "invoices",
+        profile: "profile",
+        settings: "settings",
+      };
+      const section = sectionByTab[tab];
+      if (!section) return;
+      const pageKey =
+        tab === "wallet"
+          ? "transactions"
+          : tab === "orders" || tab === "invoices"
+            ? tab
+            : null;
+      const page = options.page ?? 1;
+      const requestVersion =
+        tab === "orders" || tab === "invoices"
+          ? ++sectionRequestVersions.current[tab]
+          : null;
+      const query = new URLSearchParams({ section });
+      if (pageKey) query.set("page", String(page));
+      if (options.filters?.query.trim()) {
+        query.set("q", options.filters.query.trim());
+      }
+      if (tab === "orders" && options.filters && "status" in options.filters) {
+        query.set("status", options.filters.status);
+        query.set("sort", options.filters.sortOrder);
+      }
+
+      const response = await fetch(
+        `/api/portals/customer/workspace?${query.toString()}`,
+        { cache: "no-store" }
+      );
+      const payload = (await response.json()) as
+        | (Partial<WorkspaceData> & { error?: string })
+        | null;
+      if (!response.ok || !payload || typeof payload !== "object") {
+        throw new Error(payload?.error ?? "Could not refresh workspace data.");
+      }
+      const currentRequestVersion =
+        tab === "orders"
+          ? sectionRequestVersions.current.orders
+          : tab === "invoices"
+            ? sectionRequestVersions.current.invoices
+            : null;
+      if (
+        requestVersion !== null &&
+        requestVersion !== currentRequestVersion
+      ) {
+        return;
+      }
+      setData((current) => {
+        const mergedData: WorkspaceData = {
+          ...current,
+          ...payload,
+          pagination: payload.pagination
+            ? { ...current.pagination, ...payload.pagination }
+            : current.pagination,
+        };
+        if (options.append && pageKey) {
+          const currentRows = current[pageKey];
+          const incomingRows = payload[pageKey] ?? [];
+          const currentIds = new Set(
+            currentRows.map((row) => String(row.id))
+          );
+          mergedData[pageKey] = [
+            ...currentRows,
+            ...incomingRows.filter(
+              (row) => !currentIds.has(String(row.id))
+            ),
+          ];
+        }
+        return mergedData;
+      });
+      const refreshedOrders = payload.orders;
+      if (tab === "orders" && !options.append && refreshedOrders?.length) {
+        const refreshedOrderIds = new Set(
+          refreshedOrders.map((order) => String(order.id))
+        );
+        const firstOrderId = String(refreshedOrders[0]?.id);
+        setSelectedOrderId((current) =>
+          current && refreshedOrderIds.has(current) ? current : firstOrderId
+        );
+      }
+    },
+    []
+  );
+
+  const refreshOrders = useCallback(
+    async (filters: WorkspaceOrderFilters) => {
+      try {
+        await refreshWorkspaceSection("orders", { filters });
+      } catch (error) {
+        showToast(
+          error instanceof Error ? error.message : "Could not load orders.",
+          "error"
+        );
+      }
+    },
+    [refreshWorkspaceSection, showToast]
+  );
+  const refreshInvoices = useCallback(
+    async (query: string) => {
+      try {
+        await refreshWorkspaceSection("invoices", { filters: { query } });
+      } catch (error) {
+        showToast(
+          error instanceof Error ? error.message : "Could not load invoices.",
+          "error"
+        );
+      }
+    },
+    [refreshWorkspaceSection, showToast]
+  );
+
+  async function loadMoreWorkspaceSection(
+    tab: "wallet" | "orders" | "invoices",
+    filters?: WorkspaceOrderFilters | { query: string }
+  ) {
+    const pageKey = tab === "wallet" ? "transactions" : tab;
+    const pageInfo = data.pagination?.[pageKey];
+    if (!pageInfo?.hasMore) return;
+    try {
+      await refreshWorkspaceSection(tab, {
+        page: pageInfo.page + 1,
+        append: true,
+        filters,
+      });
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Could not load older records.",
+        "error"
+      );
+    }
+  }
+
+  const selectTab = useCallback((tab: CustomerWorkspaceTab) => {
+    setActiveTab(tab);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", tab);
+    window.history.pushState(
+      { ...(window.history.state ?? {}), customerTab: tab },
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+    window.dispatchEvent(
+      new CustomEvent<CustomerWorkspaceTab>("nexora:active-tab", {
+        detail: tab,
+      })
+    );
+    void refreshWorkspaceSection(tab).catch((error: unknown) => {
+      showToast(
+        error instanceof Error ? error.message : "Could not refresh workspace data.",
+        "error"
+      );
+    });
+  }, [refreshWorkspaceSection, showToast]);
 
   useEffect(() => {
     const openNotifications = () => setNotificationOpen(true);
-    const openTab = (event: CustomEvent<TabId>) => setActiveTab(event.detail);
+    const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
+      isCustomerWorkspaceTab(event.detail) && selectTab(event.detail);
+    if (initialTab !== "dashboard") {
+      void refreshWorkspaceSection(initialTab).catch((error: unknown) => {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh workspace data.",
+          "error"
+        );
+      });
+    }
+    const syncTabFromUrl = () => {
+      const tab = new URLSearchParams(window.location.search).get("tab");
+      const nextTab =
+        tab && isCustomerWorkspaceTab(tab) ? tab : "dashboard";
+      setActiveTab(nextTab);
+      void refreshWorkspaceSection(nextTab).catch((error: unknown) => {
+        showToast(
+          error instanceof Error
+            ? error.message
+            : "Could not refresh workspace data.",
+          "error"
+        );
+      });
+    };
     window.addEventListener("nexora:open-notifications", openNotifications);
     window.addEventListener("nexora:open-tab", openTab);
+    window.addEventListener("popstate", syncTabFromUrl);
     return () => {
       window.removeEventListener("nexora:open-notifications", openNotifications);
       window.removeEventListener("nexora:open-tab", openTab);
+      window.removeEventListener("popstate", syncTabFromUrl);
     };
-  }, []);
+  }, [initialTab, refreshWorkspaceSection, selectTab, showToast]);
 
   const selectedProduct = useMemo(
     () =>
@@ -191,12 +394,63 @@ export function CustomerWorkspaceClient({
     [data.products, selectedProductId]
   );
   const orderTotal = Math.max(
-    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1) - discountCents,
+    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1),
     0
   );
-  const unreadNotifications = data.notifications.filter(
-    (notification) => !notification.is_read
-  ).length;
+  const unreadNotifications =
+    data.dashboardSummary?.unreadNotifications ??
+    data.notifications.filter((notification) => !notification.is_read).length;
+  const displayName = formatCustomerName(fullName || email.split("@")[0]);
+  const pageHeaders: Record<
+    CustomerWorkspaceTab,
+    { title: string; description: string }
+  > = {
+    dashboard: {
+      title: `Welcome back, ${displayName}`,
+      description:
+        "Your orders, finances, files, and support—organized in one private operating space.",
+    },
+    wallet: {
+      title: "Wallet",
+      description: "Review your balance, top-ups, and recent wallet activity.",
+    },
+    "new-order": {
+      title: "Create a new order",
+      description: "Choose a service and tell us what you need.",
+    },
+    orders: {
+      title: "Your orders",
+      description: "Track order status, project updates, and delivered files.",
+    },
+    projects: {
+      title: "Your projects",
+      description: "Follow project progress and access approved deliverables.",
+    },
+    invoices: {
+      title: "Purchase history",
+      description: "Review your invoices and completed purchases.",
+    },
+    profile: {
+      title: "Your profile",
+      description: "Manage the customer details used in your workspace.",
+    },
+    settings: {
+      title: "Workspace settings",
+      description: "Choose how your account and notifications work.",
+    },
+    notifications: {
+      title: "Notifications",
+      description: "Review order, payment, project, and account updates.",
+    },
+    support: {
+      title: "Support",
+      description: "Get help from the Black Market Digital Studio team.",
+    },
+    feedback: {
+      title: "Share feedback",
+      description: "Tell us how we can improve your experience.",
+    },
+  };
 
   useEffect(() => {
     let active = true;
@@ -207,13 +461,16 @@ export function CustomerWorkspaceClient({
     }
     const upiUrl =
       `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-        "NEXORA Digital Studio"
+        "Black Market Digital Studio"
       )}&am=${amount.toFixed(2)}&cu=INR`;
-    QRCode.toDataURL(upiUrl, {
-      margin: 2,
-      width: 220,
-      color: { dark: "#050505", light: "#FFFFFF" },
-    })
+    void import("qrcode")
+      .then(({ default: QRCode }) =>
+        QRCode.toDataURL(upiUrl, {
+          margin: 2,
+          width: 220,
+          color: { dark: "#050505", light: "#FFFFFF" },
+        })
+      )
       .then((value) => {
         if (active) setUpiQrCode(value);
       })
@@ -225,16 +482,74 @@ export function CustomerWorkspaceClient({
     };
   }, [depositAmount, upiId]);
 
-  async function refresh() {
-    const response = await fetch("/api/portals/customer/workspace", {
-      cache: "no-store",
-    });
-    if (response.ok) setData(await response.json());
-  }
-
-  async function runAction(payload: Record<string, unknown>) {
+  async function runAction(
+    payload: Record<string, unknown>,
+    successMessage = "Your changes were saved."
+  ) {
+    const action = payload.action;
+    const isNotificationAction =
+      action === "notification-read" ||
+      action === "notifications-read-all" ||
+      action === "notification-delete";
+    const previousNotifications = data.notifications;
+    const previousUnreadCount =
+      data.dashboardSummary?.unreadNotifications ??
+      previousNotifications.filter((notification) => !notification.is_read).length;
+    const previousSummary = data.dashboardSummary;
+    if (action === "notification-read") {
+      const notification = previousNotifications.find(
+        (item) => String(item.id) === String(payload.notificationId)
+      );
+      setData((current) => ({
+        ...current,
+        notifications: current.notifications.map((notification) =>
+          String(notification.id) === String(payload.notificationId)
+            ? { ...notification, is_read: true }
+            : notification
+        ),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications:
+            notification && !notification.is_read
+              ? Math.max(previousUnreadCount - 1, 0)
+              : previousUnreadCount,
+        },
+      }));
+    } else if (action === "notifications-read-all") {
+      setData((current) => ({
+        ...current,
+        notifications: current.notifications.map((notification) => ({
+          ...notification,
+          is_read: true,
+        })),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications: 0,
+        },
+      }));
+    } else if (action === "notification-delete") {
+      const notification = previousNotifications.find(
+        (item) => String(item.id) === String(payload.notificationId)
+      );
+      setData((current) => ({
+        ...current,
+        notifications: current.notifications.filter(
+          (notification) =>
+            String(notification.id) !== String(payload.notificationId)
+        ),
+        dashboardSummary: {
+          ...current.dashboardSummary,
+          unreadNotifications:
+            notification && !notification.is_read
+              ? Math.max(previousUnreadCount - 1, 0)
+              : previousUnreadCount,
+        },
+      }));
+    }
     setBusy(true);
     setMessage(null);
+    setMessageIsError(false);
+    let actionSucceeded = false;
     try {
       const response = await fetch("/api/portals/customer/workspace", {
         method: "POST",
@@ -242,12 +557,43 @@ export function CustomerWorkspaceClient({
         body: JSON.stringify(payload),
       });
       const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Request failed.");
-      setMessage("Your changes were saved.");
-      await refresh();
+      if (!response.ok) {
+        const requestId = response.headers.get("x-request-id");
+        const message = result.error ?? "Request failed.";
+        throw new Error(
+          requestId ? `${message} Reference: ${requestId}.` : message
+        );
+      }
+      actionSucceeded = true;
+      if (
+        action === "message" ||
+        action === "revision" ||
+        action === "rating"
+      ) {
+        setOrderDetailsRevision((revision) => revision + 1);
+      }
+      setMessage(successMessage);
+      showToast(successMessage, "success");
+      try {
+        await refreshWorkspaceSection(activeTab);
+      } catch {
+        setMessage("Your changes were saved, but the latest data could not be refreshed.");
+        setMessageIsError(true);
+        showToast("Your changes were saved, but the latest data could not be refreshed.", "error");
+      }
       return result;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Request failed.");
+      if (isNotificationAction && !actionSucceeded) {
+        setData((current) => ({
+          ...current,
+          notifications: previousNotifications,
+          dashboardSummary: previousSummary,
+        }));
+      }
+      const errorMessage = error instanceof Error ? error.message : "Request failed.";
+      setMessage(errorMessage);
+      setMessageIsError(true);
+      showToast(errorMessage, "error");
       return null;
     } finally {
       setBusy(false);
@@ -257,6 +603,7 @@ export function CustomerWorkspaceClient({
   async function submitDeposit(formData: FormData) {
     setBusy(true);
     setMessage(null);
+    setMessageIsError(false);
     try {
       const response = await fetch("/api/portals/customer/wallet/deposits", {
         method: "POST",
@@ -265,10 +612,23 @@ export function CustomerWorkspaceClient({
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Top-up submission failed.");
       setMessage(result.message ?? "Top-up submitted and is pending confirmation.");
-      await refresh();
+      showToast(result.message ?? "Top-up submitted and is pending confirmation.", "success");
+      try {
+        await refreshWorkspaceSection("wallet");
+      } catch {
+        const refreshMessage =
+          "Your top-up was submitted, but the latest wallet activity could not be refreshed.";
+        setMessage(refreshMessage);
+        setMessageIsError(true);
+        showToast(refreshMessage, "error");
+      }
       return result;
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Top-up submission failed.");
+      const errorMessage =
+        error instanceof Error ? error.message : "Top-up submission failed.";
+      setMessage(errorMessage);
+      setMessageIsError(true);
+      showToast(errorMessage, "error");
       return null;
     } finally {
       setBusy(false);
@@ -281,16 +641,68 @@ export function CustomerWorkspaceClient({
 
   async function submitOrder(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const result = await runAction({
+    const isWorkerProject = [
+      "website-creation",
+      "exe-application",
+      "ppt-making",
+    ].includes(serviceType);
+    const orderRequest = {
       action: "order",
       productId: selectedProductId,
       serviceType,
       serviceDetails: { ...serviceDetails, quantity: Number(quantity || 1) },
-      discountCents,
-    });
+    };
+    const fingerprint = JSON.stringify(orderRequest);
+    const currentAttempt = orderAttemptRef.current;
+    const attempt =
+      currentAttempt?.fingerprint === fingerprint
+        ? currentAttempt
+        : { fingerprint, key: crypto.randomUUID() };
+    orderAttemptRef.current = attempt;
+    const result = await runAction(
+      {
+        ...orderRequest,
+        idempotencyKey: attempt.key,
+      },
+      isWorkerProject
+        ? "Order placed. Your verified project is waiting for a Super Admin to assign a Worker."
+        : "Order placed successfully. Opening your orders."
+    );
     if (result?.orderId) {
+      orderAttemptRef.current = null;
+      if (requirementFiles.length) {
+        setRequirementUploadProgress(0);
+        for (let index = 0; index < requirementFiles.length; index += 1) {
+          const file = requirementFiles[index];
+          const uploaded = await new Promise<boolean>((resolve) => {
+            const xhr = new XMLHttpRequest();
+            const form = new FormData();
+            form.append("file", file);
+            xhr.upload.addEventListener("progress", (progressEvent) => {
+              if (!progressEvent.lengthComputable) return;
+              const fileProgress = progressEvent.loaded / progressEvent.total;
+              setRequirementUploadProgress(
+                Math.round(((index + fileProgress) / requirementFiles.length) * 100)
+              );
+            });
+            xhr.addEventListener("load", () => resolve(xhr.status >= 200 && xhr.status < 300));
+            xhr.addEventListener("error", () => resolve(false));
+            xhr.addEventListener("abort", () => resolve(false));
+            xhr.open(
+              "POST",
+              `/api/portals/customer/orders/${encodeURIComponent(result.orderId)}/files`
+            );
+            xhr.send(form);
+          });
+          if (!uploaded) {
+            showToast(`The order was created, but ${file.name} could not be uploaded.`, "error");
+          }
+        }
+        setRequirementFiles([]);
+        setRequirementUploadProgress(100);
+      }
       setSelectedOrderId(result.orderId);
-      setActiveTab("orders");
+      selectTab("orders");
     }
   }
 
@@ -300,7 +712,10 @@ export function CustomerWorkspaceClient({
         initial: { opacity: 0, y: 18 },
         animate: { opacity: 1, y: 0 },
         exit: { opacity: 0, y: -10 },
-        transition: { duration: 0.28, ease: [0.22, 1, 0.36, 1] as const },
+        transition: {
+          duration: MOTION_TOKENS.duration.standard,
+          ease: MOTION_TOKENS.easing.standard,
+        },
       };
 
   return (
@@ -308,38 +723,54 @@ export function CustomerWorkspaceClient({
       <div className="customer-workspace-heading">
         <div>
           <p className="customer-eyebrow">Client workspace</p>
-          <h1>
-            Welcome back,{" "}
-            <span>
-              {text(data.profile?.company_name, fullName || email)}
-            </span>
+          <h1 className={activeTab === "dashboard" ? "is-dashboard-heading" : "is-compact-heading"}>
+            {pageHeaders[activeTab].title}
           </h1>
-          <p>
-            Your orders, finances, files, and support—organized in one private
-            operating space.
-          </p>
+          <p>{pageHeaders[activeTab].description}</p>
         </div>
 
-        <div className="relative">
-          <button
-            type="button"
-            className="customer-notification-trigger"
-            onClick={() => setNotificationOpen((open) => !open)}
-            aria-expanded={notificationOpen}
-          >
-            <Bell className="h-4 w-4" />
-            <span>{unreadNotifications} unread</span>
-            {unreadNotifications > 0 && (
-              <span className="customer-notification-dot" />
-            )}
-          </button>
-          <AnimatePresence>
+        <div className="customer-workspace-heading-actions">
+          {activeTab !== "dashboard" && activeTab !== "new-order" && (
+            <button
+              type="button"
+              className="customer-primary-button"
+              onClick={() => selectTab("new-order")}
+            >
+              Create an order
+            </button>
+          )}
+          <div className="relative">
+            <button
+              type="button"
+              className="customer-notification-trigger"
+              onClick={() => setNotificationOpen((open) => !open)}
+              aria-expanded={notificationOpen}
+              aria-controls="customer-notification-popover"
+              aria-label={`${unreadNotifications} unread notifications`}
+              title={`${unreadNotifications} unread notifications`}
+            >
+              <Bell className="h-4 w-4" />
+              <span>{unreadNotifications} unread</span>
+              {unreadNotifications > 0 && (
+                <span className="customer-notification-dot" />
+              )}
+            </button>
+            <AnimatePresence initial={false}>
             {notificationOpen && (
               <motion.div
-                initial={{ opacity: 0, y: 8, scale: 0.98 }}
+                initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 8, scale: 0.98 }}
+                exit={reducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.98 }}
+                transition={{
+                  duration: reducedMotion
+                    ? MOTION_TOKENS.duration.instant
+                    : MOTION_TOKENS.duration.micro,
+                  ease: MOTION_TOKENS.easing.standard,
+                }}
                 className="customer-notification-popover"
+                id="customer-notification-popover"
+                role="region"
+                aria-label="Notifications"
               >
                 <div className="customer-popover-header">
                   <div>
@@ -349,6 +780,7 @@ export function CustomerWorkspaceClient({
                   {unreadNotifications > 0 && (
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() =>
                         void runAction({ action: "notifications-read-all" })
                       }
@@ -369,6 +801,7 @@ export function CustomerWorkspaceClient({
                     >
                       <button
                         type="button"
+                        disabled={busy}
                         onClick={() => {
                           void runAction({
                             action: "notification-read",
@@ -389,6 +822,7 @@ export function CustomerWorkspaceClient({
                         type="button"
                         aria-label="Delete notification"
                         className="customer-notification-delete"
+                        disabled={busy}
                         onClick={() =>
                           void runAction({
                             action: "notification-delete",
@@ -406,16 +840,31 @@ export function CustomerWorkspaceClient({
                 </div>
               </motion.div>
             )}
-          </AnimatePresence>
+            </AnimatePresence>
+          </div>
         </div>
       </div>
 
-      <FormMessage message={message} />
+      <FormMessage message={message} isError={messageIsError} />
 
       <AnimatePresence mode="wait">
         <motion.div key={activeTab} {...panelMotion}>
           {activeTab === "dashboard" && (
-            <Dashboard onOpenNewOrder={() => setActiveTab("new-order")} />
+            <Dashboard
+              data={data}
+              onOpenProduct={(product) => {
+                setSelectedProductId(product.id);
+                setServiceType(product.slug);
+                setServiceDetails({});
+                setQuantity("");
+                selectTab("new-order");
+              }}
+              onOpenTab={selectTab}
+              onOpenOrder={(orderId) => {
+                setSelectedOrderId(orderId);
+                selectTab("orders");
+              }}
+            />
           )}
 
           {activeTab === "wallet" && (
@@ -428,6 +877,12 @@ export function CustomerWorkspaceClient({
               upiQrCode={upiQrCode}
               runAction={runAction}
               submitDeposit={submitDeposit}
+              hasMoreTransactions={
+                data.pagination?.transactions?.hasMore ?? false
+              }
+              loadMoreTransactions={() =>
+                loadMoreWorkspaceSection("wallet")
+              }
             />
           )}
 
@@ -435,19 +890,22 @@ export function CustomerWorkspaceClient({
             <NewOrder
               data={data}
               busy={busy}
+              upiId={upiId}
               selectedProduct={selectedProduct}
               selectedProductId={selectedProductId}
               setSelectedProductId={setSelectedProductId}
               serviceType={serviceType}
               setServiceType={setServiceType}
               serviceDetails={serviceDetails}
+              setServiceDetails={setServiceDetails}
               updateServiceDetail={updateServiceDetail}
               quantity={quantity}
               setQuantity={setQuantity}
-              discountCents={discountCents}
-              setDiscountCents={setDiscountCents}
               orderTotal={orderTotal}
               submitOrder={submitOrder}
+              requirementFiles={requirementFiles}
+              setRequirementFiles={setRequirementFiles}
+              requirementUploadProgress={requirementUploadProgress}
             />
           )}
 
@@ -456,12 +914,42 @@ export function CustomerWorkspaceClient({
               data={data}
               selectedOrderId={selectedOrderId}
               setSelectedOrderId={setSelectedOrderId}
+              detailRevision={orderDetailsRevision}
               busy={busy}
               runAction={runAction}
+              hasMoreOrders={data.pagination?.orders?.hasMore ?? false}
+              loadMoreOrders={(filters) =>
+                loadMoreWorkspaceSection("orders", filters)
+              }
+              onFiltersChange={refreshOrders}
+              onRetryOrder={(order) => {
+                const product = data.products.find(
+                  (item) => item.slug === String(order.service_type)
+                );
+                if (product) {
+                  setSelectedProductId(product.id);
+                  setServiceType(product.slug);
+                }
+                setServiceDetails({});
+                setQuantity("");
+                selectTab("new-order");
+              }}
+              onContactSupport={() => selectTab("support")}
             />
           )}
 
-          {activeTab === "invoices" && <Invoices data={data} />}
+          {activeTab === "projects" && <CustomerProjectsPanel />}
+
+          {activeTab === "invoices" && (
+            <Invoices
+              data={data}
+              hasMore={data.pagination?.invoices?.hasMore ?? false}
+              loadMore={(query) =>
+                loadMoreWorkspaceSection("invoices", { query })
+              }
+              onSearchChange={refreshInvoices}
+            />
+          )}
 
           {activeTab === "profile" && (
             <Profile
@@ -488,1071 +976,15 @@ export function CustomerWorkspaceClient({
           {activeTab === "feedback" && (
             <Feedback busy={busy} runAction={runAction} />
           )}
+          {activeTab === "notifications" && (
+            <Notifications
+              data={data}
+              busy={busy}
+              runAction={runAction}
+            />
+          )}
         </motion.div>
       </AnimatePresence>
     </div>
-  );
-}
-
-function Dashboard({
-  onOpenNewOrder,
-}: {
-  onOpenNewOrder: () => void;
-}) {
-  return (
-    <div className="customer-dashboard">
-      <section className="customer-ideas-panel">
-        <div className="customer-ideas-heading">
-          <div>
-            <p className="customer-eyebrow">Digital opportunities</p>
-            <h2>Software ideas to sell</h2>
-            <p>
-              Launch-ready product directions built for customers who need
-              practical, high-value software.
-            </p>
-          </div>
-          <button type="button" onClick={onOpenNewOrder}>
-            Explore a service <ArrowRight />
-          </button>
-        </div>
-        <div className="customer-ideas-grid">
-          {[
-            {
-              number: "01",
-              title: "AI Client Workspace",
-              copy: "A branded portal for orders, documents, payments, and project updates.",
-              tag: "SaaS",
-            },
-            {
-              number: "02",
-              title: "Academic Project Hub",
-              copy: "Manage coursework, submissions, revisions, deadlines, and student support.",
-              tag: "Education",
-            },
-            {
-              number: "03",
-              title: "Digital Payment Ledger",
-              copy: "Track wallet credits, invoices, refunds, and transparent transaction history.",
-              tag: "Fintech",
-            },
-          ].map((idea) => (
-            <motion.article
-              key={idea.number}
-              whileHover={{ y: -5, rotateX: 1.5, rotateY: -1.5 }}
-              transition={{ type: "spring", stiffness: 240, damping: 22 }}
-            >
-              <span>{idea.number}</span>
-              <small>{idea.tag}</small>
-              <h3>{idea.title}</h3>
-              <p>{idea.copy}</p>
-              <button type="button" onClick={onOpenNewOrder}>
-                Build this idea <ArrowUpRight />
-              </button>
-            </motion.article>
-          ))}
-        </div>
-      </section>
-
-      <section className="customer-ambient-panel">
-        <div className="customer-ambient-copy">
-          <p className="customer-eyebrow">Secure workspace</p>
-          <h2>Your work, in motion.</h2>
-          <p>
-            Track every payment, project milestone, and deliverable from a
-            unified customer operating system.
-          </p>
-          <div className="customer-ambient-points">
-            <span><ShieldCheck /> Private account isolation</span>
-            <span><Sparkles /> Real-time project access</span>
-          </div>
-        </div>
-        <div className="customer-ambient-scene">
-          <CustomerPortalScene />
-          <div className="customer-ambient-label">
-            <span>Live workspace</span>
-            <strong>Protected</strong>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-}
-
-function Wallet({
-  data,
-  busy,
-  depositAmount,
-  setDepositAmount,
-  upiId,
-  upiQrCode,
-  runAction,
-  submitDeposit,
-}: {
-  data: WorkspaceData;
-  busy: boolean;
-  depositAmount: string;
-  setDepositAmount: (value: string) => void;
-  upiId: string;
-  upiQrCode: string | null;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-  submitDeposit: (formData: FormData) => Promise<unknown>;
-}) {
-  const [receiptName, setReceiptName] = useState("");
-  const credits = data.transactions.filter(
-    (transaction) => transaction.transaction_type === "DEPOSIT"
-  );
-  const debits = data.transactions.filter(
-    (transaction) => transaction.transaction_type !== "DEPOSIT"
-  );
-
-  return (
-    <div className="customer-wallet-layout">
-      <div className="customer-wallet-hero">
-        <div className="customer-wallet-hero-top">
-          <span>
-            <WalletCards className="h-5 w-5" />
-            NEXORA wallet
-          </span>
-          <small>Secure balance</small>
-        </div>
-        <p>Available balance</p>
-        <strong>{money(data.wallet.balance_cents)}</strong>
-        <div className="customer-wallet-stats">
-          <span>
-            <ArrowDownLeft />
-            <small>Credits</small>
-            <strong>
-              {money(
-                credits.reduce(
-                  (sum, item) => sum + Number(item.amount_cents ?? 0),
-                  0
-                )
-              )}
-            </strong>
-          </span>
-          <span>
-            <ArrowUpRight />
-            <small>Debits</small>
-            <strong>
-              {money(
-                debits.reduce(
-                  (sum, item) => sum + Number(item.amount_cents ?? 0),
-                  0
-                )
-              )}
-            </strong>
-          </span>
-        </div>
-      </div>
-
-      <Panel title="Add money" className="customer-wallet-add">
-        <form
-          className="customer-form-grid"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const values = new FormData(event.currentTarget);
-            const receipt = values.get("receipt");
-            if (!(receipt instanceof File)) return;
-            const request = new FormData();
-            request.set(
-              "amountCents",
-              String(Math.round(Number(values.get("amount")) * 100))
-            );
-            request.set("utr", String(values.get("utr") ?? ""));
-            request.set(
-              "geminiConsent",
-              values.get("geminiConsent") === "true" ? "true" : "false"
-            );
-            request.set("receipt", receipt);
-            void submitDeposit(request);
-          }}
-        >
-          <Field
-            label="Amount (₹)"
-            name="amount"
-            type="number"
-            min="1"
-            required
-            value={depositAmount}
-            onValueChange={setDepositAmount}
-          />
-          {upiId ? (
-            upiQrCode ? (
-              <div className="customer-qr">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={upiQrCode} alt="UPI payment QR" />
-                <span>Pay with Google Pay only, then enter its UTR below.</span>
-              </div>
-            ) : (
-              <p className="customer-form-hint">Enter an amount to generate your UPI QR.</p>
-            )
-          ) : (
-            <p className="customer-form-hint">
-              UPI payment ID is not configured yet.
-            </p>
-          )}
-          <Field label="UPI transaction / UTR" name="utr" required />
-          <label className="customer-field">
-            <span>Google Pay receipt screenshot</span>
-            <input
-              type="file"
-              name="receipt"
-              accept="image/jpeg,image/png,image/webp"
-              required
-              onChange={(event) =>
-                setReceiptName(event.currentTarget.files?.[0]?.name ?? "")
-              }
-            />
-            <small>{receiptName || "JPEG, PNG, or WebP; up to 5 MB"}</small>
-          </label>
-          <label className="customer-payment-consent">
-            <input type="checkbox" name="geminiConsent" value="true" required />
-            <span>
-              I agree to send this receipt image to Google Gemini to extract
-              payment details.
-            </span>
-          </label>
-          <p className="customer-payment-disclaimer">
-            AI only compares visible receipt details. A match does not prove
-            settlement; the top-up stays pending until payment is confirmed in
-            Google Pay or your bank records.
-          </p>
-          <button
-            type="submit"
-            disabled={busy || !upiId}
-            className="customer-primary-button"
-          >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CircleDollarSign className="h-4 w-4" />}
-            Submit top-up
-          </button>
-        </form>
-      </Panel>
-
-      <Panel title="Transaction history" className="customer-wallet-history">
-        <div className="customer-transaction-list">
-          {data.transactions.map((transaction) => {
-            const isCredit = transaction.transaction_type === "DEPOSIT";
-            const reviewStatus = isCredit
-              ? aiReviewStatus(transaction.metadata)
-              : null;
-            return (
-              <div key={String(transaction.id)} className="customer-transaction-row">
-                <span className={isCredit ? "is-credit" : "is-debit"}>
-                  {isCredit ? <ArrowDownLeft /> : <ArrowUpRight />}
-                </span>
-                <div>
-                  <strong>{text(transaction.transaction_type)}</strong>
-                  <small>
-                    {text(transaction.reference)} · {date(transaction.created_at, true)}
-                  </small>
-                </div>
-                <div>
-                  <strong>{isCredit ? "+" : "-"}{money(Number(transaction.amount_cents))}</strong>
-                  <small>{text(transaction.status)}</small>
-                  {reviewStatus && (
-                    <small className="customer-ai-review-status">
-                      {reviewStatus}
-                    </small>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-          {!data.transactions.length && (
-            <EmptyState icon={History} title="No transactions" copy="Wallet activity will appear here." />
-          )}
-        </div>
-      </Panel>
-
-      <Panel title="Request refund to bank" className="customer-wallet-refund">
-        <form
-          className="customer-form-grid customer-form-grid-two"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "refund",
-              amountCents: Number(form.get("amount")) * 100,
-              bankAccountName: String(form.get("bankAccountName")),
-              bankAccountNumber: String(form.get("bankAccountNumber")),
-              bankIfsc: String(form.get("bankIfsc")),
-            });
-          }}
-        >
-          <Field label="Refund amount (₹)" name="amount" type="number" min="1" required />
-          <Field label="Account holder" name="bankAccountName" required />
-          <Field label="Account number" name="bankAccountNumber" required />
-          <Field label="IFSC" name="bankIfsc" required />
-          <button type="submit" disabled={busy} className="customer-secondary-button">
-            Submit refund request
-          </button>
-        </form>
-      </Panel>
-    </div>
-  );
-}
-
-function NewOrder({
-  data,
-  busy,
-  selectedProduct,
-  selectedProductId,
-  setSelectedProductId,
-  serviceType,
-  setServiceType,
-  serviceDetails,
-  updateServiceDetail,
-  quantity,
-  setQuantity,
-  discountCents,
-  setDiscountCents,
-  orderTotal,
-  submitOrder,
-}: {
-  data: WorkspaceData;
-  busy: boolean;
-  selectedProduct?: Product;
-  selectedProductId: string;
-  setSelectedProductId: (value: string) => void;
-  serviceType: string;
-  setServiceType: (value: string) => void;
-  serviceDetails: Record<string, string>;
-  updateServiceDetail: (name: string, value: string) => void;
-  quantity: number | "";
-  setQuantity: (value: number | "") => void;
-  discountCents: number;
-  setDiscountCents: (value: number) => void;
-  orderTotal: number;
-  submitOrder: (event: React.FormEvent<HTMLFormElement>) => void;
-}) {
-  return (
-    <div className="customer-order-builder">
-      <div className="customer-service-grid">
-        {data.products.map((product) => (
-          <motion.button
-            type="button"
-            key={product.id}
-            whileHover={{ y: -5, rotateX: 1.5, rotateY: -1.5 }}
-            onClick={() => {
-              setSelectedProductId(product.id);
-              setServiceType(product.slug);
-              setQuantity("");
-            }}
-            className={`customer-service-card ${
-              selectedProductId === product.id ? "is-selected" : ""
-            }`}
-          >
-            <span><Sparkles /></span>
-            <div>
-              <p>{product.name}</p>
-              <small>{product.description}</small>
-            </div>
-            <strong>{money(product.price_cents)}</strong>
-            <em>{selectedProductId === product.id ? "Selected" : "Select service"}</em>
-          </motion.button>
-        ))}
-      </div>
-
-      <Panel title="Configure your order" className="customer-order-form">
-        <form onSubmit={submitOrder} className="customer-order-form-layout">
-          <div className="customer-form-grid">
-            {serviceType === "academic-assignment" && (
-              <>
-                <Field label="Course code" value={serviceDetails.courseCode ?? ""} onValueChange={(value) => updateServiceDetail("courseCode", value)} required />
-                <Field label="Course name" value={serviceDetails.courseName ?? ""} onValueChange={(value) => updateServiceDetail("courseName", value)} required />
-                <Field label="Assignment topic" value={serviceDetails.topic ?? ""} onValueChange={(value) => updateServiceDetail("topic", value)} required />
-                <Field label="Deadline" type="date" value={serviceDetails.deadline ?? ""} onValueChange={(value) => updateServiceDetail("deadline", value)} required />
-              </>
-            )}
-            {serviceType === "course-project" && (
-              <>
-                <Field label="Course code" value={serviceDetails.courseCode ?? ""} onValueChange={(value) => updateServiceDetail("courseCode", value)} required />
-                <Field label="Project title" value={serviceDetails.projectTitle ?? ""} onValueChange={(value) => updateServiceDetail("projectTitle", value)} required />
-                <Field label="Course slot" value={serviceDetails.courseSlot ?? ""} onValueChange={(value) => updateServiceDetail("courseSlot", value)} required />
-                <Field label="Requirements" value={serviceDetails.requirements ?? ""} onValueChange={(value) => updateServiceDetail("requirements", value)} required />
-              </>
-            )}
-            {serviceType === "document-editing" && (
-              <>
-                <Field label="Document type" value={serviceDetails.documentType ?? ""} onValueChange={(value) => updateServiceDetail("documentType", value)} required />
-                <Field label="Page count" type="number" value={serviceDetails.pageCount ?? ""} onValueChange={(value) => updateServiceDetail("pageCount", value)} required />
-                <Field label="Required changes" value={serviceDetails.requiredChanges ?? ""} onValueChange={(value) => updateServiceDetail("requiredChanges", value)} required />
-              </>
-            )}
-            <Field label="Quantity" type="number" min="1" max="20" value={quantity === "" ? "" : String(quantity)} onValueChange={(value) => setQuantity(value === "" ? "" : Math.max(1, Math.min(20, Number(value))))} required />
-          </div>
-
-          <aside className="customer-order-summary">
-            <p>Order summary</p>
-            <h3>{selectedProduct?.name ?? "Select a service"}</h3>
-            <div>
-              <span>Unit price</span>
-              <strong>{money(selectedProduct?.price_cents ?? 0)}</strong>
-            </div>
-            <div>
-              <span>Quantity</span>
-              <strong>{quantity === "" ? "—" : quantity}</strong>
-            </div>
-            <div>
-              <span>Discount</span>
-              <strong>-{money(discountCents)}</strong>
-            </div>
-            <Field
-              label="Discount (₹)"
-              type="number"
-              min="0"
-              value={discountCents === 0 ? "" : String(discountCents / 100)}
-              onValueChange={(value) => setDiscountCents(Number(value || 0) * 100)}
-            />
-            <div className="customer-order-total">
-              <span>Pay from wallet</span>
-              <strong>{money(orderTotal)}</strong>
-            </div>
-            <button
-              type="submit"
-              disabled={busy || !selectedProduct || data.wallet.balance_cents < orderTotal}
-              className="customer-primary-button"
-            >
-              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <WalletCards className="h-4 w-4" />}
-              Confirm & pay
-            </button>
-            {data.wallet.balance_cents < orderTotal && (
-              <small>Top up your wallet before placing this order.</small>
-            )}
-          </aside>
-        </form>
-      </Panel>
-    </div>
-  );
-}
-
-function Orders({
-  data,
-  selectedOrderId,
-  setSelectedOrderId,
-  busy,
-  runAction,
-}: {
-  data: WorkspaceData;
-  selectedOrderId?: string;
-  setSelectedOrderId: (id: string) => void;
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  const selectedOrder = data.orders.find(
-    (order) => String(order.id) === selectedOrderId
-  );
-
-  return (
-    <div className="customer-orders-layout">
-      <Panel title="All orders" className="customer-order-list">
-        {data.orders.map((order) => (
-          <button
-            type="button"
-            key={String(order.id)}
-            onClick={() => setSelectedOrderId(String(order.id))}
-            className={
-              selectedOrderId === order.id
-                ? "customer-order-selector is-selected"
-                : "customer-order-selector"
-            }
-          >
-            <span><Package /></span>
-            <div>
-              <strong>{text(order.service_type, "Service order")}</strong>
-              <small>{shortId(order.id)} · {date(order.created_at)}</small>
-            </div>
-            <div>
-              <strong>{money(Number(order.amount_cents))}</strong>
-              <small>{text(order.status)}</small>
-            </div>
-            <ChevronRight />
-          </button>
-        ))}
-        {!data.orders.length && (
-          <EmptyState icon={Package} title="No orders yet" copy="Create a service order to begin." />
-        )}
-      </Panel>
-
-      <Panel title="Order details" className="customer-order-detail">
-        {selectedOrder ? (
-          <OrderDetails
-            order={selectedOrder}
-            history={data.orderHistory.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            messages={data.orderMessages.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            files={data.orderFiles.filter(
-              (item) => item.order_id === selectedOrderId
-            )}
-            rating={data.orderRatings.find(
-              (item) => item.order_id === selectedOrderId
-            )}
-            busy={busy}
-            runAction={runAction}
-          />
-        ) : (
-          <EmptyState icon={Package} title="Select an order" copy="Choose an order to view its timeline and files." />
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-function OrderDetails({
-  order,
-  history,
-  messages,
-  files,
-  rating,
-  busy,
-  runAction,
-}: {
-  order: RecordValue;
-  history: RecordValue[];
-  messages: RecordValue[];
-  files: RecordValue[];
-  rating?: RecordValue;
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  return (
-    <div className="customer-order-details">
-      <div className="customer-order-hero">
-        <div>
-          <small>{shortId(order.id)}</small>
-          <h3>{text(order.service_type, "Service order")}</h3>
-          <p>{date(order.created_at, true)}</p>
-        </div>
-        <span>{text(order.status)}</span>
-      </div>
-
-      <div className="customer-order-metrics">
-        <span><small>Amount</small><strong>{money(Number(order.amount_cents))}</strong></span>
-        <span><small>Progress</small><strong>{text(order.status)}</strong></span>
-        <span><small>Payment</small><strong>{text(order.status) === "PENDING" ? "Pending" : "Paid"}</strong></span>
-      </div>
-
-      <div className="customer-order-sections">
-        <section>
-          <h4>Status timeline</h4>
-          <div className="customer-timeline">
-            {history.map((item) => (
-              <div key={String(item.id)}>
-                <span />
-                <div>
-                  <strong>{text(item.status)}</strong>
-                  <p>{text(item.note)}</p>
-                  <small>{date(item.created_at, true)}</small>
-                </div>
-              </div>
-            ))}
-            {!history.length && <p className="customer-empty-inline">No status updates yet.</p>}
-          </div>
-        </section>
-
-        <section>
-          <h4>Project messages</h4>
-          <div className="customer-message-list">
-            {messages.map((item) => (
-              <div key={String(item.id)}>
-                <p>{text(item.message)}</p>
-                <small>{date(item.created_at, true)}</small>
-              </div>
-            ))}
-            {!messages.length && <p className="customer-empty-inline">No messages yet.</p>}
-          </div>
-        </section>
-
-        <section>
-          <h4>Delivered files</h4>
-          <div className="customer-file-list">
-            {files.map((item) => (
-              <a key={String(item.id)} href={`/api/portals/customer/files/${item.id}`}>
-                <FileText />
-                <span>
-                  <strong>{text(item.file_name)}</strong>
-                  <small>{date(item.created_at, true)}</small>
-                </span>
-                <Download />
-              </a>
-            ))}
-            {!files.length && <p className="customer-empty-inline">No files delivered yet.</p>}
-          </div>
-        </section>
-      </div>
-
-      <div className="customer-order-actions">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "message",
-              orderId: order.id,
-              message: String(form.get("message")),
-            });
-          }}
-        >
-          <Textarea label="Message the project team" name="message" required />
-          <button type="submit" disabled={busy} className="customer-primary-button">
-            <MessageCircle /> Send message
-          </button>
-        </form>
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "revision",
-              orderId: order.id,
-              message: String(form.get("revision")),
-            });
-          }}
-        >
-          <Textarea label="Request revision" name="revision" required />
-          <button type="submit" disabled={busy} className="customer-secondary-button">
-            Submit revision
-          </button>
-        </form>
-      </div>
-
-      {order.status === "COMPLETED" && (
-        <form
-          className="customer-rating"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "rating",
-              orderId: order.id,
-              rating: Number(form.get("rating")),
-              comment: String(form.get("comment")),
-            });
-          }}
-        >
-          <div>
-            <p>Rate this delivery</p>
-            <span>{rating ? `Your rating: ${String(rating.rating)} / 5` : "Share feedback for your project team."}</span>
-          </div>
-          <select name="rating" defaultValue={rating ? String(rating.rating) : ""}>
-            {!rating && <option value="" disabled>Select rating</option>}
-            {[5, 4, 3, 2, 1].map((score) => (
-              <option value={score} key={score}>{score} / 5</option>
-            ))}
-          </select>
-          <Textarea label="Comment" name="comment" defaultValue={text(rating?.comment, "")} />
-          <button type="submit" disabled={busy} className="customer-primary-button">
-            Submit rating
-          </button>
-        </form>
-      )}
-    </div>
-  );
-}
-
-function Invoices({ data }: { data: WorkspaceData }) {
-  return (
-    <Panel title="Purchase history" className="customer-invoices">
-      <div className="customer-invoice-table">
-        <div className="customer-invoice-header">
-          <span>Invoice</span>
-          <span>Date</span>
-          <span>Service</span>
-          <span>Course</span>
-          <span>Amount</span>
-          <span>Receipt</span>
-        </div>
-        {data.invoices.map((invoice) => (
-          <div key={String(invoice.id)} className="customer-invoice-row">
-            <span>
-              <FileText />
-              <strong>{text(invoice.invoice_number)}</strong>
-            </span>
-            <span>{date(invoice.issued_at)}</span>
-            <span>{text(invoice.service_name)}</span>
-            <span>
-              <strong>{text(invoice.course_code, "N/A")}</strong>
-              <small>{text(invoice.course_name, "N/A")}</small>
-            </span>
-            <span>{money(Number(invoice.amount_cents))}</span>
-            <a href={`/api/portals/customer/invoices/${invoice.id}`}>
-              <Download />
-              PDF
-            </a>
-          </div>
-        ))}
-        {!data.invoices.length && (
-          <EmptyState icon={ReceiptText} title="No invoices yet" copy="Paid orders will generate downloadable invoices." />
-        )}
-      </div>
-    </Panel>
-  );
-}
-
-function Profile({
-  data,
-  email,
-  fullName,
-  busy,
-  runAction,
-}: {
-  data: WorkspaceData;
-  email: string;
-  fullName: string;
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  return (
-    <div className="customer-profile-layout">
-      <Panel title="Profile information">
-        <form
-          className="customer-form-grid customer-form-grid-two"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "profile",
-              fullName: String(form.get("fullName")),
-              registrationNumber: String(form.get("registrationNumber")),
-              phone: String(form.get("phone")),
-              telegramLink: String(form.get("telegramLink") || ""),
-            });
-          }}
-        >
-          <Field label="Full name" name="fullName" defaultValue={text(data.profile?.company_name, fullName)} required />
-          <Field label="Registration number" name="registrationNumber" defaultValue={text(data.profile?.registration_number)} required />
-          <Field label="Email" defaultValue={email} disabled />
-          <Field label="Phone" name="phone" defaultValue={text(data.profile?.phone)} required />
-          <Field label="Telegram link" name="telegramLink" defaultValue={text(data.profile?.telegram_link)} />
-          <button type="submit" disabled={busy} className="customer-primary-button">
-            Save profile
-          </button>
-        </form>
-      </Panel>
-    </div>
-  );
-}
-
-function SettingsPanel({
-  data,
-  busy,
-  runAction,
-}: {
-  data: WorkspaceData;
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  return (
-    <div className="customer-settings-layout">
-      <Panel title="Preferences">
-        <form
-          className="customer-form-grid"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "settings",
-              languagePreference: String(form.get("languagePreference")),
-              emailNotifications: form.get("emailNotifications") === "on",
-              telegramNotifications: form.get("telegramNotifications") === "on",
-            });
-          }}
-        >
-          <label className="customer-field">
-            <span>Language</span>
-            <select name="languagePreference" defaultValue={text(data.profile?.language_preference, "en")}>
-              <option value="en">English</option>
-              <option value="hi">Hindi</option>
-            </select>
-          </label>
-          <Checkbox label="Email alerts" name="emailNotifications" defaultChecked={Boolean(data.profile?.email_notifications ?? true)} />
-          <Checkbox label="Telegram alerts" name="telegramNotifications" defaultChecked={Boolean(data.profile?.telegram_notifications)} />
-          <button type="submit" disabled={busy} className="customer-primary-button">
-            Save preferences
-          </button>
-        </form>
-      </Panel>
-
-      <Panel title="Active sessions">
-        <div className="customer-session-list">
-          {data.activeSessions.map((session) => (
-            <div key={String(session.id)}>
-              <span><ShieldCheck /></span>
-              <div>
-                <strong>{text(session.device_info)}</strong>
-                <small>{text(session.ip_address)} · Last active {date(session.last_active_at, true)}</small>
-              </div>
-              <em>Active</em>
-            </div>
-          ))}
-          {!data.activeSessions.length && (
-            <p className="customer-empty-inline">No active session data.</p>
-          )}
-        </div>
-        <button
-          type="button"
-          className="customer-secondary-button"
-          disabled={busy}
-          onClick={() => void runAction({ action: "sessions-sign-out-others" })}
-        >
-          Sign out other devices
-        </button>
-      </Panel>
-
-      <Panel title="Delete account" className="customer-delete-panel">
-        <p>
-          If your wallet has a balance, a refund request is created automatically.
-          Your account is deleted only after the administrator completes the refund.
-        </p>
-        <form
-          className="customer-form-grid customer-form-grid-two"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "delete-account",
-              reason: String(form.get("reason") || ""),
-              bankAccountName: String(form.get("bankAccountName") || ""),
-              bankAccountNumber: String(form.get("bankAccountNumber") || ""),
-              bankIfsc: String(form.get("bankIfsc") || ""),
-            });
-          }}
-        >
-          <Field label="Reason (optional)" name="reason" />
-          <Field label="Refund account holder" name="bankAccountName" />
-          <Field label="Refund account number" name="bankAccountNumber" />
-          <Field label="Refund IFSC" name="bankIfsc" />
-          <button type="submit" disabled={busy} className="customer-danger-button">
-            Request account deletion
-          </button>
-        </form>
-      </Panel>
-    </div>
-  );
-}
-
-function Support({
-  data,
-  busy,
-  runAction,
-}: {
-  data: WorkspaceData;
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  return (
-    <div className="customer-support-layout">
-      <Panel title="Support channels">
-        <div className="customer-support-channel">
-          <span><MessageCircle /></span>
-          <div>
-            <strong>Site support tickets</strong>
-            <p>Track every request in one place.</p>
-          </div>
-        </div>
-        <a className="customer-support-channel" href="https://t.me/nexora_support" target="_blank" rel="noreferrer">
-          <span><Sparkles /></span>
-          <div>
-            <strong>Telegram support</strong>
-            <p>@nexora_support</p>
-          </div>
-          <ArrowUpRight />
-        </a>
-        <a className="customer-support-channel" href="mailto:support@nexoradigital.studio">
-          <span><Mail /></span>
-          <div>
-            <strong>Email support</strong>
-            <p>support@nexoradigital.studio</p>
-          </div>
-          <ArrowUpRight />
-        </a>
-        <p className="customer-support-hours">Support hours · 9:00 AM–9:00 PM daily</p>
-      </Panel>
-
-      <Panel title="Create a ticket">
-        <form
-          className="customer-form-grid"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            void runAction({
-              action: "ticket",
-              subject: String(form.get("subject")),
-              description: String(form.get("description")),
-            });
-          }}
-        >
-          <Field label="Subject" name="subject" required />
-          <Textarea label="Describe your issue" name="description" required />
-          <button type="submit" disabled={busy} className="customer-primary-button">
-            Submit ticket
-          </button>
-        </form>
-      </Panel>
-
-      <Panel title="Your tickets" className="customer-support-tickets">
-        {data.tickets.map((ticket) => (
-          <div key={String(ticket.id)}>
-            <span><Headphones /></span>
-            <div>
-              <strong>{text(ticket.subject)}</strong>
-              <p>{text(ticket.description)}</p>
-              <small>{date(ticket.created_at, true)}</small>
-            </div>
-            <em>{text(ticket.status)}</em>
-          </div>
-        ))}
-        {!data.tickets.length && (
-          <EmptyState icon={Headphones} title="No support tickets" copy="Create a ticket when you need help." />
-        )}
-      </Panel>
-    </div>
-  );
-}
-
-function Feedback({
-  busy,
-  runAction,
-}: {
-  busy: boolean;
-  runAction: (payload: RecordValue) => Promise<unknown>;
-}) {
-  return (
-    <Panel title="Share general feedback" className="customer-feedback">
-      <form
-        className="customer-form-grid"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const form = new FormData(event.currentTarget);
-          void runAction({
-            action: "feedback",
-            category: String(form.get("category")),
-            rating: Number(form.get("rating")),
-            message: String(form.get("message")),
-          });
-        }}
-      >
-        <label className="customer-field">
-          <span>Category</span>
-          <select name="category">
-            <option>GENERAL</option>
-            <option>PRODUCT</option>
-            <option>SUPPORT</option>
-            <option>PAYMENTS</option>
-          </select>
-        </label>
-        <label className="customer-field">
-          <span>Rating</span>
-          <select name="rating">
-            <option value="5">5 — Excellent</option>
-            <option value="4">4 — Good</option>
-            <option value="3">3 — Average</option>
-            <option value="2">2 — Poor</option>
-            <option value="1">1 — Very poor</option>
-          </select>
-        </label>
-        <Textarea label="Feedback" name="message" required />
-        <button type="submit" disabled={busy} className="customer-primary-button">
-          Submit feedback
-        </button>
-      </form>
-    </Panel>
-  );
-}
-
-function Panel({
-  title,
-  action,
-  onAction,
-  children,
-  className = "",
-}: {
-  title: string;
-  action?: string;
-  onAction?: () => void;
-  children: React.ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={`customer-panel ${className}`}>
-      <header>
-        <h2>{title}</h2>
-        {action && (
-          <button type="button" onClick={onAction}>
-            {action} <ArrowRight />
-          </button>
-        )}
-      </header>
-      {children}
-    </section>
-  );
-}
-
-function EmptyState({
-  icon: Icon,
-  title,
-  copy,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  copy: string;
-}) {
-  return (
-    <div className="customer-empty-state">
-      <span><Icon /></span>
-      <strong>{title}</strong>
-      <p>{copy}</p>
-    </div>
-  );
-}
-
-function Field({
-  label,
-  value,
-  defaultValue,
-  onValueChange,
-  ...props
-}: React.InputHTMLAttributes<HTMLInputElement> & {
-  label: string;
-  value?: string;
-  onValueChange?: (value: string) => void;
-}) {
-  return (
-    <label className="customer-field">
-      <span>{label}</span>
-      <input
-        value={value}
-        defaultValue={defaultValue}
-        onChange={(event) => onValueChange?.(event.target.value)}
-        {...props}
-      />
-    </label>
-  );
-}
-
-function Textarea({
-  label,
-  ...props
-}: React.TextareaHTMLAttributes<HTMLTextAreaElement> & { label: string }) {
-  return (
-    <label className="customer-field">
-      <span>{label}</span>
-      <textarea {...props} />
-    </label>
-  );
-}
-
-function Checkbox({
-  label,
-  ...props
-}: React.InputHTMLAttributes<HTMLInputElement> & { label: string }) {
-  return (
-    <label className="customer-checkbox">
-      <input type="checkbox" {...props} />
-      <span>{label}</span>
-    </label>
   );
 }

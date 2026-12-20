@@ -2,25 +2,30 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api/error-response";
 import {
   getAppUrl,
   getAllowedOrigins,
   isAllowedOrigin,
   sanitizeRedirectPath,
 } from "@/lib/auth/security-utils";
-import { getSupabasePublicKey } from "@/lib/supabase/config";
+import {
+  CUSTOMER_REMEMBER_COOKIE,
+  CUSTOMER_REMEMBER_MAX_AGE_SECONDS,
+} from "@/lib/auth/constants";
+import { getOptionalEnv } from "@/lib/env";
 
 const oauthSchema = z.object({
   portal: z.enum([
     "SUPER_ADMIN",
     "ADMIN",
     "FINANCE",
-    "HR",
     "WORKER",
     "CUSTOMER",
   ]),
   inviteToken: z.string().optional(),
   next: z.string().optional(),
+  rememberMe: z.boolean().optional().default(false),
 });
 
 /**
@@ -35,8 +40,11 @@ export async function POST(request: Request) {
     );
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const supabaseAnonKey = getSupabasePublicKey();
+  const env = getOptionalEnv();
+  const supabaseUrl = env.NEXT_PUBLIC_SUPABASE_URL;
+  const supabaseAnonKey =
+    env.NEXT_PUBLIC_SUPABASE_ANON_KEY ??
+    env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (
     !supabaseUrl ||
     !supabaseAnonKey ||
@@ -66,8 +74,16 @@ export async function POST(request: Request) {
     ? requestUrl.origin
     : getAppUrl(requestUrl.origin);
 
-  const callbackUrl = new URL("/auth/callback", baseUrl);
+  const callbackUrl = new URL(
+    parsed.data.portal === "CUSTOMER"
+      ? "/customer/auth/callback"
+      : "/auth/callback",
+    baseUrl
+  );
   callbackUrl.searchParams.set("portal", parsed.data.portal);
+  if (parsed.data.portal === "CUSTOMER" && parsed.data.rememberMe) {
+    callbackUrl.searchParams.set("remember", "1");
+  }
 
   if (parsed.data.next) {
     callbackUrl.searchParams.set(
@@ -111,6 +127,10 @@ export async function POST(request: Request) {
     },
   });
 
+  // Clear an existing Supabase login so Google prompts for the invited account
+  // instead of silently reusing the wrong identity.
+  await supabase.auth.signOut({ scope: "local" });
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -124,17 +144,30 @@ export async function POST(request: Request) {
   });
 
   if (error || !data?.url) {
-    return NextResponse.json(
-      {
-        error:
-          error?.message ??
-          "Failed to initialize Google OAuth authentication.",
-      },
-      { status: 500 }
+    return apiErrorResponse(
+      error ?? new Error("Google OAuth returned no authorization URL."),
+      "api/auth/oauth"
     );
   }
 
   const response = NextResponse.json({ url: data.url });
+  if (parsed.data.portal === "CUSTOMER") {
+    response.cookies.set(
+      CUSTOMER_REMEMBER_COOKIE,
+      parsed.data.rememberMe ? "1" : "0",
+      {
+        httpOnly: true,
+        secure: isSecure,
+        sameSite: "lax",
+        path: "/",
+        ...(parsed.data.rememberMe
+          ? { maxAge: CUSTOMER_REMEMBER_MAX_AGE_SECONDS }
+          : {}),
+      }
+    );
+  } else {
+    response.cookies.delete(CUSTOMER_REMEMBER_COOKIE);
+  }
   for (const { name, value, options } of pendingCookies) {
     response.cookies.set(name, value, {
       ...options,

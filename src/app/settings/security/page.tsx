@@ -12,7 +12,7 @@ export default async function SecuritySettingsPage() {
     redirect("/customer/login?reason=auth_required");
   }
 
-  if (context.isStaff && context.aal !== "aal2") {
+  if (context.role === "SUPER_ADMIN" && context.aal !== "aal2") {
     redirect(
       context.hasVerifiedTotpFactor
         ? "/auth/mfa/verify?next=/settings/security"
@@ -36,7 +36,11 @@ export default async function SecuritySettingsPage() {
           Account Security &amp; Session Management
         </h1>
         <p className="text-sm text-[#F8FAFC]/70 mt-1">
-          Manage your authenticator factors, recovery codes, and active devices.
+          {context.role === "SUPER_ADMIN"
+            ? "Manage authenticator factors, recovery codes, and active devices."
+            : context.role === "CUSTOMER"
+              ? "Manage optional authenticator protection and active devices."
+              : "Review active devices and manage your employee account sessions."}
         </p>
       </div>
       <SecuritySettingsClient />

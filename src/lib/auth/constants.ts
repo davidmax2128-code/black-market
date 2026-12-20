@@ -8,11 +8,8 @@ export const STAFF_ROLES: readonly StaffRole[] = [
   "WORKER",
 ] as const;
 
-export const SUPER_ADMIN_EMAIL = "pauldavidson2008year@gmail.com";
-
-export function isAuthorizedSuperAdminEmail(email: string): boolean {
-  return email.trim().toLowerCase() === SUPER_ADMIN_EMAIL;
-}
+export const CUSTOMER_REMEMBER_COOKIE = "nexora_customer_remember";
+export const CUSTOMER_REMEMBER_MAX_AGE_SECONDS = 30 * 24 * 60 * 60;
 
 export function isStaffRole(role: AppRole): role is StaffRole {
   return role !== "CUSTOMER";
@@ -47,24 +44,12 @@ export const PORTAL_CONFIG: Record<PortalType, PortalMetadata> = {
     id: "FINANCE",
     slug: "finance",
     name: "Finance Portal",
-    badge: "TREASURY & RECONCILIATION",
+    badge: "FINANCE & TREASURY",
     loginPath: "/finance/login",
     dashboardPath: "/finance",
-    description: "Financial Operations and Reconciliation.",
+    description: "Secure access to financial records and reconciliation tools.",
     accentHex: "#22D3EE",
-    allowedRoles: ["SUPER_ADMIN", "FINANCE"],
-    allowSelfRegistration: false,
-  },
-  HR: {
-    id: "HR",
-    slug: "hr",
-    name: "Human Resources Portal",
-    badge: "PEOPLE OPERATIONS",
-    loginPath: "/hr/login",
-    dashboardPath: "/hr",
-    description: "Employee Management and Operations.",
-    accentHex: "#8B5CF6",
-    allowedRoles: ["SUPER_ADMIN", "HR"],
+    allowedRoles: ["FINANCE"],
     allowSelfRegistration: false,
   },
   WORKER: {
@@ -85,7 +70,7 @@ export const PORTAL_CONFIG: Record<PortalType, PortalMetadata> = {
     name: "Customer Portal",
     badge: "CLIENT WORKSPACE",
     loginPath: "/customer/login",
-    dashboardPath: "/customer",
+    dashboardPath: "/customer/dashboard",
     description: "Your Orders, Projects and Digital Products.",
     accentHex: "#1677FF",
     allowedRoles: ["CUSTOMER"],
@@ -97,7 +82,7 @@ export const ROLE_TO_DEFAULT_PORTAL: Record<AppRole, PortalType> = {
   SUPER_ADMIN: "ADMIN",
   ADMIN: "ADMIN",
   FINANCE: "FINANCE",
-  HR: "HR",
+  HR: "ADMIN",
   WORKER: "WORKER",
   CUSTOMER: "CUSTOMER",
 };
@@ -106,8 +91,6 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AppRole, readonly Permission[]> = {
   SUPER_ADMIN: [
     "portal:admin",
     "portal:security",
-    "portal:finance",
-    "portal:hr",
     "portal:worker",
     "users:invite_staff",
     "users:assign_role",
@@ -162,7 +145,6 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AppRole, readonly Permission[]> = {
     "finance:prepare_payouts",
   ],
   HR: [
-    "portal:hr",
     "hr:manage_employees",
     "hr:manage_attendance",
     "hr:manage_leave",
@@ -189,19 +171,8 @@ export const ALLOWED_REDIRECT_PREFIXES = [
   "/super-admin",
   "/admin",
   "/finance",
-  "/hr",
   "/worker",
   "/customer",
   "/auth",
   "/settings",
 ] as const;
-
-export const SESSION_POLICY = {
-  IDLE_TIMEOUT_SECONDS: Number(process.env.SESSION_IDLE_TIMEOUT_SECONDS ?? 1800),
-  ABSOLUTE_LIFETIME_SECONDS: Number(
-    process.env.SESSION_ABSOLUTE_LIFETIME_SECONDS ?? 43200
-  ),
-  MFA_STEPUP_WINDOW_SECONDS: Number(
-    process.env.MFA_STEPUP_WINDOW_SECONDS ?? 900
-  ),
-} as const;

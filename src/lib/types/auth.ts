@@ -12,7 +12,6 @@ export type PortalType =
   | "SUPER_ADMIN"
   | "ADMIN"
   | "FINANCE"
-  | "HR"
   | "WORKER"
   | "CUSTOMER";
 
@@ -94,7 +93,9 @@ export interface AuthContext {
   permissions: Permission[];
   aal: AalLevel;
   hasVerifiedTotpFactor: boolean;
+  hasFinancePasskey: boolean;
   isStaff: boolean;
+  employeeStatus: "ACTIVE" | "INACTIVE" | null;
   mfaVerifiedAt: string | null;
   sessionId: string | null;
 }

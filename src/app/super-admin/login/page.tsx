@@ -1,10 +1,19 @@
-import { Suspense } from "react";
-import { PortalLoginView } from "@/components/auth/PortalLoginView";
+import { PortalLoginForm } from "@/components/auth/PortalLoginView";
 
-export default function SuperAdminLoginPage() {
+export default async function SuperAdminLoginPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ reason?: string | string[]; invite?: string | string[] }>;
+}) {
+  const params = await searchParams;
+  const reasonKey = Array.isArray(params.reason) ? params.reason[0] ?? "" : params.reason ?? "";
+  const invite = Array.isArray(params.invite) ? params.invite[0] ?? "" : params.invite ?? "";
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070B14]" />}>
-      <PortalLoginView portal="SUPER_ADMIN" themeVariant="command" />
-    </Suspense>
+    <PortalLoginForm
+      portal="SUPER_ADMIN"
+      themeVariant="command"
+      reasonKey={reasonKey}
+      inviteToken={invite || undefined}
+    />
   );
 }

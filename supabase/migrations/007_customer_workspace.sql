@@ -124,9 +124,9 @@ CREATE TABLE IF NOT EXISTS public.account_deletion_requests (
 
 INSERT INTO public.products (slug, name, description, price_cents)
 VALUES
-  ('academic-assignment', 'Academic Assignment Support', 'Structured support for assignments and academic deliverables.', 250000),
-  ('course-project', 'Course Project Support', 'End-to-end support for course projects and presentations.', 450000),
-  ('document-editing', 'Document Editing & Formatting', 'Professional editing, formatting, and review support.', 150000)
+  ('website-creation', 'Website Creation', 'Custom website creation service.', 25000),
+  ('exe-application', 'EXE Application', 'Custom executable application creation.', 20000),
+  ('ppt-making', 'PPT Making', 'Professional PowerPoint presentation creation.', 10000)
 ON CONFLICT (slug) DO NOTHING;
 
 ALTER TABLE public.wallet_accounts ENABLE ROW LEVEL SECURITY;
