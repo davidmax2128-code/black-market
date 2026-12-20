@@ -24,17 +24,19 @@ export const metadata: Metadata = {
 };
 
 interface PublishedProduct {
+  id: string;
   slug: string;
   name: string;
   description: string;
   price_cents: number;
+  delivery_days: number | null;
 }
 
 const getPublishedProducts = unstable_cache(
   async (): Promise<PublishedProduct[]> => {
     const { data, error } = await createSupabaseAdminClient()
       .from("products")
-      .select("slug, name, description, price_cents")
+      .select("id, slug, name, description, price_cents, delivery_days")
       .eq("is_published", true)
       .order("name")
       .limit(3)
@@ -257,10 +259,8 @@ export default async function HomePage() {
             Digital products, thoughtfully built
           </p>
           <h1 className="mt-7 text-[clamp(2.7rem,7vw,5.6rem)] font-semibold leading-[0.98] tracking-[-0.055em]">
-            Turning Vision
-            <span className="mt-2 block bg-gradient-to-r from-[#22D3EE] via-[#3B91FF] to-[#8B5CF6] bg-clip-text text-transparent">
-              Into Technology.
-            </span>
+            Turning Your Ideas
+            <span className="mt-2 block text-white">Into Digital Reality.</span>
           </h1>
           <p className="mt-6 max-w-xl text-base leading-7 text-[#94A3B8] sm:text-lg sm:leading-8">
             From stunning websites and powerful Windows applications to
@@ -268,20 +268,20 @@ export default async function HomePage() {
             reality.
           </p>
           <div className="mt-8 flex flex-col gap-3 sm:flex-row">
-            <a
-              href="#services"
+            <Link
+              href="/services"
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-[#1677FF] px-5 text-sm font-semibold shadow-[0_10px_35px_rgba(22,119,255,0.24)] transition hover:bg-[#3B91FF] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
             >
               Explore Services
               <ArrowRight className="h-4 w-4" />
-            </a>
-            <a
-              href="#software"
+            </Link>
+            <Link
+              href="/customer/register"
               className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.03] px-5 text-sm font-semibold transition hover:border-white/30 hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
             >
-              Browse Software
+              Get Started
               <ArrowDown className="h-4 w-4 text-[#22D3EE]" />
-            </a>
+            </Link>
             <Link
               href="/customer/register"
               className="inline-flex min-h-12 items-center justify-center rounded-xl px-3 text-sm font-semibold text-[#94A3B8] transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#22D3EE]"
@@ -498,10 +498,10 @@ export default async function HomePage() {
                       </p>
                     </div>
                     <Link
-                      href="/customer/login"
+                      href={`/services/${product.slug}`}
                       className="inline-flex min-h-10 items-center gap-2 rounded-lg bg-white/[0.06] px-3 text-xs font-semibold transition hover:bg-[#1677FF]"
                     >
-                      View in workspace
+                      View details
                       <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
