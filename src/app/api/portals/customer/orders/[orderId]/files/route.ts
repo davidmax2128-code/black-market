@@ -80,6 +80,21 @@ export async function POST(
     return NextResponse.json({ error: "Requirement files must be 10 MB or smaller." }, { status: 413 });
   }
 
+  const { count, error: countError } = await adminClient
+    .from("order_files")
+    .select("id", { count: "exact", head: true })
+    .eq("order_id", parsedOrderId.data)
+    .eq("kind", "REQUIREMENT");
+  if (countError) {
+    return NextResponse.json({ error: "Could not verify existing requirement files." }, { status: 500 });
+  }
+  if ((count ?? 0) >= 5) {
+    return NextResponse.json(
+      { error: "This order already has the maximum of 5 requirement files." },
+      { status: 409 }
+    );
+  }
+
   const safeName = file.name
     .normalize("NFKD")
     .replace(/[^\w.-]+/g, "-")
