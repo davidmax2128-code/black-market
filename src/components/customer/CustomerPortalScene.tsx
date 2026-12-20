@@ -15,9 +15,13 @@ const CustomerPortalSceneLayer = dynamic(
   }
 );
 
-export function CustomerPortalScene() {
+function EnabledCustomerPortalScene() {
   const capability = use3DCapability();
-  if (!is3DEnabled()) return <SceneStaticFallback />;
   if (capability === "none") return <SceneStaticFallback />;
   return <CustomerPortalSceneLayer capability={capability} />;
+}
+
+export function CustomerPortalScene() {
+  if (!is3DEnabled()) return <SceneStaticFallback />;
+  return <EnabledCustomerPortalScene />;
 }

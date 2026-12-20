@@ -31,17 +31,24 @@ describe("3D capability selection", () => {
     expect(
       choose3DCapability({ ...capableDevice, averageFrameTimeMs: 50 })
     ).toBe("none");
+    expect(choose3DCapability({ ...capableDevice, saveData: true })).toBe("none");
+    expect(
+      choose3DCapability({ ...capableDevice, hardwareConcurrency: 2 })
+    ).toBe("none");
+    expect(
+      choose3DCapability({ ...capableDevice, deviceMemory: 2 })
+    ).toBe("none");
   });
 
   it("selects lite mode on constrained devices and full mode when resources allow", () => {
-    expect(choose3DCapability({ ...capableDevice, saveData: true })).toBe(
-      "lite"
-    );
     expect(
       choose3DCapability({ ...capableDevice, hardwareConcurrency: 4 })
     ).toBe("lite");
     expect(
       choose3DCapability({ ...capableDevice, averageFrameTimeMs: 25 })
+    ).toBe("lite");
+    expect(
+      choose3DCapability({ ...capableDevice, isTablet: true })
     ).toBe("lite");
     expect(choose3DCapability(capableDevice)).toBe("full");
   });

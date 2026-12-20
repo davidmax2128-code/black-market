@@ -12,6 +12,7 @@ export interface CapabilityHints {
   deviceMemory: number | null;
   saveData: boolean;
   averageFrameTimeMs: number;
+  isTablet?: boolean;
 }
 
 export function is3DEnabled(value: string | undefined = process.env.NEXT_PUBLIC_ENABLE_3D) {
@@ -19,12 +20,19 @@ export function is3DEnabled(value: string | undefined = process.env.NEXT_PUBLIC_
 }
 
 export function choose3DCapability(hints: CapabilityHints): ThreeCapability {
-  if (hints.reducedMotion || !hints.webglSupported || hints.averageFrameTimeMs > 45) {
+  if (
+    hints.reducedMotion ||
+    !hints.webglSupported ||
+    hints.saveData ||
+    (hints.hardwareConcurrency !== null && hints.hardwareConcurrency <= 2) ||
+    (hints.deviceMemory !== null && hints.deviceMemory <= 2) ||
+    hints.averageFrameTimeMs > 45
+  ) {
     return "none";
   }
 
   if (
-    hints.saveData ||
+    hints.isTablet ||
     (hints.hardwareConcurrency !== null && hints.hardwareConcurrency <= 4) ||
     (hints.deviceMemory !== null && hints.deviceMemory <= 4) ||
     hints.averageFrameTimeMs > 22
@@ -97,6 +105,8 @@ export function use3DCapability(): ThreeCapability {
 
     void measureFrameTime().then((averageFrameTimeMs) => {
       if (!active) return;
+      const isTablet =
+        window.matchMedia("(min-width: 768px) and (max-width: 1024px)").matches;
       setCapability(
         choose3DCapability({
           reducedMotion,
@@ -105,6 +115,7 @@ export function use3DCapability(): ThreeCapability {
           deviceMemory: hardware.deviceMemory ?? null,
           saveData: connection?.saveData ?? false,
           averageFrameTimeMs,
+          isTablet,
         })
       );
     });
