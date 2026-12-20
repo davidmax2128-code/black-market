@@ -25,6 +25,7 @@ const optionalServerEnvSchema = z.object({
   NEXT_PUBLIC_SITE_URL: optionalString,
   NEXT_PUBLIC_UPI_ID: optionalString,
   NEXT_PUBLIC_ENABLE_3D: optionalString,
+  CRON_SECRET: optionalString,
   SUPABASE_SERVICE_ROLE_KEY: optionalString,
   ALLOWED_ORIGINS: optionalString,
   GEMINI_API_KEY: optionalString,
