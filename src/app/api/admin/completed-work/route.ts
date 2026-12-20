@@ -32,7 +32,7 @@ const reviewSchema = z.discriminatedUnion("action", [
 
 async function authorizeSuperAdmin() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "deliverables:approve",
   });
   if (!decision.allowed) return decision;
@@ -157,7 +157,7 @@ export async function GET() {
     deliverableIds.length
       ? supabase
           .from("worker_deliverables")
-          .select("id, file_name, content_type, file_size_bytes, summary, review_status, version_number, submitted_at")
+          .select("id, file_name, content_type, file_size_bytes, summary, review_status, version_number, submitted_at, deleted_at")
           .in("id", deliverableIds)
       : Promise.resolve({ data: [], error: null }),
     claimIds.length
@@ -179,7 +179,11 @@ export async function GET() {
   const claimBySubmission = new Map(
     (claimsResult.data ?? []).map((item) => [item.completion_submission_id, item])
   );
-  const deliverableById = new Map((deliverablesResult.data ?? []).map((item) => [item.id, item]));
+  const deliverableById = new Map(
+    (deliverablesResult.data ?? [])
+      .filter((item) => !item.deleted_at)
+      .map((item) => [item.id, item])
+  );
   const linksBySubmission = new Map<string, Array<NonNullable<ReturnType<typeof deliverableById.get>>>>();
   for (const link of linksResult.data ?? []) {
     const deliverable = deliverableById.get(link.deliverable_id);
