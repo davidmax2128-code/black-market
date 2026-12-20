@@ -26,6 +26,8 @@ interface CustomerProject {
     summary: string;
     version_number: number;
     submitted_at: string;
+    approved_at: string | null;
+    expires_at: string | null;
   }>;
   messages: Array<{
     id: string;
@@ -335,6 +337,11 @@ export function CustomerProjectsPanel({ projectId }: { projectId?: string }) {
                         <p className="text-xs text-white/50">
                           Version {file.version_number} · {new Date(file.submitted_at).toLocaleDateString()}
                         </p>
+                        {file.expires_at && (
+                          <p className="mt-1 text-xs text-amber-200/75">
+                            Download available until {new Date(file.expires_at).toLocaleString()}
+                          </p>
+                        )}
                       </div>
                       <a
                         href={`/api/portals/customer/projects/${project.id}/deliverables/${file.id}`}

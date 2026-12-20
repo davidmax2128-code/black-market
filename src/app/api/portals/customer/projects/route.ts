@@ -64,7 +64,7 @@ export async function GET(request: Request) {
       .order("position", { ascending: true }),
     supabase
       .from("worker_deliverables")
-      .select("id, project_id, file_name, summary, version_number, submitted_at")
+      .select("id, project_id, file_name, summary, version_number, submitted_at, approved_at, expires_at")
       .in("project_id", projectIds)
       .eq("review_status", "APPROVED")
       .eq("customer_visible", true)

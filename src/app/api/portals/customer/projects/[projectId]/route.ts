@@ -157,7 +157,7 @@ export async function POST(request: Request, { params }: RouteContext) {
   const { data: admins, error: adminsError } = await supabase
     .from("user_roles")
     .select("user_id")
-    .in("role", ["ADMIN", "SUPER_ADMIN"]);
+    .in("role", ["SUPER_ADMIN"]);
   if (adminsError) {
     return apiErrorResponse(adminsError, "api/portals/customer/projects/[projectId]", 500);
   }

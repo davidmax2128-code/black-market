@@ -22,7 +22,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
   const supabase = createSupabaseAdminClient();
   const { data: deliverable, error } = await supabase
     .from("worker_deliverables")
-    .select("id, file_path, file_name")
+    .select("id, file_path, file_name, expires_at, deleted_at")
     .eq("id", deliverableId)
     .eq("project_id", projectId)
     .eq("review_status", "APPROVED")
@@ -33,6 +33,16 @@ export async function GET(_request: Request, { params }: RouteContext) {
   }
   if (!deliverable) {
     return NextResponse.json({ error: "Approved deliverable not found." }, { status: 404 });
+  }
+  if (
+    deliverable.deleted_at ||
+    (deliverable.expires_at &&
+      new Date(deliverable.expires_at).getTime() <= Date.now())
+  ) {
+    return NextResponse.json(
+      { error: "This approved deliverable expired after 48 hours and is no longer available." },
+      { status: 410 }
+    );
   }
   const { data: project, error: projectError } = await supabase
     .from("worker_projects")
