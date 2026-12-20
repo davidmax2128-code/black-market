@@ -204,8 +204,6 @@ export type WorkspaceOrderFilters = {
 export type WorkspaceData = {
   customerId: string;
   profile: RecordValue | null;
-  wallet: { balance_cents: number };
-  transactions: RecordValue[];
   orders: RecordValue[];
   invoices: RecordValue[];
   projects: RecordValue[];
@@ -214,7 +212,7 @@ export type WorkspaceData = {
   activeSessions: RecordValue[];
   dashboardSummary?: Partial<DashboardSummary>;
   pagination?: Partial<
-    Record<"transactions" | "orders" | "invoices", WorkspacePageInfo>
+    Record<"orders" | "invoices", WorkspacePageInfo>
   >;
 };
 
@@ -320,45 +318,6 @@ export function sparklinePoints(values: readonly number[]) {
       return `${x},${y}`;
     })
     .join(" ");
-}
-
-export type ReceiptFileInfo = Pick<File, "type" | "size">;
-
-const acceptedReceiptTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-export function getReceiptFileError(file: ReceiptFileInfo) {
-  if (!acceptedReceiptTypes.has(file.type)) {
-    return "Choose a JPEG, PNG, or WebP receipt image.";
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    return "Receipt images must be 5 MB or smaller.";
-  }
-  return null;
-}
-
-export function getTopupStepError(
-  step: number,
-  draft: {
-    amount: string;
-    utr: string;
-    receipt: ReceiptFileInfo | null;
-    consent: boolean;
-  }
-) {
-  if (!Number.isFinite(Number(draft.amount)) || Number(draft.amount) < 1) {
-    return "Enter an amount of at least ₹1 to continue.";
-  }
-  if (step >= 2 && (!draft.utr.trim() || !draft.receipt || !draft.consent)) {
-    return "Add your UTR, receipt, and consent before continuing.";
-  }
-  if (step >= 2 && draft.receipt) {
-    return getReceiptFileError(draft.receipt);
-  }
-  return null;
 }
 
 export function getMissingOrderRequirements(

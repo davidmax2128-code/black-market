@@ -5094,3 +5094,42 @@ html[data-motion-mode="off"] *::after {
     padding-bottom: calc(92px + env(safe-area-inset-bottom));
   }
 }
+.customer-payment-receipt {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: #101010;
+  padding: clamp(16px, 3vw, 22px);
+}
+
+.customer-payment-receipt dt,
+.customer-payment-receipt dd {
+  margin: 0;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .customer-payment-receipt,
+  .customer-payment-receipt * {
+    visibility: visible !important;
+  }
+
+  .customer-payment-receipt {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    border: 1px solid #999 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .customer-payment-receipt :is(h3, p, dd) {
+    color: #111 !important;
+  }
+
+  .customer-payment-receipt button {
+    display: none !important;
+  }
+}

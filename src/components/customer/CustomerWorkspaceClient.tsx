@@ -12,6 +12,7 @@ import {
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 import {
   isCustomerWorkspaceTab,
+  resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
@@ -23,13 +24,10 @@ import type {
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { useCustomerFinancialRealtime } from "@/lib/realtime/customerFinancialRealtime";
+import type { ManualPaymentReceipt } from "./workspace/PaymentReceipt";
 
 const Dashboard = dynamic(
   () => import("./workspace/tabs/DashboardTab").then((module) => module.Dashboard),
-  { loading: () => <CustomerTabSkeleton /> }
-);
-const Wallet = dynamic(
-  () => import("./workspace/tabs/WalletTab").then((module) => module.Wallet),
   { loading: () => <CustomerTabSkeleton /> }
 );
 const NewOrder = dynamic(
@@ -96,13 +94,11 @@ export function CustomerWorkspaceClient({
   initialData,
   email,
   fullName,
-  upiId,
   initialTab,
 }: {
   initialData: WorkspaceData;
   email: string;
   fullName: string;
-  upiId: string;
   initialTab: CustomerWorkspaceTab;
 }) {
   const { reducedMotion } = useMotionSafe();
@@ -128,19 +124,19 @@ export function CustomerWorkspaceClient({
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
   );
-  const [depositAmount, setDepositAmount] = useState("");
-  const [upiQrCode, setUpiQrCode] = useState<string | null>(null);
+  const [directPaymentOrder, setDirectPaymentOrder] = useState<{
+    id: string;
+    amountCents: number;
+    serviceName: string;
+  } | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const sectionRequestVersions = useRef({ orders: 0, invoices: 0 });
 
   useCustomerFinancialRealtime(initialData.customerId, {
-    onWalletBalanceChange: (balanceCents) => {
-      setData((current) => ({
-        ...current,
-        wallet: { ...current.wallet, balance_cents: balanceCents },
-      }));
-    },
     onOrderStatusChange: (orderId, status) => {
+      if (selectedOrderId === orderId) {
+        setOrderDetailsRevision((revision) => revision + 1);
+      }
       setData((current) => {
         const existingOrder = current.orders.find(
           (order) => String(order.id) === orderId
@@ -191,7 +187,6 @@ export function CustomerWorkspaceClient({
     ) => {
       const sectionByTab: Partial<Record<CustomerWorkspaceTab, string>> = {
         dashboard: "dashboard",
-        wallet: "wallet",
         "new-order": "new-order",
         orders: "orders",
         invoices: "invoices",
@@ -200,12 +195,7 @@ export function CustomerWorkspaceClient({
       };
       const section = sectionByTab[tab];
       if (!section) return;
-      const pageKey =
-        tab === "wallet"
-          ? "transactions"
-          : tab === "orders" || tab === "invoices"
-            ? tab
-            : null;
+      const pageKey = tab === "orders" || tab === "invoices" ? tab : null;
       const page = options.page ?? 1;
       const requestVersion =
         tab === "orders" || tab === "invoices"
@@ -308,11 +298,10 @@ export function CustomerWorkspaceClient({
   );
 
   async function loadMoreWorkspaceSection(
-    tab: "wallet" | "orders" | "invoices",
+    tab: "orders" | "invoices",
     filters?: WorkspaceOrderFilters | { query: string }
   ) {
-    const pageKey = tab === "wallet" ? "transactions" : tab;
-    const pageInfo = data.pagination?.[pageKey];
+    const pageInfo = data.pagination?.[tab];
     if (!pageInfo?.hasMore) return;
     try {
       await refreshWorkspaceSection(tab, {
@@ -329,6 +318,7 @@ export function CustomerWorkspaceClient({
   }
 
   const selectTab = useCallback((tab: CustomerWorkspaceTab) => {
+    if (tab !== "new-order") setDirectPaymentOrder(null);
     setActiveTab(tab);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
@@ -366,8 +356,7 @@ export function CustomerWorkspaceClient({
     }
     const syncTabFromUrl = () => {
       const tab = new URLSearchParams(window.location.search).get("tab");
-      const nextTab =
-        tab && isCustomerWorkspaceTab(tab) ? tab : "dashboard";
+      const nextTab = resolveCustomerWorkspaceTab(tab ?? undefined);
       setActiveTab(nextTab);
       void refreshWorkspaceSection(nextTab).catch((error: unknown) => {
         showToast(
@@ -410,13 +399,11 @@ export function CustomerWorkspaceClient({
       description:
         "Your orders, finances, files, and support—organized in one private operating space.",
     },
-    wallet: {
-      title: "Wallet",
-      description: "Review your balance, top-ups, and recent wallet activity.",
-    },
     "new-order": {
-      title: "Create a new order",
-      description: "Choose a service and tell us what you need.",
+      title: directPaymentOrder ? "Complete direct payment" : "Create a new order",
+      description: directPaymentOrder
+        ? "Pay this order directly by UPI. Finance will confirm settlement."
+        : "Choose a service and tell us what you need.",
     },
     orders: {
       title: "Your orders",
@@ -451,36 +438,6 @@ export function CustomerWorkspaceClient({
       description: "Tell us how we can improve your experience.",
     },
   };
-
-  useEffect(() => {
-    let active = true;
-    const amount = Number(depositAmount);
-    if (!upiId || !Number.isFinite(amount) || amount <= 0) {
-      setUpiQrCode(null);
-      return;
-    }
-    const upiUrl =
-      `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-        "Black Market Digital Studio"
-      )}&am=${amount.toFixed(2)}&cu=INR`;
-    void import("qrcode")
-      .then(({ default: QRCode }) =>
-        QRCode.toDataURL(upiUrl, {
-          margin: 2,
-          width: 220,
-          color: { dark: "#050505", light: "#FFFFFF" },
-        })
-      )
-      .then((value) => {
-        if (active) setUpiQrCode(value);
-      })
-      .catch(() => {
-        if (active) setUpiQrCode(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [depositAmount, upiId]);
 
   async function runAction(
     payload: Record<string, unknown>,
@@ -600,41 +557,6 @@ export function CustomerWorkspaceClient({
     }
   }
 
-  async function submitDeposit(formData: FormData) {
-    setBusy(true);
-    setMessage(null);
-    setMessageIsError(false);
-    try {
-      const response = await fetch("/api/portals/customer/wallet/deposits", {
-        method: "POST",
-        body: formData,
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Top-up submission failed.");
-      setMessage(result.message ?? "Top-up submitted and is pending confirmation.");
-      showToast(result.message ?? "Top-up submitted and is pending confirmation.", "success");
-      try {
-        await refreshWorkspaceSection("wallet");
-      } catch {
-        const refreshMessage =
-          "Your top-up was submitted, but the latest wallet activity could not be refreshed.";
-        setMessage(refreshMessage);
-        setMessageIsError(true);
-        showToast(refreshMessage, "error");
-      }
-      return result;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Top-up submission failed.";
-      setMessage(errorMessage);
-      setMessageIsError(true);
-      showToast(errorMessage, "error");
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function updateServiceDetail(name: string, value: string) {
     setServiceDetails((current) => ({ ...current, [name]: value }));
   }
@@ -665,11 +587,21 @@ export function CustomerWorkspaceClient({
         idempotencyKey: attempt.key,
       },
       isWorkerProject
-        ? "Order placed. Your verified project is waiting for a Super Admin to assign a Worker."
-        : "Order placed successfully. Opening your orders."
+        ? "Order placed. Complete direct payment below; a Super Admin will assign a Worker after payment confirmation."
+        : "Order placed. Complete direct payment below; Finance will confirm settlement."
     );
     if (result?.orderId) {
       orderAttemptRef.current = null;
+      try {
+        await refreshWorkspaceSection("orders");
+      } catch {
+        showToast("The order was created, but the latest order list could not be refreshed.", "error");
+      }
+      setDirectPaymentOrder({
+        id: result.orderId,
+        amountCents: Number(result.amountCents ?? orderTotal),
+        serviceName: selectedProduct?.name ?? serviceType,
+      });
       if (requirementFiles.length) {
         setRequirementUploadProgress(0);
         for (let index = 0; index < requirementFiles.length; index += 1) {
@@ -702,8 +634,30 @@ export function CustomerWorkspaceClient({
         setRequirementUploadProgress(100);
       }
       setSelectedOrderId(result.orderId);
-      selectTab("orders");
     }
+  }
+
+  async function submitPayment(
+    orderId: string,
+    utrReference: string,
+    evidence: File | null
+  ): Promise<ManualPaymentReceipt> {
+    const form = new FormData();
+    form.set("utrReference", utrReference);
+    if (evidence) form.set("evidence", evidence);
+    const response = await fetch(
+      `/api/portals/customer/orders/${encodeURIComponent(orderId)}/payment-submissions`,
+      { method: "POST", body: form }
+    );
+    const payload = (await response.json()) as {
+      receipt?: ManualPaymentReceipt;
+      error?: string;
+    };
+    if (!response.ok || !payload.receipt) {
+      throw new Error(payload.error ?? "Payment details could not be submitted.");
+    }
+    setOrderDetailsRevision((revision) => revision + 1);
+    return payload.receipt;
   }
 
   const panelMotion = reducedMotion
@@ -867,30 +821,19 @@ export function CustomerWorkspaceClient({
             />
           )}
 
-          {activeTab === "wallet" && (
-            <Wallet
-              data={data}
-              busy={busy}
-              depositAmount={depositAmount}
-              setDepositAmount={setDepositAmount}
-              upiId={upiId}
-              upiQrCode={upiQrCode}
-              runAction={runAction}
-              submitDeposit={submitDeposit}
-              hasMoreTransactions={
-                data.pagination?.transactions?.hasMore ?? false
-              }
-              loadMoreTransactions={() =>
-                loadMoreWorkspaceSection("wallet")
-              }
-            />
-          )}
-
           {activeTab === "new-order" && (
             <NewOrder
+              key={directPaymentOrder?.id ?? "new-order"}
               data={data}
               busy={busy}
-              upiId={upiId}
+              paymentOrder={directPaymentOrder}
+              submitPayment={(utrReference, evidence) =>
+                submitPayment(directPaymentOrder?.id ?? "", utrReference, evidence)
+              }
+              onViewOrders={() => {
+                setDirectPaymentOrder(null);
+                selectTab("orders");
+              }}
               selectedProduct={selectedProduct}
               selectedProductId={selectedProductId}
               setSelectedProductId={setSelectedProductId}
@@ -932,6 +875,14 @@ export function CustomerWorkspaceClient({
                 }
                 setServiceDetails({});
                 setQuantity("");
+                selectTab("new-order");
+              }}
+              onContinuePayment={(order) => {
+                setDirectPaymentOrder({
+                  id: String(order.id),
+                  amountCents: Number(order.amount_cents),
+                  serviceName: String(order.service_type ?? "Service order"),
+                });
                 selectTab("new-order");
               }}
               onContactSupport={() => selectTab("support")}

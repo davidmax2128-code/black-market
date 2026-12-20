@@ -1,18 +1,22 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { motion } from "framer-motion";
-import { ArrowRight, CreditCard, Loader2, Search, Sparkles } from "lucide-react";
+import { ArrowRight, CreditCard, Loader2, Search, Sparkles, Upload } from "lucide-react";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { getMissingOrderRequirements, money } from "../workspace-model";
 import type { Product, WorkspaceData } from "../workspace-model";
 import { Field, Panel } from "../shared";
+import { PaymentReceipt, type ManualPaymentReceipt } from "../PaymentReceipt";
 
 export function NewOrder({
   data,
   busy,
-  upiId,
+  paymentOrder,
+  submitPayment,
+  onViewOrders,
   selectedProduct,
   selectedProductId,
   setSelectedProductId,
@@ -31,7 +35,12 @@ export function NewOrder({
 }: {
   data: WorkspaceData;
   busy: boolean;
-  upiId: string;
+  paymentOrder: { id: string; amountCents: number; serviceName: string } | null;
+  submitPayment: (
+    utrReference: string,
+    evidence: File | null
+  ) => Promise<ManualPaymentReceipt>;
+  onViewOrders: () => void;
   selectedProduct?: Product;
   selectedProductId: string;
   setSelectedProductId: (value: string) => void;
@@ -51,6 +60,11 @@ export function NewOrder({
   const [productSearch, setProductSearch] = useState("");
   const [orderStep, setOrderStep] = useState(1);
   const [stepError, setStepError] = useState<string | null>(null);
+  const [utrReference, setUtrReference] = useState("");
+  const [paymentEvidence, setPaymentEvidence] = useState<File | null>(null);
+  const [paymentReceipt, setPaymentReceipt] = useState<ManualPaymentReceipt | null>(null);
+  const [paymentSubmitError, setPaymentSubmitError] = useState<string | null>(null);
+  const [paymentSubmitting, setPaymentSubmitting] = useState(false);
   const { reducedMotion: reduceMotion, triggerHaptic } = useMotionSafe();
   const visibleProducts = data.products.filter((product) =>
     `${product.name} ${product.description}`
@@ -84,7 +98,7 @@ export function NewOrder({
   return (
     <div className="customer-order-builder">
       <ol className="customer-order-stepper" aria-label="Order steps">
-        {["Choose service", "Requirements", "Review"].map((label, index) => (
+        {["Choose service", "Requirements", paymentOrder ? "Direct payment" : "Review"].map((label, index) => (
           <li
             key={label}
             className={index + 1 <= orderStep ? "is-current" : ""}
@@ -96,6 +110,107 @@ export function NewOrder({
         ))}
       </ol>
 
+      {paymentOrder ? (
+        <Panel title="Complete direct payment" className="customer-order-form">
+          <div className="grid gap-5 md:grid-cols-[1fr_auto] md:items-center">
+            <div className="space-y-3">
+              <p className="text-sm text-zinc-300">{paymentOrder.serviceName}</p>
+              <p className="text-2xl font-bold text-white">{money(paymentOrder.amountCents)}</p>
+              <p className="text-sm text-zinc-400">
+                Order {paymentOrder.id.slice(0, 8).toUpperCase()} ·{" "}
+                {paymentOrder.amountCents > 0
+                  ? "Scan the QR, enter this exact amount in your UPI app, then submit the UPI reference for Finance verification."
+                  : "This free order does not require payment."}
+              </p>
+              {paymentReceipt ? (
+                <PaymentReceipt
+                  receipt={paymentReceipt}
+                  serviceName={paymentOrder.serviceName}
+                />
+              ) : (
+                <>
+                  {paymentOrder.amountCents > 0 && (
+                    <form
+                      className="space-y-4"
+                      onSubmit={async (event) => {
+                        event.preventDefault();
+                        setPaymentSubmitting(true);
+                        setPaymentSubmitError(null);
+                        try {
+                          const receipt = await submitPayment(utrReference, paymentEvidence);
+                          setPaymentReceipt(receipt);
+                        } catch (error) {
+                          setPaymentSubmitError(
+                            error instanceof Error ? error.message : "Payment details could not be submitted."
+                          );
+                        } finally {
+                          setPaymentSubmitting(false);
+                        }
+                      }}
+                    >
+                      <label className="customer-field">
+                        <span>UPI transaction reference / UTR</span>
+                        <input
+                          required
+                          minLength={6}
+                          maxLength={100}
+                          value={utrReference}
+                          onChange={(event) => setUtrReference(event.target.value)}
+                          placeholder="Enter the reference shown by your UPI app"
+                        />
+                      </label>
+                      <label className="customer-field">
+                        <span>Payment screenshot (optional)</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          onChange={(event) => setPaymentEvidence(event.target.files?.[0] ?? null)}
+                        />
+                        <small>Private to Finance · JPEG, PNG, or WebP · up to 5 MB</small>
+                      </label>
+                      {paymentEvidence && (
+                        <p className="customer-form-hint" role="status">
+                          <Upload className="mr-1 inline h-4 w-4" />
+                          {paymentEvidence.name}
+                        </p>
+                      )}
+                      {paymentSubmitError && (
+                        <p className="customer-form-error" role="alert">{paymentSubmitError}</p>
+                      )}
+                      <button
+                        type="submit"
+                        disabled={paymentSubmitting || !utrReference.trim()}
+                        className="customer-primary-button"
+                      >
+                        {paymentSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                        I have paid — submit for verification
+                      </button>
+                    </form>
+                  )}
+                </>
+              )}
+              <button type="button" className="customer-secondary-button" onClick={onViewOrders}>
+                View order status
+              </button>
+            </div>
+            {paymentOrder.amountCents > 0 && !paymentReceipt && (
+              <div className="space-y-2 text-center">
+              <Image
+                src="/payment-qr.png"
+                alt="UPI payment QR code for tpauluffy@fam"
+                width={300}
+                height={300}
+                unoptimized
+                className="mx-auto rounded-xl bg-white p-2"
+              />
+                <p className="text-xs text-zinc-400">UPI ID: tpauluffy@fam</p>
+                <p className="text-xs text-zinc-500">Enter {money(paymentOrder.amountCents)} and order {paymentOrder.id.slice(0, 8).toUpperCase()} in your UPI app.</p>
+              </div>
+            )}
+          </div>
+        </Panel>
+      ) : (
+      <>
       {orderStep === 1 && (
         <>
           <label className="customer-field customer-product-search">
@@ -259,11 +374,8 @@ export function NewOrder({
                     This is a free service. No payment is required.
                   </small>
                 )}
-                {upiId && selectedProduct && selectedProduct.price_cents > 0 && (
+                {selectedProduct && selectedProduct.price_cents > 0 && (
                   <small>Payment is collected directly through UPI after the order is created.</small>
-                )}
-                {!upiId && selectedProduct && selectedProduct.price_cents > 0 && (
-                  <small>UPI payment details are temporarily unavailable. The order can still be created for support follow-up.</small>
                 )}
                 <div className="customer-order-step-actions">
                   <button type="button" className="customer-secondary-button" onClick={() => setOrderStep(1)}>
@@ -330,6 +442,8 @@ export function NewOrder({
             </p>
           )}
         </Panel>
+      )}
+      </>
       )}
     </div>
   );
