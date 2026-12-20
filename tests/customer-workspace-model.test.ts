@@ -5,6 +5,7 @@ import {
   getCustomerInvoiceStatus,
   getCustomerOrderStatus,
   getCustomerStatusPresentation,
+  getCustomerOrderTimeline,
   getMissingOrderRequirements,
   getReceiptFileError,
   getTopupStepError,
@@ -160,5 +161,18 @@ describe("customer workspace form helpers", () => {
         1
       )
     ).toEqual([]);
+  });
+
+  it("maps real order statuses into the customer delivery timeline", () => {
+    const timeline = getCustomerOrderTimeline("COMPLETED", [
+      { status: "PENDING" },
+      { status: "PAID" },
+      { status: "IN_PROGRESS" },
+      { status: "COMPLETED" },
+    ]);
+    expect(timeline).toHaveLength(8);
+    expect(timeline[0]).toMatchObject({ key: "submitted", complete: true, current: false });
+    expect(timeline[6]).toMatchObject({ key: "completed", complete: false, current: true });
+    expect(timeline[7]).toMatchObject({ key: "delivered", complete: false, current: false });
   });
 });

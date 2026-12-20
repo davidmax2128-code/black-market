@@ -64,8 +64,10 @@ export function Dashboard({
       </section>
 
       <section className="customer-dashboard-stats" aria-label="Active work">
+        <DashboardStat label="Total orders" value={metrics.totalOrders} />
         <DashboardStat label="Active orders" value={metrics.activeOrders} />
         <DashboardStat label="Active projects" value={metrics.activeProjects} />
+        <DashboardStat label="Completed projects" value={metrics.completedProjects} />
       </section>
 
       <section className="customer-ambient-panel">

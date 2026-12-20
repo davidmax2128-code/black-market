@@ -112,6 +112,83 @@ export function getCustomerInvoiceStatus(invoice: RecordValue) {
   return invoiceStatus || paymentStatus || "PENDING";
 }
 
+export type CustomerOrderTimelineStage =
+  | "submitted"
+  | "reviewed"
+  | "assigned"
+  | "started"
+  | "progress"
+  | "review"
+  | "completed"
+  | "delivered";
+
+const timelineStageLabels: Record<CustomerOrderTimelineStage, string> = {
+  submitted: "Order submitted",
+  reviewed: "Order reviewed",
+  assigned: "Worker assigned",
+  started: "Work started",
+  progress: "In progress",
+  review: "Quality review",
+  completed: "Completed",
+  delivered: "Delivered",
+};
+
+export function getCustomerOrderTimeline(
+  orderStatus: unknown,
+  history: readonly RecordValue[] = []
+) {
+  const normalizedStatus = normalizeCustomerStatus(orderStatus);
+  const historyStatuses = new Set(
+    history.map((item) => normalizeCustomerStatus(item.status))
+  );
+  let activeIndex = 0;
+
+  if (normalizedStatus === "PENDING" || historyStatuses.has("PENDING")) activeIndex = 0;
+  if (historyStatuses.has("PAID") || normalizedStatus === "PAID") activeIndex = 1;
+  if (
+    historyStatuses.has("ASSIGNED") ||
+    historyStatuses.has("WORKER_ASSIGNED")
+  ) activeIndex = 2;
+  if (
+    historyStatuses.has("WORK_STARTED") ||
+    historyStatuses.has("IN_PROGRESS")
+  ) activeIndex = 3;
+  if (
+    historyStatuses.has("PROCESSING") ||
+    historyStatuses.has("IN_PROGRESS")
+  ) activeIndex = 4;
+  if (
+    historyStatuses.has("QUALITY_REVIEW") ||
+    historyStatuses.has("IN_REVIEW")
+  ) activeIndex = 5;
+  if (
+    ["COMPLETED", "DELIVERED", "CLOSED"].includes(normalizedStatus) ||
+    historyStatuses.has("COMPLETED")
+  ) activeIndex = 6;
+  if (
+    ["DELIVERED", "CLOSED"].includes(normalizedStatus) ||
+    historyStatuses.has("DELIVERED")
+  ) activeIndex = 7;
+
+  const stages: CustomerOrderTimelineStage[] = [
+    "submitted",
+    "reviewed",
+    "assigned",
+    "started",
+    "progress",
+    "review",
+    "completed",
+    "delivered",
+  ];
+
+  return stages.map((stage, index) => ({
+    key: stage,
+    label: timelineStageLabels[stage],
+    complete: index < activeIndex,
+    current: index === activeIndex,
+  }));
+}
+
 export type WorkspacePageInfo = {
   page: number;
   hasMore: boolean;

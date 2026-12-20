@@ -116,6 +116,8 @@ export function CustomerWorkspaceClient({
   const [serviceDetails, setServiceDetails] = useState<Record<string, string>>({});
   const orderAttemptRef = useRef<{ fingerprint: string; key: string } | null>(null);
   const [quantity, setQuantity] = useState<number | "">("");
+  const [requirementFiles, setRequirementFiles] = useState<File[]>([]);
+  const [requirementUploadProgress, setRequirementUploadProgress] = useState(0);
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
   );
@@ -657,6 +659,37 @@ export function CustomerWorkspaceClient({
     );
     if (result?.orderId) {
       orderAttemptRef.current = null;
+      if (requirementFiles.length) {
+        setRequirementUploadProgress(0);
+        for (let index = 0; index < requirementFiles.length; index += 1) {
+          const file = requirementFiles[index];
+          const uploaded = await new Promise<boolean>((resolve) => {
+            const xhr = new XMLHttpRequest();
+            const form = new FormData();
+            form.append("file", file);
+            xhr.upload.addEventListener("progress", (progressEvent) => {
+              if (!progressEvent.lengthComputable) return;
+              const fileProgress = progressEvent.loaded / progressEvent.total;
+              setRequirementUploadProgress(
+                Math.round(((index + fileProgress) / requirementFiles.length) * 100)
+              );
+            });
+            xhr.addEventListener("load", () => resolve(xhr.status >= 200 && xhr.status < 300));
+            xhr.addEventListener("error", () => resolve(false));
+            xhr.addEventListener("abort", () => resolve(false));
+            xhr.open(
+              "POST",
+              `/api/portals/customer/orders/${encodeURIComponent(result.orderId)}/files`
+            );
+            xhr.send(form);
+          });
+          if (!uploaded) {
+            showToast(`The order was created, but ${file.name} could not be uploaded.`, "error");
+          }
+        }
+        setRequirementFiles([]);
+        setRequirementUploadProgress(100);
+      }
       setSelectedOrderId(result.orderId);
       selectTab("orders");
     }
@@ -846,6 +879,7 @@ export function CustomerWorkspaceClient({
             <NewOrder
               data={data}
               busy={busy}
+              upiId={upiId}
               selectedProduct={selectedProduct}
               selectedProductId={selectedProductId}
               setSelectedProductId={setSelectedProductId}
@@ -858,6 +892,9 @@ export function CustomerWorkspaceClient({
               setQuantity={setQuantity}
               orderTotal={orderTotal}
               submitOrder={submitOrder}
+              requirementFiles={requirementFiles}
+              setRequirementFiles={setRequirementFiles}
+              requirementUploadProgress={requirementUploadProgress}
             />
           )}
 

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowRight, Loader2, Search, Sparkles, WalletCards } from "lucide-react";
+import { ArrowRight, CreditCard, Loader2, Search, Sparkles } from "lucide-react";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { getMissingOrderRequirements, money } from "../workspace-model";
@@ -12,6 +12,7 @@ import { Field, Panel } from "../shared";
 export function NewOrder({
   data,
   busy,
+  upiId,
   selectedProduct,
   selectedProductId,
   setSelectedProductId,
@@ -24,9 +25,13 @@ export function NewOrder({
   setQuantity,
   orderTotal,
   submitOrder,
+  requirementFiles,
+  setRequirementFiles,
+  requirementUploadProgress,
 }: {
   data: WorkspaceData;
   busy: boolean;
+  upiId: string;
   selectedProduct?: Product;
   selectedProductId: string;
   setSelectedProductId: (value: string) => void;
@@ -39,6 +44,9 @@ export function NewOrder({
   setQuantity: (value: number | "") => void;
   orderTotal: number;
   submitOrder: (event: React.FormEvent<HTMLFormElement>) => void;
+  requirementFiles: File[];
+  setRequirementFiles: (files: File[]) => void;
+  requirementUploadProgress: number;
 }) {
   const [productSearch, setProductSearch] = useState("");
   const [orderStep, setOrderStep] = useState(1);
@@ -151,11 +159,6 @@ export function NewOrder({
               No products or services match that search.
             </p>
           )}
-          {visibleProducts.some((product) => product.price_cents === 0) && (
-            <p className="customer-form-hint" role="status">
-              Free services do not deduct from your wallet balance.
-            </p>
-          )}
           <button
             type="button"
             className="customer-primary-button"
@@ -206,6 +209,43 @@ export function NewOrder({
                   </>
                 )}
                 <Field label="Quantity" type="number" min="1" max="20" value={quantity === "" ? "" : String(quantity)} onValueChange={(value) => setQuantity(value === "" ? "" : Math.max(1, Math.min(20, Number(value))))} required />
+                <label className="customer-field">
+                  <span>Delivery preference</span>
+                  <select
+                    value={serviceDetails.deliveryPreference ?? "STANDARD"}
+                    onChange={(event) => updateServiceDetail("deliveryPreference", event.target.value)}
+                    required
+                  >
+                    <option value="STANDARD">Standard</option>
+                    <option value="EXPRESS">Express — subject to confirmation</option>
+                    <option value="SCHEDULED">Scheduled — discuss date with the team</option>
+                  </select>
+                </label>
+                <label className="customer-field">
+                  <span>Requirement files</span>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.txt,.zip"
+                    onChange={(event) =>
+                      setRequirementFiles(Array.from(event.target.files ?? []).slice(0, 5))
+                    }
+                  />
+                  <small>Up to 5 files, 10 MB each. Uploaded after the order is created.</small>
+                </label>
+                {requirementFiles.length > 0 && (
+                  <p className="customer-form-hint" role="status">
+                    {requirementFiles.map((file) => file.name).join(", ")}
+                  </p>
+                )}
+                {requirementUploadProgress > 0 && requirementUploadProgress < 100 && (
+                  <progress
+                    className="h-2 w-full"
+                    max={100}
+                    value={requirementUploadProgress}
+                    aria-label="Requirement file upload progress"
+                  />
+                )}
               </div>
 
               <aside className="customer-order-summary">
@@ -213,14 +253,17 @@ export function NewOrder({
                 <h3>{selectedProduct?.name ?? "Select a service"}</h3>
                 <div><span>Unit price</span><strong>{money(selectedProduct?.price_cents ?? 0)}</strong></div>
                 <div><span>Quantity</span><strong>{quantity === "" ? "—" : quantity}</strong></div>
-                <div className="customer-order-total"><span>Pay from wallet</span><strong>{money(orderTotal)}</strong></div>
+                <div className="customer-order-total"><span>Direct payment</span><strong>{money(orderTotal)}</strong></div>
                 {selectedProduct && selectedProduct.price_cents === 0 && (
                   <small role="status">
-                    This is a free service. No wallet funds will be deducted.
+                    This is a free service. No payment is required.
                   </small>
                 )}
-                {data.wallet.balance_cents < orderTotal && (
-                  <small>Top up your wallet before placing this order.</small>
+                {upiId && selectedProduct && selectedProduct.price_cents > 0 && (
+                  <small>Payment is collected directly through UPI after the order is created.</small>
+                )}
+                {!upiId && selectedProduct && selectedProduct.price_cents > 0 && (
+                  <small>UPI payment details are temporarily unavailable. The order can still be created for support follow-up.</small>
                 )}
                 <div className="customer-order-step-actions">
                   <button type="button" className="customer-secondary-button" onClick={() => setOrderStep(1)}>
@@ -250,14 +293,17 @@ export function NewOrder({
                     <strong>{value}</strong>
                   </div>
                 ))}
+              {requirementFiles.length > 0 && (
+                <div>
+                  <span>Requirement files</span>
+                  <strong>{requirementFiles.map((file) => file.name).join(", ")}</strong>
+                </div>
+              )}
               <div className="customer-order-review-total">
-                <span>Pay from wallet</span>
+                <span>Direct payment</span>
                 <strong>{money(orderTotal)}</strong>
               </div>
-              <p>
-                Wallet balance: {money(data.wallet.balance_cents)}
-                {data.wallet.balance_cents < orderTotal && " — top up your wallet before confirming."}
-              </p>
+              <p>Complete payment directly through UPI. Your order will remain pending until payment is confirmed.</p>
               <div className="customer-order-step-actions">
                 <button type="button" className="customer-secondary-button" onClick={() => setOrderStep(2)}>
                   Edit details
@@ -267,14 +313,13 @@ export function NewOrder({
                   disabled={
                     busy ||
                     !selectedProduct ||
-                    selectedProduct.price_cents < 0 ||
-                    data.wallet.balance_cents < orderTotal
+                      selectedProduct.price_cents < 0
                   }
                   className="customer-primary-button"
                   onClick={triggerHaptic}
                 >
-                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <WalletCards className="h-4 w-4" />}
-                  Confirm & pay
+                  {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <CreditCard className="h-4 w-4" />}
+                  Confirm & pay directly
                 </button>
               </div>
             </form>

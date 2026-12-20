@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { ChevronRight, Download, FileText, LoaderCircle, MessageCircle, Package, SlidersHorizontal, Star } from "lucide-react";
 import { motion } from "framer-motion";
 import { Dialog } from "@/components/ui/Dialog";
@@ -8,6 +9,7 @@ import {
   date,
   getCustomerOrderStatus,
   getCustomerStatusPresentation,
+  getCustomerOrderTimeline,
   money,
   shortId,
   text,
@@ -46,6 +48,7 @@ export function Orders({
   onRetryOrder: (order: RecordValue) => void;
   onContactSupport: () => void;
 }) {
+  const router = useRouter();
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
@@ -103,8 +106,22 @@ export function Orders({
           orderFiles?: RecordValue[];
           orderRatings?: RecordValue[];
           error?: string;
+          code?: string;
         };
         if (!response.ok) {
+          if (
+            response.status === 401 &&
+            ["SESSION_EXPIRED", "SESSION_REVOKED", "UNAUTHENTICATED"].includes(
+              payload.code ?? ""
+            )
+          ) {
+            const reason =
+              payload.code === "SESSION_REVOKED"
+                ? "session_revoked"
+                : "session_expired";
+            router.replace(`/customer/login?reason=${reason}`);
+            return;
+          }
           throw new Error(payload.error ?? "Could not load this order's details.");
         }
         if (active) {
@@ -134,7 +151,7 @@ export function Orders({
       active = false;
       controller.abort();
     };
-  }, [selectedOrderId, detailRequestVersion, detailRevision]);
+  }, [selectedOrderId, detailRequestVersion, detailRevision, router]);
 
   const visibleOrders = data.orders
     .filter((order) => {
@@ -403,6 +420,7 @@ export function OrderDetails({
   const { reducedMotion } = useMotionSafe();
   const orderStatus = getCustomerOrderStatus(order);
   const orderStatusKind = getCustomerStatusPresentation(orderStatus).kind;
+  const timeline = getCustomerOrderTimeline(order.status, history);
   const outcomeHistory = [...history]
     .reverse()
     .find((item) =>
@@ -490,19 +508,28 @@ export function OrderDetails({
       <div className="customer-order-sections">
         <section>
           <h4>Status timeline</h4>
-          <div className="customer-timeline">
-            {history.map((item) => (
-              <div key={String(item.id)}>
-                <span />
+          <ol className="customer-timeline" aria-label="Order progress timeline">
+            {timeline.map((stage) => (
+              <li
+                key={stage.key}
+                className={[
+                  stage.complete ? "is-complete" : "",
+                  stage.current ? "is-current" : "",
+                ].filter(Boolean).join(" ")}
+                aria-current={stage.current ? "step" : undefined}
+              >
+                <span>{stage.complete ? <Star aria-hidden="true" /> : ""}</span>
                 <div>
-                  <StatusBadge status={item.status} />
-                  <p>{text(item.note)}</p>
-                  <small>{date(item.created_at, true)}</small>
+                  <strong>{stage.label}</strong>
+                  {stage.complete || stage.current ? (
+                    <small>{stage.current ? "Current stage" : "Completed"}</small>
+                  ) : (
+                    <small>Upcoming</small>
+                  )}
                 </div>
-              </div>
+              </li>
             ))}
-            {!history.length && <p className="customer-empty-inline">No status updates yet.</p>}
-          </div>
+          </ol>
         </section>
 
         <section>
