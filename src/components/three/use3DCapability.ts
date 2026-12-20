@@ -14,6 +14,10 @@ export interface CapabilityHints {
   averageFrameTimeMs: number;
 }
 
+export function is3DEnabled(value: string | undefined = process.env.NEXT_PUBLIC_ENABLE_3D) {
+  return value !== "false";
+}
+
 export function choose3DCapability(hints: CapabilityHints): ThreeCapability {
   if (hints.reducedMotion || !hints.webglSupported || hints.averageFrameTimeMs > 45) {
     return "none";

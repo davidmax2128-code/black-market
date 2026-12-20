@@ -5,9 +5,9 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 };
 
 const variants: Record<NonNullable<ButtonProps["variant"]>, string> = {
-  primary: "bg-[#1677FF] text-white hover:bg-[#3B91FF]",
-  secondary: "border border-white/15 bg-white/[0.04] text-white hover:bg-white/[0.08]",
-  ghost: "text-slate-300 hover:bg-white/[0.06] hover:text-white",
+  primary: "bg-white text-black hover:bg-white/90",
+  secondary: "border border-white/15 bg-white/[0.04] text-white hover:border-white/25 hover:bg-white/[0.08]",
+  ghost: "text-zinc-400 hover:bg-white/[0.06] hover:text-white",
   danger: "border border-red-400/25 bg-red-500/10 text-red-200 hover:bg-red-500/20",
 };
 

@@ -3,10 +3,10 @@
 @tailwind utilities;
 
 :root {
-  --nexora-midnight-rgb: 7 11 20;
-  --nexora-navy-rgb: 11 17 32;
-  --nexora-dark-surface-rgb: 16 24 39;
-  --nexora-elevated-surface-rgb: 23 34 56;
+  --nexora-midnight-rgb: 5 5 5;
+  --nexora-navy-rgb: 11 11 11;
+  --nexora-dark-surface-rgb: 17 17 17;
+  --nexora-elevated-surface-rgb: 24 24 24;
   --nexora-blue-rgb: 22 119 255;
   --nexora-bright-blue-rgb: 59 145 255;
   --nexora-violet-rgb: 139 92 246;

@@ -78,7 +78,7 @@ export function Dialog({
         aria-modal="true"
         aria-labelledby="nexora-dialog-title"
         tabIndex={-1}
-        className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/15 bg-[#101827] p-6 text-white shadow-2xl focus:outline-none ${className}`}
+        className={`max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-[#111111] p-6 text-white shadow-2xl focus:outline-none ${className}`}
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <h2 id="nexora-dialog-title" className="text-lg font-semibold">

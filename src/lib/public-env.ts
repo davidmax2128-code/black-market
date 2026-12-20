@@ -18,6 +18,13 @@ const publicEnvSchema = z
     NEXT_PUBLIC_APP_URL: optionalUrl,
     NEXT_PUBLIC_SITE_URL: optionalUrl,
     NEXT_PUBLIC_UPI_ID: optionalNonEmptyString,
+    NEXT_PUBLIC_ENABLE_3D: z.preprocess(
+      (value) => {
+        if (typeof value !== "string" || value.trim() === "") return "true";
+        return value.trim().toLowerCase();
+      },
+      z.enum(["true", "false"]).default("true")
+    ),
   })
   .superRefine((env, context) => {
     if (!env.NEXT_PUBLIC_SUPABASE_URL) {
@@ -62,6 +69,7 @@ export function getPublicEnv() {
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
     NEXT_PUBLIC_UPI_ID: process.env.NEXT_PUBLIC_UPI_ID,
+    NEXT_PUBLIC_ENABLE_3D: process.env.NEXT_PUBLIC_ENABLE_3D,
   });
 
   if (!parsed.success) {

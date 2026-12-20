@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   choose3DCapability,
+  is3DEnabled,
   type CapabilityHints,
 } from "@/components/three/use3DCapability";
 
@@ -14,6 +15,12 @@ const capableDevice: CapabilityHints = {
 };
 
 describe("3D capability selection", () => {
+  it("supports disabling the 3D layer through the public environment switch", () => {
+    expect(is3DEnabled("false")).toBe(false);
+    expect(is3DEnabled("true")).toBe(true);
+    expect(is3DEnabled(undefined)).toBe(true);
+  });
+
   it("uses a static fallback when motion is reduced or WebGL is unavailable", () => {
     expect(choose3DCapability({ ...capableDevice, reducedMotion: true })).toBe(
       "none"
