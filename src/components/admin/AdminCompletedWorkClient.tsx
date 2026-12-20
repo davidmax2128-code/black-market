@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Download, ExternalLink, Loader2, RefreshCw } from "lucide-react";
+import { Download, ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
 
 interface CompletionRecord {
   id: string;
@@ -96,6 +97,10 @@ export function AdminCompletedWorkClient() {
   const [status, setStatus] = useState("ALL");
   const [submissionDate, setSubmissionDate] = useState("");
   const [reasons, setReasons] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<{
+    id: string;
+    fileName: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -177,6 +182,34 @@ export function AdminCompletedWorkClient() {
     }
   }
 
+  async function deleteDeliverable() {
+    if (!deleteTarget) return;
+    setBusy(`delete-${deleteTarget.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/admin/projects/deliverables/${deleteTarget.id}`,
+        { method: "DELETE" }
+      );
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Could not delete the deliverable.");
+      }
+      setDeleteTarget(null);
+      setNotice(`${deleteTarget.fileName} was deleted.`);
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not delete the deliverable."
+      );
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const counts = {
     total: records.length,
     awaiting: records.filter((record) =>
@@ -191,6 +224,34 @@ export function AdminCompletedWorkClient() {
 
   return (
     <div className="space-y-6">
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete deliverable file?"
+      >
+        <p className="text-sm leading-6 text-white/70">
+          This permanently removes{" "}
+          <strong className="text-white">{deleteTarget?.fileName}</strong>{" "}
+          from storage and immediately hides it from the customer.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm text-white/75"
+            onClick={() => setDeleteTarget(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(deleteTarget && busy === `delete-${deleteTarget.id}`)}
+            className="rounded-lg border border-rose-400/25 bg-rose-400/15 px-4 py-2 text-sm font-semibold text-rose-100 disabled:opacity-50"
+            onClick={() => void deleteDeliverable()}
+          >
+            Delete permanently
+          </button>
+        </div>
+      </Dialog>
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
       {notice && <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200" role="status">{notice}</p>}
 
@@ -373,6 +434,22 @@ export function AdminCompletedWorkClient() {
                           <Download className="h-3.5 w-3.5" />
                           Download / inspect
                         </a>
+                        {file.review_status === "APPROVED" && (
+                          <button
+                            type="button"
+                            disabled={busy === `delete-${file.id}`}
+                            onClick={() =>
+                              setDeleteTarget({
+                                id: file.id,
+                                fileName: file.file_name,
+                              })
+                            }
+                            className="inline-flex items-center gap-1 rounded-lg border border-rose-400/20 bg-rose-400/[0.08] px-2.5 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-400/[0.14] disabled:opacity-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Delete file
+                          </button>
+                        )}
                       </li>
                     ))}
                     {!record.deliverables.length && (
