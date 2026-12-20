@@ -377,6 +377,26 @@ export function NewOrder({
                 {selectedProduct && selectedProduct.price_cents > 0 && (
                   <small>Payment is collected directly through UPI after the order is created.</small>
                 )}
+                {selectedProduct && selectedProduct.price_cents > 0 && (
+                  <figure className="mx-auto mt-4 flex w-full max-w-[220px] flex-col items-center gap-2 rounded-xl border border-white/10 bg-white p-3 text-center">
+                    <Image
+                      src="/payment-qr.png"
+                      alt="UPI payment QR code for tpauluffy@fam"
+                      width={200}
+                      height={200}
+                      unoptimized
+                      className="h-auto w-full rounded-lg"
+                    />
+                    <figcaption className="space-y-1">
+                      <span className="block text-xs font-semibold text-zinc-300">
+                        UPI ID: tpauluffy@fam
+                      </span>
+                      <span className="block text-xs text-zinc-500">
+                        Place the order first, then pay {money(orderTotal)} on the next screen.
+                      </span>
+                    </figcaption>
+                  </figure>
+                )}
                 <div className="customer-order-step-actions">
                   <button type="button" className="customer-secondary-button" onClick={() => setOrderStep(1)}>
                     Back
