@@ -17,6 +17,7 @@ const tabLabels: Record<CustomerWorkspaceTab, string> = {
   invoices: "Invoices",
   profile: "Profile",
   settings: "Settings",
+  notifications: "Notifications",
   support: "Support",
   feedback: "Feedback",
 };

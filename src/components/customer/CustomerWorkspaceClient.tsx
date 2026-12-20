@@ -60,6 +60,13 @@ const Feedback = dynamic(
   () => import("./workspace/tabs/FeedbackTab").then((module) => module.Feedback),
   { loading: () => <CustomerTabSkeleton /> }
 );
+const Notifications = dynamic(
+  () =>
+    import("./workspace/tabs/NotificationsTab").then(
+      (module) => module.Notifications
+    ),
+  { loading: () => <CustomerTabSkeleton /> }
+);
 
 function CustomerTabSkeleton() {
   return (
@@ -430,6 +437,10 @@ export function CustomerWorkspaceClient({
     settings: {
       title: "Workspace settings",
       description: "Choose how your account and notifications work.",
+    },
+    notifications: {
+      title: "Notifications",
+      description: "Review order, payment, project, and account updates.",
     },
     support: {
       title: "Support",
@@ -964,6 +975,13 @@ export function CustomerWorkspaceClient({
 
           {activeTab === "feedback" && (
             <Feedback busy={busy} runAction={runAction} />
+          )}
+          {activeTab === "notifications" && (
+            <Notifications
+              data={data}
+              busy={busy}
+              runAction={runAction}
+            />
           )}
         </motion.div>
       </AnimatePresence>

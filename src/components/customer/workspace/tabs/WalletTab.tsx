@@ -5,7 +5,7 @@ import Image from "next/image";
 import { ArrowDownLeft, ArrowRight, ArrowUpRight, CircleDollarSign, History, Loader2, WalletCards } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 import { StatusBadge } from "../StatusBadge";
-import { aiReviewStatus, date, getReceiptFileError, getTopupStepError, money, sparklinePoints, text } from "../workspace-model";
+import { aiReviewStatus, date, getCustomerInvoiceStatus, getReceiptFileError, getTopupStepError, money, sparklinePoints, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { EmptyState, Field, Panel } from "../shared";
 import { useMotionSafe } from "@/lib/use-motion-safe";
@@ -215,6 +215,33 @@ export function Wallet({
           </span>
         </div>
       </div>
+
+      <Panel title="Payment status" className="customer-wallet-add">
+        <p className="text-sm leading-6 text-zinc-400">
+          Payment updates are read-only in this customer workspace. The Finance team
+          or Super Admin confirms settlement and refund status; this page does not
+          claim that a payment succeeded.
+        </p>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2">
+          {data.invoices.slice(0, 4).map((invoice) => (
+            <div
+              key={String(invoice.id)}
+              className="rounded-xl border border-white/10 bg-white/[0.02] p-4"
+            >
+              <strong className="block text-sm">{text(invoice.invoice_number, "Invoice")}</strong>
+              <div className="mt-2">
+                <StatusBadge status={getCustomerInvoiceStatus(invoice)} />
+              </div>
+              <small className="mt-2 block text-zinc-500">
+                {text(invoice.service_name)} · {money(Number(invoice.amount_cents ?? 0))}
+              </small>
+            </div>
+          ))}
+          {!data.invoices.length && (
+            <p className="text-sm text-zinc-500">No customer payment records are currently loaded.</p>
+          )}
+        </div>
+      </Panel>
 
       <Panel title="Add money" className="customer-wallet-add">
         <ol className="customer-payment-stepper" aria-label="Top-up steps">

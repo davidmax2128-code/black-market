@@ -191,9 +191,14 @@ export function PortalShell({
             label: "Public inquiries",
             icon: Inbox,
           },
+          {
+            href: "/finance",
+            label: "Finance command",
+            icon: WalletCards,
+          },
         ]
       : []),
-    ...(portal === "ADMIN" && (role === "ADMIN" || role === "SUPER_ADMIN")
+    ...(portal === "SUPER_ADMIN" && role === "SUPER_ADMIN"
       ? [
           { href: "/admin/communications", label: "Project communications", icon: MessageCircle },
           { href: "/admin/support", label: "Customer support", icon: Headphones },
@@ -213,7 +218,7 @@ export function PortalShell({
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ allDevices }),
     });
-    router.push(`/${portal.toLowerCase()}/login`);
+    router.push(config.loginPath);
     router.refresh();
   }
 
@@ -276,6 +281,7 @@ export function PortalShell({
           { tab: "invoices", label: "Purchase history", icon: ReceiptText },
           { tab: "profile", label: "Profile", icon: UserRound },
           { tab: "settings", label: "Settings", icon: Settings },
+          { tab: "notifications", label: "Notifications", icon: Bell },
           { tab: "support", label: "Support", icon: Headphones },
           { tab: "feedback", label: "Feedback", icon: HeartHandshake },
         ],
@@ -685,6 +691,7 @@ export function PortalShell({
               { tab: "invoices", label: "Purchase history", icon: ReceiptText },
               { tab: "profile", label: "Profile", icon: UserRound },
               { tab: "settings", label: "Settings", icon: Settings },
+              { tab: "notifications", label: "Notifications", icon: Bell },
               { tab: "support", label: "Support", icon: Headphones },
               { tab: "feedback", label: "Feedback", icon: HeartHandshake },
             ].map(({ tab, label, icon: Icon }) => (
@@ -777,7 +784,7 @@ export function PortalShell({
   }
 
   return (
-    <div className={`nexora-grid-bg min-h-screen ${portal === "ADMIN" ? "admin-portal-shell" : ""}`}>
+    <div className={`nexora-grid-bg min-h-screen ${portal === "SUPER_ADMIN" ? "admin-portal-shell" : ""}`}>
       <aside className="nexora-sidebar fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-white/[0.07] px-5 py-6 lg:flex">
         <Link
           href={config.dashboardPath}
@@ -859,7 +866,7 @@ export function PortalShell({
         </div>
       )}
 
-      <div className={`min-h-screen lg:pl-72 ${portal === "ADMIN" ? "admin-portal-layout" : ""}`}>
+      <div className={`min-h-screen lg:pl-72 ${portal === "SUPER_ADMIN" ? "admin-portal-layout" : ""}`}>
         <header className="admin-portal-topbar sticky top-0 z-20 border-b border-white/[0.07] bg-[#090F1B]/80 backdrop-blur-xl">
           <div className="mx-auto flex h-[4.5rem] max-w-[1500px] items-center justify-between gap-4 px-4 sm:px-7 lg:px-10">
             <div className="flex min-w-0 items-center gap-3">
@@ -902,7 +909,7 @@ export function PortalShell({
           </div>
         </header>
 
-        <main className={`mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10 ${portal === "ADMIN" ? "admin-portal-content" : ""}`}>
+        <main className={`mx-auto w-full max-w-[1500px] px-4 py-7 sm:px-7 sm:py-9 lg:px-10 ${portal === "SUPER_ADMIN" ? "admin-portal-content" : ""}`}>
           {children}
         </main>
       </div>

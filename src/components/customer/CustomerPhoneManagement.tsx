@@ -109,7 +109,8 @@ export function CustomerPhoneManagement() {
           <h2 className="text-lg font-bold text-white">Mobile phone number</h2>
         </div>
         <p className="mt-1 text-sm text-white/55">
-          Save a contact number for your account. Use international format with your country calling code.
+          Save a contact number for your account. SMS/OTP verification is not
+          enabled unless your deployed environment has a configured provider.
         </p>
       </header>
 
@@ -127,6 +128,11 @@ export function CustomerPhoneManagement() {
           {currentPhoneIsVerified && (
             <p className="mt-1 text-xs text-white/45">
               Verified {new Date(data?.contact?.phone_verified_at ?? "").toLocaleString()}
+            </p>
+          )}
+          {!currentPhoneIsVerified && (
+            <p className="mt-2 text-xs text-amber-100/75">
+              Status: not verified. This number is saved for authorized account and order use.
             </p>
           )}
         </div>
@@ -147,15 +153,12 @@ export function CustomerPhoneManagement() {
             className="w-full rounded-xl border border-white/10 bg-[#070B14] px-3 py-2.5 text-sm text-white outline-none focus:border-cyan-300/60"
             type="tel"
             inputMode="tel"
-            autoComplete="tel"
-            placeholder="+919876543210"
+            autoComplete="tel-national"
+            placeholder="9876543210"
             value={phoneNumber}
             onChange={(event) => setPhoneNumber(event.target.value)}
             required
           />
-          <span className="block text-xs text-white/40">
-            Include the country calling code in international format.
-          </span>
         </label>
         <button
           disabled={busy || phoneNumber.trim().length < 8}

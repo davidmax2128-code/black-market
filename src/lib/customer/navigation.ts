@@ -7,6 +7,7 @@ export const customerWorkspaceTabs = [
   "invoices",
   "profile",
   "settings",
+  "notifications",
   "support",
   "feedback",
 ] as const;
