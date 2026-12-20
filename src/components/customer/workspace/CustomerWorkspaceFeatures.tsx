@@ -1,6 +1,5 @@
 export { FormMessage } from "./FormMessage";
 export { Dashboard } from "./tabs/DashboardTab";
-export { Wallet } from "./tabs/WalletTab";
 export { NewOrder } from "./tabs/NewOrderTab";
 export { Orders } from "./tabs/OrdersTab";
 export { Invoices } from "./tabs/InvoicesTab";

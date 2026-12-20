@@ -1,10 +1,10 @@
 import { CustomerWorkspaceClient } from "@/components/customer/CustomerWorkspaceClient";
-import { getOptionalEnv } from "@/lib/env";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
+import { redirect } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/portals/PortalShell";
 import {
-  isCustomerWorkspaceTab,
+  resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import {
@@ -21,15 +21,13 @@ export default async function CustomerPortalPage({
 }) {
   const params = await searchParams;
   const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
-  const initialTab: CustomerWorkspaceTab = isCustomerWorkspaceTab(requestedTab)
-    ? requestedTab
-    : "dashboard";
+  if (requestedTab === "wallet") redirect("/customer?tab=new-order");
+  const initialTab: CustomerWorkspaceTab = resolveCustomerWorkspaceTab(requestedTab);
   const context = await requirePortalPageAccess("CUSTOMER", "portal:customer");
   const adminClient = createSupabaseAdminClient();
   const userId = context.userId;
 
   const [
-    { data: wallet, error: walletError },
     { data: orders, count: totalOrders, error: ordersError },
     { count: activeOrders, error: activeOrdersError },
     { data: invoices, error: invoicesError },
@@ -38,11 +36,6 @@ export default async function CustomerPortalPage({
     { count: unreadNotifications, error: unreadNotificationsError },
     { data: products, count: productCount, error: productsError },
   ] = await Promise.all([
-    adminClient
-      .from("wallet_accounts")
-      .upsert({ user_id: userId }, { onConflict: "user_id" })
-      .select("user_id, balance_cents")
-      .single(),
     adminClient
       .from("orders")
       .select("id, amount_cents, status, service_type, created_at, updated_at", { count: "exact" })
@@ -84,7 +77,6 @@ export default async function CustomerPortalPage({
   ]);
 
   const queryError = [
-    walletError,
     ordersError,
     activeOrdersError,
     invoicesError,
@@ -117,8 +109,6 @@ export default async function CustomerPortalPage({
   const initialData = {
     customerId: userId,
     profile: null,
-    wallet: wallet ?? { user_id: userId, balance_cents: 0 },
-    transactions: [],
     orders: attachCustomerPaymentDisplay(orders ?? [], paymentDisplay.details),
     invoices: attachCustomerPaymentDisplay(
       invoices ?? [],
@@ -152,7 +142,6 @@ export default async function CustomerPortalPage({
         initialData={initialData}
         email={context.email}
         fullName={context.profile.full_name}
-        upiId={getOptionalEnv().NEXT_PUBLIC_UPI_ID ?? ""}
         initialTab={initialTab}
       />
     </PortalShell>

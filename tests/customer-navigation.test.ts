@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { getCustomerTabNavigationHref } from "@/lib/customer/navigation";
+import {
+  customerWorkspaceTabs,
+  getCustomerTabNavigationHref,
+  resolveCustomerWorkspaceTab,
+} from "@/lib/customer/navigation";
 
 describe("customer workspace sidebar navigation", () => {
   it("keeps workspace tabs in place on the main customer page", () => {
-    expect(getCustomerTabNavigationHref("/customer", "wallet")).toBeNull();
     expect(getCustomerTabNavigationHref("/customer", "profile")).toBeNull();
+  });
+
+  it("no longer exposes a wallet workspace tab", () => {
+    expect(customerWorkspaceTabs).not.toContain("wallet");
+  });
+
+  it("routes legacy wallet links into direct order payments", () => {
+    expect(resolveCustomerWorkspaceTab("wallet")).toBe("new-order");
   });
 
   it("includes the dedicated customer notification tab", () => {

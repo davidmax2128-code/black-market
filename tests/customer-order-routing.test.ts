@@ -77,13 +77,13 @@ describe("customer order to Worker project pipeline", () => {
     });
   });
 
-  it("creates the paid order through the authenticated wallet RPC", async () => {
+  it("creates the paid order through direct payment RPC", async () => {
     const response = await POST(makeRequest(orderPayload));
     const payload = (await response.json()) as { orderId: string };
 
     expect(response.status).toBe(201);
     expect(payload.orderId).toBe("22222222-2222-4222-8222-222222222222");
-    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_from_wallet", {
+    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_direct_payment", {
       p_product_id: orderPayload.productId,
       p_service_type: orderPayload.serviceType,
       p_service_details: orderPayload.serviceDetails,
@@ -92,17 +92,14 @@ describe("customer order to Worker project pipeline", () => {
     });
   });
 
-  it("explains an insufficient wallet balance without leaking database errors", async () => {
+  it("no longer requires a wallet balance for direct payment", async () => {
     mocks.rpc.mockResolvedValueOnce({
-      data: null,
-      error: { code: "P0001", message: "Insufficient wallet balance." },
+      data: "22222222-2222-4222-8222-222222222222",
+      error: null,
     });
     const response = await POST(makeRequest(orderPayload));
-    const payload = (await response.json()) as { code: string; error: string };
-
-    expect(response.status).toBe(409);
-    expect(payload.code).toBe("INSUFFICIENT_WALLET_BALANCE");
-    expect(payload.error).toContain("wallet balance");
+    expect(response.status).toBe(201);
+    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_direct_payment", expect.any(Object));
   });
 
   it("rejects reusing an order key for different order details", async () => {
@@ -149,7 +146,7 @@ describe("customer order to Worker project pipeline", () => {
 
     expect(response.status).toBe(201);
     expect(payload.orderId).toBe("22222222-2222-4222-8222-222222222222");
-    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_from_wallet", {
+    expect(mocks.rpc).toHaveBeenCalledWith("create_customer_order_direct_payment", {
       p_product_id: orderPayload.productId,
       p_service_type: orderPayload.serviceType,
       p_service_details: orderPayload.serviceDetails,

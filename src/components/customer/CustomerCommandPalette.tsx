@@ -10,7 +10,6 @@ import {
 
 const tabLabels: Record<CustomerWorkspaceTab, string> = {
   dashboard: "Dashboard",
-  wallet: "Wallet",
   "new-order": "New order",
   orders: "Orders",
   projects: "Projects",

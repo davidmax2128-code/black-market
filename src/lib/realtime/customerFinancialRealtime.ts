@@ -4,7 +4,6 @@ import { useEffect, useRef } from "react";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 type CustomerFinancialRealtimeHandlers = {
-  onWalletBalanceChange: (balanceCents: number) => void;
   onOrderStatusChange: (orderId: string, status: string) => void;
 };
 
@@ -15,12 +14,6 @@ type CustomerRealtimeConnector = {
 
 export function buildCustomerFinancialRealtimeFilters(userId: string) {
   return {
-    walletBalance: {
-      event: "UPDATE" as const,
-      schema: "public",
-      table: "wallet_accounts",
-      filter: `user_id=eq.${userId}`,
-    },
     orderStatus: {
       event: "UPDATE" as const,
       schema: "public",
@@ -64,16 +57,6 @@ export function useCustomerFinancialRealtime(
         const filters = buildCustomerFinancialRealtimeFilters(userId);
         const channel = supabase
           .channel(`customer-financial:${userId}`)
-          .on("postgres_changes", filters.walletBalance, (payload) => {
-            const balanceCents = payload.new.balance_cents;
-            if (
-              typeof balanceCents === "number" &&
-              Number.isSafeInteger(balanceCents) &&
-              balanceCents >= 0
-            ) {
-              handlersRef.current.onWalletBalanceChange(balanceCents);
-            }
-          })
           .on("postgres_changes", filters.orderStatus, (payload) => {
             const orderId = payload.new.id;
             const status = payload.new.status;

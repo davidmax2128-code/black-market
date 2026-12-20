@@ -138,6 +138,11 @@ export function PortalShell({
     ...(portal === "FINANCE"
       ? [
           {
+            href: "/finance/order-payments",
+            label: "Payment verification",
+            icon: ShieldCheck,
+          },
+          {
             href: "/finance/customers",
             label: "Customer directory",
             icon: UserRound,
@@ -274,7 +279,6 @@ export function PortalShell({
         icon: LayoutDashboard,
         children: [
           { tab: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-          { tab: "wallet", label: "Wallet", icon: WalletCards },
           { tab: "new-order", label: "New order", icon: ShoppingBag },
           { tab: "orders", label: "Orders", icon: Package },
           { tab: "projects", label: "Projects", icon: Package },
@@ -643,7 +647,6 @@ export function PortalShell({
             { tab: "dashboard", label: "Home", icon: LayoutDashboard },
             { tab: "orders", label: "Orders", icon: Package },
             { tab: "new-order", label: "New order", icon: ShoppingBag },
-            { tab: "wallet", label: "Wallet", icon: WalletCards },
           ].map(({ tab, label, icon: Icon }) => (
             <button
               type="button"
