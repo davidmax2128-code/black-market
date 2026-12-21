@@ -1,6 +1,5 @@
 export const customerWorkspaceTabs = [
   "dashboard",
-  "wallet",
   "new-order",
   "orders",
   "projects",
@@ -12,7 +11,9 @@ export const customerWorkspaceTabs = [
   "feedback",
 ] as const;
 
-export type CustomerWorkspaceTab = (typeof customerWorkspaceTabs)[number];
+export type CustomerWorkspaceTab =
+  | (typeof customerWorkspaceTabs)[number]
+  | "wallet";
 
 export function isCustomerWorkspaceTab(
   value: string | undefined
@@ -20,9 +21,17 @@ export function isCustomerWorkspaceTab(
   return customerWorkspaceTabs.some((tab) => tab === value);
 }
 
+export function resolveCustomerWorkspaceTab(
+  value: string | undefined
+): CustomerWorkspaceTab {
+  if (value === "wallet") return "new-order";
+  return isCustomerWorkspaceTab(value) ? value : "dashboard";
+}
+
 export function getCustomerTabNavigationHref(
   pathname: string,
   tab: CustomerWorkspaceTab
 ): string | null {
-  return pathname === "/customer" ? null : `/customer?tab=${tab}`;
+  if (pathname === "/customer") return null;
+  return `/customer?tab=${tab === "wallet" ? "new-order" : tab}`;
 }

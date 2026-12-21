@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 import {
-  isCustomerWorkspaceTab,
+  resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
@@ -353,7 +353,7 @@ export function CustomerWorkspaceClient({
   useEffect(() => {
     const openNotifications = () => setNotificationOpen(true);
     const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
-      isCustomerWorkspaceTab(event.detail) && selectTab(event.detail);
+      selectTab(resolveCustomerWorkspaceTab(event.detail));
     if (initialTab !== "dashboard") {
       void refreshWorkspaceSection(initialTab).catch((error: unknown) => {
         showToast(
@@ -366,8 +366,7 @@ export function CustomerWorkspaceClient({
     }
     const syncTabFromUrl = () => {
       const tab = new URLSearchParams(window.location.search).get("tab");
-      const nextTab =
-        tab && isCustomerWorkspaceTab(tab) ? tab : "dashboard";
+      const nextTab = resolveCustomerWorkspaceTab(tab ?? undefined);
       setActiveTab(nextTab);
       void refreshWorkspaceSection(nextTab).catch((error: unknown) => {
         showToast(
