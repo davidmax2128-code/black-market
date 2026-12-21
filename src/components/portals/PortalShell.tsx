@@ -35,7 +35,7 @@ import {
 import { PORTAL_CONFIG } from "@/lib/auth/constants";
 import {
   getCustomerTabNavigationHref,
-  isCustomerWorkspaceTab,
+  resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { formatCustomerName } from "@/components/customer/workspace/workspace-model";
@@ -226,15 +226,13 @@ export function PortalShell({
     if (portal !== "CUSTOMER") return;
     const onTabChange = (event: Event) => {
       const customEvent = event as CustomEvent<CustomerWorkspaceTab>;
-      setActiveCustomerTab(customEvent.detail);
+      setActiveCustomerTab(resolveCustomerWorkspaceTab(customEvent.detail));
       setCustomerOverviewOpen(true);
     };
     const onPopState = () => {
       const tab = new URLSearchParams(window.location.search).get("tab") ?? undefined;
-      if (isCustomerWorkspaceTab(tab)) {
-        setActiveCustomerTab(tab);
-        setCustomerOverviewOpen(true);
-      }
+      setActiveCustomerTab(resolveCustomerWorkspaceTab(tab));
+      setCustomerOverviewOpen(true);
     };
     window.addEventListener("nexora:open-tab", onTabChange);
     window.addEventListener("nexora:active-tab", onTabChange);
@@ -274,7 +272,6 @@ export function PortalShell({
         icon: LayoutDashboard,
         children: [
           { tab: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-          { tab: "wallet", label: "Wallet", icon: WalletCards },
           { tab: "new-order", label: "New order", icon: ShoppingBag },
           { tab: "orders", label: "Orders", icon: Package },
           { tab: "projects", label: "Projects", icon: Package },
@@ -643,7 +640,6 @@ export function PortalShell({
             { tab: "dashboard", label: "Home", icon: LayoutDashboard },
             { tab: "orders", label: "Orders", icon: Package },
             { tab: "new-order", label: "New order", icon: ShoppingBag },
-            { tab: "wallet", label: "Wallet", icon: WalletCards },
           ].map(({ tab, label, icon: Icon }) => (
             <button
               type="button"

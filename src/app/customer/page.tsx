@@ -1,6 +1,7 @@
 import { CustomerWorkspaceClient } from "@/components/customer/CustomerWorkspaceClient";
 import { getOptionalEnv } from "@/lib/env";
 import { requirePortalPageAccess } from "@/lib/auth/guards";
+import { redirect } from "next/navigation";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { PortalShell } from "@/components/portals/PortalShell";
 import {
@@ -21,6 +22,7 @@ export default async function CustomerPortalPage({
 }) {
   const params = await searchParams;
   const requestedTab = Array.isArray(params.tab) ? params.tab[0] : params.tab;
+  if (requestedTab === "wallet") redirect("/customer?tab=new-order");
   const initialTab: CustomerWorkspaceTab = isCustomerWorkspaceTab(requestedTab)
     ? requestedTab
     : "dashboard";
