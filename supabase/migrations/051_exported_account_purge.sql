@@ -21,7 +21,7 @@ CREATE TABLE private.exported_account_purge_guard (
   token TEXT PRIMARY KEY
 );
 INSERT INTO private.exported_account_purge_guard(token)
-VALUES (encode(gen_random_bytes(32), 'hex'))
+VALUES (encode(extensions.gen_random_bytes(32), 'hex'))
 ON CONFLICT DO NOTHING;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON TABLE private.exported_account_purge_guard

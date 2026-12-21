@@ -109,6 +109,7 @@ export function getAllowedOrigins(): string[] {
   const appUrls = [
     env.NEXT_PUBLIC_APP_URL,
     env.NEXT_PUBLIC_SITE_URL,
+    env.VERCEL_URL ? `https://${env.VERCEL_URL}` : undefined,
   ].filter((url): url is string => Boolean(url?.trim()));
   const extra = (env.ALLOWED_ORIGINS ?? "")
     .split(",")
