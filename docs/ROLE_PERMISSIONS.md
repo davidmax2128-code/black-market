@@ -16,8 +16,14 @@ Roles are stored in `public.user_roles` and enforced identically by server-side 
 ## Database Hardening Highlights
 
 - `trg_enforce_user_role_security`: PostgreSQL trigger blocking any non-Super-Admin or `aal1` role mutation.
-- `trg_audit_logs_immutable`: Prevents `UPDATE` or `DELETE` on `public.audit_logs`.
+- `trg_audit_logs_immutable`: Prevents normal `UPDATE` or `DELETE` on `public.audit_logs`; a token-protected Super Admin export-purge transaction can delete account-linked history only.
 - `chk_hr_cannot_approve_own_salary` & `chk_finance_dual_control`: Enforces dual-control at the database constraint layer.
 - `021_customer_contact_management.sql`: Keeps pending and verified phone numbers separate, restricts verified contact rows with RLS, logs privileged/assigned-project contact reads, and blocks paid orders without a verified customer phone.
 - Customer contact history and pending verification requests are not visible to Finance. Worker phone access is assignment-scoped through the server API, not a broad table policy.
 - Internal financial tables remain inaccessible to ordinary authenticated roles; customer order totals and invoices remain owner-scoped. See `CUSTOMER_CONTACT_SECURITY.md` for the detailed portal boundaries.
+
+## Exported Account Retention
+
+- Super Admin customer and worker exports require a same-origin request, recent MFA, and explicit confirmation. The CSV download is initiated before deletion is scheduled; if starting the download fails, no deletion is queued.
+- Exported accounts are queued after 23 hours and processed by the daily cleanup cron, intended to complete within 48 hours. Apply `051_exported_account_purge.sql` and configure `CRON_SECRET` before enabling the flow.
+- The purge is irreversible and removes linked database records, including finance and audit history, stored files, and the auth identity. A downloaded CSV cannot be remotely revoked.

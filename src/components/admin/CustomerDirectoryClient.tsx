@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { Download, Search } from "lucide-react";
+import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 interface CustomerRecord {
   id: string;
@@ -11,6 +12,7 @@ interface CustomerRecord {
   created_at: string;
   phone: {
     number: string | null;
+    status?: string;
   };
   orderCount: number;
   activeProjectCount: number;
@@ -40,7 +42,9 @@ export function CustomerDirectoryClient() {
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -82,6 +86,49 @@ export function CustomerDirectoryClient() {
     });
   }, [customers, query, statusFilter]);
 
+  async function exportCustomers() {
+    if (!customers.length) return;
+    if (!window.confirm(
+      "Download all customer records? This permanently deletes each exported customer's account and all linked order, finance, project, work, and audit records within 48 hours. This cannot be undone."
+    )) {
+      return;
+    }
+
+    const rows = [
+      ["Customer ID", "Name", "Email", "Phone", "Phone status", "Account status", "Joined", "Orders", "Active projects", "Orders (JSON)", "Projects (JSON)", "Contact history (JSON)"],
+      ...customers.map((customer) => [
+        customer.id,
+        customer.full_name,
+        customer.email,
+        customer.phone.number,
+        customer.phone.status,
+        customer.account_status,
+        customer.created_at,
+        customer.orderCount,
+        customer.activeProjectCount,
+        JSON.stringify(customer.orders),
+        JSON.stringify(customer.projects),
+        JSON.stringify(customer.contactHistory),
+      ]),
+    ];
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await downloadAndScheduleDirectoryCsv(
+        "CUSTOMER",
+        customers.map((customer) => customer.id),
+        `customer-directory-${new Date().toISOString().slice(0, 10)}.csv`,
+        rows
+      );
+      setNotice("Customer CSV downloaded. All exported customer data is scheduled for permanent deletion within 48 hours.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export customer records.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -90,7 +137,13 @@ export function CustomerDirectoryClient() {
           <h1 className="mt-1 text-2xl font-bold text-white">Customer directory</h1>
           <p className="mt-1 text-sm text-white/55">Customer contact records, account status, purchases, and projects.</p>
         </div>
-        <span className="text-sm text-white/50">{filteredCustomers.length} customers</span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-sm text-white/50">{filteredCustomers.length} customers</span>
+          <button type="button" disabled={exporting || !customers.length} onClick={() => void exportCustomers()} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-white/75 hover:bg-white/5 disabled:opacity-50">
+            <Download className="h-4 w-4" aria-hidden="true" />
+            {exporting ? "Preparing export…" : "Download CSV"}
+          </button>
+        </div>
       </header>
 
       <div className="nexora-card grid gap-3 rounded-2xl p-4 sm:grid-cols-[1fr_200px]">
@@ -117,6 +170,7 @@ export function CustomerDirectoryClient() {
       </div>
 
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
+      {notice && <p className="rounded-xl border border-emerald-300/20 bg-emerald-300/10 p-3 text-sm text-emerald-100" role="status">{notice}</p>}
       {loading && <p className="text-sm text-white/55">Loading customer records…</p>}
       {!loading && !error && !filteredCustomers.length && (
         <p className="nexora-card rounded-2xl p-6 text-sm text-white/55">No customers match this search.</p>

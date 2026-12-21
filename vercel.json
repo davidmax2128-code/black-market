@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/cleanup-deliverables",
       "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup-exported-accounts",
+      "schedule": "0 0 * * *"
     }
   ]
 }
