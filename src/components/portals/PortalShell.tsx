@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -10,6 +11,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Command,
+  CreditCard,
   Headphones,
   HeartHandshake,
   Inbox,
@@ -29,23 +31,29 @@ import {
   ShoppingBag,
   Sparkles,
   UserRound,
-  WalletCards,
   X,
 } from "lucide-react";
 import { PORTAL_CONFIG } from "@/lib/auth/constants";
 import {
   getCustomerTabNavigationHref,
-  isCustomerWorkspaceTab,
+  resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { formatCustomerName } from "@/components/customer/workspace/workspace-model";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MotionPreferenceSelect } from "@/components/ui/MotionPreferenceSelect";
 import { Dialog } from "@/components/ui/Dialog";
-import { CustomerCommandPalette } from "@/components/customer/CustomerCommandPalette";
 import type { AalLevel, AppRole, PortalType } from "@/lib/types/auth";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
+
+const CustomerCommandPalette = dynamic(
+  () =>
+    import("@/components/customer/CustomerCommandPalette").then(
+      (module) => module.CustomerCommandPalette
+    ),
+  { ssr: false }
+);
 
 interface PortalShellProps {
   portal: PortalType;
@@ -138,6 +146,11 @@ export function PortalShell({
     ...(portal === "FINANCE"
       ? [
           {
+            href: "/finance/order-payments",
+            label: "Payment verification",
+            icon: ShieldCheck,
+          },
+          {
             href: "/finance/customers",
             label: "Customer directory",
             icon: UserRound,
@@ -177,6 +190,11 @@ export function PortalShell({
             icon: UserRound,
           },
           {
+            href: "/admin/projects#deliverables",
+            label: "Project approvals",
+            icon: Package,
+          },
+          {
             href: "/admin/completed-work",
             label: "Completed work",
             icon: Package,
@@ -194,7 +212,7 @@ export function PortalShell({
           {
             href: "/finance",
             label: "Finance command",
-            icon: WalletCards,
+            icon: CreditCard,
           },
         ]
       : []),
@@ -231,10 +249,8 @@ export function PortalShell({
     };
     const onPopState = () => {
       const tab = new URLSearchParams(window.location.search).get("tab") ?? undefined;
-      if (isCustomerWorkspaceTab(tab)) {
-        setActiveCustomerTab(tab);
-        setCustomerOverviewOpen(true);
-      }
+      setActiveCustomerTab(resolveCustomerWorkspaceTab(tab));
+      setCustomerOverviewOpen(true);
     };
     window.addEventListener("nexora:open-tab", onTabChange);
     window.addEventListener("nexora:active-tab", onTabChange);
@@ -274,7 +290,6 @@ export function PortalShell({
         icon: LayoutDashboard,
         children: [
           { tab: "dashboard", label: "Dashboard", icon: LayoutDashboard },
-          { tab: "wallet", label: "Wallet", icon: WalletCards },
           { tab: "new-order", label: "New order", icon: ShoppingBag },
           { tab: "orders", label: "Orders", icon: Package },
           { tab: "projects", label: "Projects", icon: Package },
@@ -643,7 +658,6 @@ export function PortalShell({
             { tab: "dashboard", label: "Home", icon: LayoutDashboard },
             { tab: "orders", label: "Orders", icon: Package },
             { tab: "new-order", label: "New order", icon: ShoppingBag },
-            { tab: "wallet", label: "Wallet", icon: WalletCards },
           ].map(({ tab, label, icon: Icon }) => (
             <button
               type="button"

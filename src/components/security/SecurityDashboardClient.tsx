@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 
-const INVITABLE_ROLES = ["ADMIN", "FINANCE", "WORKER", "SUPER_ADMIN"] as const;
+const INVITABLE_ROLES = ["FINANCE", "WORKER", "SUPER_ADMIN"] as const;
 type InvitableRole = (typeof INVITABLE_ROLES)[number];
 
 interface SecurityDashboardPayload {
@@ -119,7 +119,7 @@ export function SecurityDashboardClient() {
   // Employee Invitation Form State
   const [inviteName, setInviteName] = useState("");
   const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteRole, setInviteRole] = useState<InvitableRole>("ADMIN");
+  const [inviteRole, setInviteRole] = useState<InvitableRole>("WORKER");
   const [inviteDept, setInviteDept] = useState("Operations");
   const [latestInvite, setLatestInvite] = useState<{
     invitationId: string;
@@ -395,7 +395,7 @@ export function SecurityDashboardClient() {
               className="security-invitation-copy security-invitation-copy-prominent"
             >
               <Copy className="h-4 w-4" />
-              Copy invitation link
+              Copy link
             </button>
           </div>
           <a
@@ -559,7 +559,6 @@ export function SecurityDashboardClient() {
                   }}
                   className="security-invite-input"
                 >
-                  <option value="ADMIN">ADMIN</option>
                   <option value="FINANCE">FINANCE</option>
                   <option value="WORKER">WORKER</option>
                   <option value="SUPER_ADMIN">SUPER_ADMIN</option>
@@ -725,7 +724,6 @@ export function SecurityDashboardClient() {
               {data.employees.map((emp) => {
                 const role = extractRole(emp.user_roles);
                 const isEmployeeRole =
-                  role === "ADMIN" ||
                   role === "FINANCE" ||
                   role === "WORKER";
                 return (
@@ -747,9 +745,7 @@ export function SecurityDashboardClient() {
                         ) : (
                           <span className="text-amber-300">Passkey · pending</span>
                         )
-                      ) : role === "SUPER_ADMIN" ||
-                        role === "ADMIN" ||
-                        role === "HR" ? (
+                      ) : role === "SUPER_ADMIN" ? (
                         emp.mfa_enabled ? (
                           <span className="text-emerald-300">TOTP · enrolled</span>
                         ) : (

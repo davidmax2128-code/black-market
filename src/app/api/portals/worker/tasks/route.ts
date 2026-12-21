@@ -88,6 +88,7 @@ export async function PATCH(request: Request) {
     .select("id")
     .eq("id", task.project_id)
     .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/worker/tasks", 500);
@@ -166,7 +167,7 @@ export async function PATCH(request: Request) {
     const { data: admins, error: adminsError } = await supabase
       .from("user_roles")
       .select("user_id")
-      .in("role", ["ADMIN", "SUPER_ADMIN"]);
+      .in("role", ["SUPER_ADMIN"]);
     if (adminsError) {
       return apiErrorResponse(adminsError, "api/portals/worker/tasks", 500);
     }

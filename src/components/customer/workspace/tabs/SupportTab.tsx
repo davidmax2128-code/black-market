@@ -198,6 +198,17 @@ export function Support({
           </div>
           <ArrowUpRight />
         </a>
+        <a
+          className="customer-support-channel"
+          href="mailto:noreply.blackmarket.support@gmail.com"
+        >
+          <span><Mail /></span>
+          <div>
+            <strong>Gmail support</strong>
+            <p>noreply.blackmarket.support@gmail.com</p>
+          </div>
+          <ArrowUpRight />
+        </a>
         <p className="customer-support-hours">Support hours · 9:00 AM–9:00 PM daily</p>
       </Panel>
 

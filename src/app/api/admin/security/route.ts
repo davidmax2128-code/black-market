@@ -17,7 +17,7 @@ import type { StaffRole } from "@/lib/types/auth";
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
   });
 
@@ -114,7 +114,7 @@ const securityActionSchema = z.discriminatedUnion("action", [
     action: z.literal("invite_employee"),
     email: z.string().email(),
     fullName: z.string().trim().min(2).max(100),
-    assignedRole: z.enum(["ADMIN", "FINANCE", "WORKER", "SUPER_ADMIN"]),
+    assignedRole: z.enum(["FINANCE", "WORKER", "SUPER_ADMIN"]),
     department: z.string().max(80).optional(),
     jobTitle: z.string().max(80).optional(),
     workspaceDomainHint: z.string().max(80).optional(),
@@ -129,7 +129,6 @@ const securityActionSchema = z.discriminatedUnion("action", [
     targetUserId: z.string().uuid(),
     newRole: z.enum([
       "SUPER_ADMIN",
-      "ADMIN",
       "FINANCE",
       "WORKER",
       "CUSTOMER",
@@ -176,11 +175,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Sensitive security & privilege changes require SUPER_ADMIN + AAL2 + recent MFA verification
+  // All staff security actions require an active AAL2 Super Admin session.
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
-    requireRecentMfa: true,
   });
 
   if (!decision.allowed) {
@@ -197,6 +195,20 @@ export async function POST(request: Request) {
       { error: parsed.error.issues[0]?.message ?? "Invalid security action payload." },
       { status: 400 }
     );
+  }
+
+  if (parsed.data.action !== "invite_employee") {
+    const stepUpDecision = await requireApiAuth({
+      portal: "SUPER_ADMIN",
+      requiredPermission: "portal:security",
+      requireRecentMfa: true,
+    });
+    if (!stepUpDecision.allowed) {
+      return NextResponse.json(
+        { error: stepUpDecision.message, code: stepUpDecision.code },
+        { status: stepUpDecision.status }
+      );
+    }
   }
 
   const { context } = decision;
@@ -391,7 +403,7 @@ export async function POST(request: Request) {
       }
       if (
         !targetRole ||
-        !["ADMIN", "FINANCE", "WORKER"].includes(targetRole.role)
+        !["FINANCE", "WORKER"].includes(targetRole.role)
       ) {
         return NextResponse.json(
           { error: "MFA or passkeys can only be reset for staff accounts." },

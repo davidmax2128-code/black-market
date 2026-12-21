@@ -403,7 +403,7 @@ export function ProductPricingClient() {
     <div className="admin-product-pricing">
       <header className="admin-product-header">
         <div>
-          <p className="admin-product-eyebrow">CATALOG · ADMIN</p>
+          <p className="admin-product-eyebrow">CATALOG · SUPER ADMIN</p>
           <h1>Products &amp; pricing</h1>
           <p>Edit catalog names and prices, or add a new product.</p>
         </div>

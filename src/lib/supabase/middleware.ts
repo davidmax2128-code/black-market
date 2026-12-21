@@ -17,7 +17,7 @@ const NEXORA_SESSION_COOKIE = "nexora_sid";
 
 const PORTAL_PREFIXES: Array<{ prefix: string; portal: PortalType }> = [
   { prefix: "/super-admin", portal: "SUPER_ADMIN" },
-  { prefix: "/admin", portal: "ADMIN" },
+  { prefix: "/admin", portal: "SUPER_ADMIN" },
   { prefix: "/finance", portal: "FINANCE" },
   { prefix: "/worker", portal: "WORKER" },
   { prefix: "/customer", portal: "CUSTOMER" },

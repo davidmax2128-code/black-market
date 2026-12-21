@@ -135,7 +135,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
         email: "client@example.com",
         password: "StrongPassword123!",
         fullName: "Legitimate Client",
-        phoneNumber: "+919876543210",
+        phoneNumber: "9876543210",
       }),
     });
     const validRes = await registerPost(validReq);
@@ -225,7 +225,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
     mockState.db.tables.user_roles.push({
       user_id: "cust-new-1",
-      role: "ADMIN",
+      role: "WORKER",
     });
 
     const response = await registerPost(
@@ -246,7 +246,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       mockState.db.tables.user_roles.find(
         (row) => row.user_id === "cust-new-1"
       )?.role
-    ).toBe("ADMIN");
+    ).toBe("WORKER");
     expect(
       mockState.db.tables.customer_profiles.some(
         (row) => row.user_id === "cust-new-1"
@@ -346,7 +346,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       mockState.db as unknown as SupabaseClient,
       {
         user: uninvitedUser,
-        portal: "ADMIN",
+        portal: "WORKER",
         authMethod: "GOOGLE_OAUTH",
         aal: "aal1",
         hasVerifiedTotpFactor: false,
@@ -546,16 +546,16 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     }
   });
 
-  it("rejects Super Admin authentication through the Admin login", async () => {
+  it("denies customer accounts without an invitation from the consolidated Super Admin portal", async () => {
     const adminClient = mockState.db as unknown as SupabaseClient;
     await adminClient.from("user_roles").insert({
-      user_id: "sa-admin-login",
-      role: "SUPER_ADMIN",
+      user_id: "legacy-admin",
+      role: "CUSTOMER",
     });
 
     const outcome = await resolvePostAuthFlow(adminClient, {
-      user: makeGoogleUser("sa-admin-login", SUPER_ADMIN_EMAIL),
-      portal: "ADMIN",
+      user: makeGoogleUser("legacy-admin", SUPER_ADMIN_EMAIL),
+      portal: "SUPER_ADMIN",
       authMethod: "GOOGLE_OAUTH",
       aal: "aal1",
       hasVerifiedTotpFactor: false,
@@ -565,8 +565,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
 
     expect(outcome.allowed).toBe(false);
     if (!outcome.allowed) {
-      expect(outcome.code).toBe("SUPER_ADMIN_LOGIN_REQUIRED");
-      expect(outcome.redirectTo).toBe("/super-admin/login?reason=super_admin_login_required");
+      expect(outcome.code).toBe("STAFF_INVITE_REQUIRED");
     }
   });
 
@@ -578,7 +577,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     });
 
     const decision = evaluateAuthorization(unauthorizedSuperAdmin, {
-      portal: "ADMIN",
+      portal: "SUPER_ADMIN",
     });
 
     expect(decision.allowed).toBe(false);
@@ -626,6 +625,23 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     if (!workerAccess.allowed) {
       expect(workerAccess.code).toBe("FORBIDDEN_PORTAL");
     }
+
+    vi.stubEnv("SUPER_ADMIN_EMAIL", SUPER_ADMIN_EMAIL);
+    vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "test-service-role-key");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://mock.supabase.co");
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "mock-anon-key");
+    const superAdminFinanceAccess = evaluateAuthorization(
+      buildAuthContext({
+        email: SUPER_ADMIN_EMAIL,
+        role: "SUPER_ADMIN",
+        aal: "aal2",
+      }),
+      {
+        portal: "FINANCE",
+        requiredPermission: "portal:finance",
+      }
+    );
+    expect(superAdminFinanceAccess.allowed).toBe(true);
   });
 
   it("rejects staff invitations with blank or whitespace-only employee names", async () => {
@@ -844,7 +860,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     const res = await callbackGet(req);
     expect(res.status).toBe(307);
     const redirectUrl = new URL(res.headers.get("location")!);
-    expect(redirectUrl.pathname).toBe("/admin/login");
+    expect(redirectUrl.pathname).toBe("/customer/login");
     expect(redirectUrl.searchParams.get("reason")).toBe("oauth_denied");
   });
 
@@ -940,6 +956,70 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     expect(expiredCheck.ok).toBe(false);
     if (!expiredCheck.ok) {
       expect(expiredCheck.code).toBe("INVITATION_EXPIRED");
+    }
+  });
+
+  it("reports a retryable failure when invite redemption fails but remains pending", async () => {
+    const adminClient = mockState.db as unknown as SupabaseClient;
+    const created = await createStaffInvitation(adminClient, {
+      actorId: "sa-1",
+      actorRole: "SUPER_ADMIN",
+      email: "worker.retry@nexoradigital.studio",
+      fullName: "Worker Retry",
+      assignedRole: "WORKER",
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const originalFrom = mockState.db.from.bind(mockState.db);
+    const fromSpy = vi
+      .spyOn(mockState.db, "from")
+      .mockImplementation((table) => {
+        const query = originalFrom(table);
+        if (table !== "staff_invitations") return query;
+
+        const originalUpdate = query.update.bind(query);
+        const originalMaybeSingle = query.maybeSingle.bind(query);
+        let updateStarted = false;
+        query.update = (payload) => {
+          updateStarted = true;
+          return originalUpdate(payload);
+        };
+        query.maybeSingle = async () => {
+          if (updateStarted) {
+            updateStarted = false;
+            return { data: null, error: { message: "simulated write failure" } };
+          }
+          return originalMaybeSingle();
+        };
+        return query;
+      });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    try {
+      const redemption = await redeemStaffInvitation(adminClient, {
+        rawToken: new URL(created.inviteUrl).searchParams.get("token")!,
+        userId: "worker-retry",
+        authenticatedEmail: "worker.retry@nexoradigital.studio",
+        emailVerified: true,
+      });
+
+      expect(redemption).toMatchObject({
+        ok: false,
+        code: "INVITATION_REDEMPTION_FAILED",
+      });
+      expect(
+        mockState.db.tables.staff_invitations.find(
+          (invitation) => invitation.id === created.invitationId
+        )?.status
+      ).toBe("PENDING");
+      expect(errorSpy).toHaveBeenCalledWith(
+        "Staff invitation redemption did not complete.",
+        expect.objectContaining({ error: "simulated write failure" })
+      );
+    } finally {
+      fromSpy.mockRestore();
+      errorSpy.mockRestore();
     }
   });
 

@@ -19,6 +19,7 @@ export default async function CustomerProjectPage({
     .select("id")
     .eq("id", projectId)
     .eq("customer_id", context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (error) throw new Error(`Could not load customer project: ${error.message}`);
   if (!project) notFound();

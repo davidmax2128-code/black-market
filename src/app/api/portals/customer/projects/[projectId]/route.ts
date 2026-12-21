@@ -29,6 +29,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .select("id, order_id, title, service_name, project_category, customer_visible_progress, customer_visible_status, status, deadline, created_at, updated_at")
     .eq("id", projectId)
     .eq("customer_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]", 500);
@@ -129,6 +130,7 @@ export async function POST(request: Request, { params }: RouteContext) {
     .select("id, title, assigned_worker_id")
     .eq("id", projectId)
     .eq("customer_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]", 500);

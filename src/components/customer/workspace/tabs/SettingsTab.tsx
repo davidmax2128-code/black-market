@@ -88,8 +88,8 @@ export function SettingsPanel({
 
       <Panel title="Delete account" className="customer-delete-panel">
         <p>
-          If your wallet has a balance, a refund request is created automatically.
-          Your account is deleted only after the administrator completes the refund.
+          New payments are made directly for each order. Any outstanding refund
+          must be settled before the administrator can complete an account deletion.
         </p>
         <form
           ref={deletionFormRef}
@@ -126,7 +126,7 @@ export function SettingsPanel({
             autoComplete="off"
           />
         </label>
-        <div className="customer-topup-actions">
+        <div className="customer-delete-actions">
           <button
             type="button"
             className="customer-secondary-button"

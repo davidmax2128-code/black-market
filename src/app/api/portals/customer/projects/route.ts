@@ -30,6 +30,7 @@ export async function GET(request: Request) {
     .from("worker_projects")
     .select("id, order_id, title, service_name, project_category, customer_visible_progress, customer_visible_status, status, deadline, created_at, updated_at")
     .eq("customer_id", decision.context.userId)
+    .is("archived_at", null)
     .order("created_at", { ascending: false });
   if (parsedProjectId?.success) {
     projectQuery = projectQuery.eq("id", parsedProjectId.data);

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search } from "lucide-react";
+import { Download, Search, UserRoundX } from "lucide-react";
 import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 interface CustomerRecord {
@@ -43,6 +43,7 @@ export function CustomerDirectoryClient() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -126,6 +127,35 @@ export function CustomerDirectoryClient() {
       setError(cause instanceof Error ? cause.message : "Could not export customer records.");
     } finally {
       setExporting(false);
+    }
+  }
+
+  async function removeCustomer(customer: CustomerRecord) {
+    const name = customer.full_name || customer.email;
+    if (!window.confirm(
+      `Delete ${name} from the active customer directory and revoke portal access? Active projects will be archived from customer and worker portals, while invoices, payments, orders, and project history are retained.`
+    )) {
+      return;
+    }
+
+    setDeletingId(customer.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/customers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId: customer.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not remove customer.");
+      setCustomers((current) => current.filter((item) => item.id !== customer.id));
+      setExpandedId((current) => current === customer.id ? null : current);
+      setNotice(`${name} was deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove customer.");
+    } finally {
+      setDeletingId(null);
     }
   }
 
@@ -250,6 +280,17 @@ export function CustomerDirectoryClient() {
                   </section>
                 </div>
               )}
+              <div className="flex justify-end border-t border-white/5 px-4 py-3 sm:px-5">
+                <button
+                  type="button"
+                  disabled={deletingId === customer.id}
+                  onClick={() => void removeCustomer(customer)}
+                  className="inline-flex items-center gap-2 rounded-lg border border-rose-300/20 px-3 py-2 text-xs font-semibold text-rose-200 hover:bg-rose-300/10 disabled:opacity-50"
+                >
+                  <UserRoundX className="h-4 w-4" aria-hidden="true" />
+                  {deletingId === customer.id ? "Deleting…" : "Delete customer"}
+                </button>
+              </div>
             </article>
           );
         })}

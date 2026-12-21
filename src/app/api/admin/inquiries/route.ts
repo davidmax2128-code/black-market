@@ -22,7 +22,7 @@ const INQUIRY_FIELDS =
 
 async function authorizeSuperAdmin(requireRecentMfa = false) {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
     requireRecentMfa,
   });

@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   requireApiAuth: vi.fn(),
+  isFilter: vi.fn(),
 }));
 
 vi.mock("@/lib/auth/guards", () => ({
@@ -27,6 +28,10 @@ describe("customer project list", () => {
       const builder = {
         select: vi.fn(() => builder),
         eq: vi.fn(() => builder),
+        is: (column: string, value: unknown) => {
+          mocks.isFilter(column, value);
+          return builder;
+        },
         order: vi.fn(() => builder),
         in: vi.fn(() => builder),
         then: (
@@ -72,6 +77,7 @@ describe("customer project list", () => {
       messages: [],
       completion: null,
     });
+    expect(mocks.isFilter).toHaveBeenCalledWith("archived_at", null);
     expect(mocks.from).toHaveBeenCalledTimes(6);
   });
 

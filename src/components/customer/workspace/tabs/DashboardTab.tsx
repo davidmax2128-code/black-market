@@ -13,7 +13,6 @@ import {
   ShieldCheck,
   ShoppingBag,
   Sparkles,
-  WalletCards,
 } from "lucide-react";
 import { CustomerPortalScene } from "@/components/customer/CustomerPortalScene";
 import { MOTION_TOKENS } from "@/lib/motion";
@@ -49,20 +48,6 @@ export function Dashboard({
 
   return (
     <div className="customer-dashboard">
-      <section className="customer-dashboard-wallet-card" aria-label="Wallet balance">
-        <div>
-          <p className="customer-eyebrow">Primary balance</p>
-          <h2>Wallet balance</h2>
-          <strong>{money(Number(data.wallet.balance_cents ?? 0))}</strong>
-          <p>Available for your next order.</p>
-        </div>
-        <button type="button" onClick={() => onOpenTab("wallet")}>
-          <WalletCards aria-hidden="true" />
-          Manage wallet
-          <ArrowRight aria-hidden="true" />
-        </button>
-      </section>
-
       <section className="customer-dashboard-stats" aria-label="Active work">
         <DashboardStat label="Total orders" value={metrics.totalOrders} />
         <DashboardStat label="Active orders" value={metrics.activeOrders} />

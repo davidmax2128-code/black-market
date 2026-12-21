@@ -8,14 +8,7 @@ export interface FinanceLedgerTransaction {
   created_at: string;
 }
 
-export interface CompletedWalletPayment {
-  amount_cents: number;
-}
-
-export function calculateFinanceDashboard(
-  transactions: FinanceLedgerTransaction[],
-  walletPayments: CompletedWalletPayment[]
-) {
+export function calculateFinanceDashboard(transactions: FinanceLedgerTransaction[]) {
   const sum = (
     type: FinanceLedgerTransaction["transaction_type"],
     status: FinanceLedgerTransaction["status"]
@@ -35,11 +28,6 @@ export function calculateFinanceDashboard(
     pendingApprovalCents: transactions
       .filter((transaction) => transaction.status === "PENDING_APPROVAL")
       .reduce((total, transaction) => total + transaction.amount_cents, 0),
-    completedWalletPaymentsCents: walletPayments.reduce(
-      (total, payment) => total + payment.amount_cents,
-      0
-    ),
-    completedWalletPaymentCount: walletPayments.length,
     recentTransactions: transactions.slice(0, 20),
   };
 }

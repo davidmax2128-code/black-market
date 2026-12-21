@@ -131,7 +131,7 @@ describe("staff public inquiry portals", () => {
 
     expect(response.status).toBe(200);
     expect(requireApiAuthMock).toHaveBeenCalledWith(
-      expect.objectContaining({ portal: "ADMIN", requiredPermission: "portal:security", requireRecentMfa: true })
+      expect.objectContaining({ portal: "SUPER_ADMIN", requiredPermission: "portal:security", requireRecentMfa: true })
     );
     expect(rpcMock).toHaveBeenCalledWith("update_public_contact_inquiry", {
       p_actor_id: "super-admin-id",
@@ -148,7 +148,7 @@ describe("staff public inquiry portals", () => {
     expect(response.status).toBe(200);
     expect(payload.inquiries[0]?.email).toBe("alex@example.com");
     expect(requireApiAuthMock).toHaveBeenCalledWith({
-      portal: "ADMIN",
+      portal: "SUPER_ADMIN",
       requiredPermission: "portal:security",
       requireRecentMfa: false,
     });

@@ -18,7 +18,8 @@ export async function GET() {
   const { data: projects, error: projectsError } = await supabase
     .from("worker_projects")
     .select("id, title")
-    .eq("assigned_worker_id", decision.context.userId);
+    .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null);
   if (projectsError) {
     return apiErrorResponse(projectsError, "api/portals/worker/activity", 500);
   }

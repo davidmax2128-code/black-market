@@ -18,7 +18,7 @@ const replySchema = z.object({
 
 async function authorizeSupportAdmin(requireRecentMfa = false) {
   return requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "enquiries:manage",
     requireRecentMfa,
   });

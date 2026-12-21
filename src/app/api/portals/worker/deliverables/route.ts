@@ -50,16 +50,18 @@ export async function GET() {
       .from("worker_projects")
       .select("id, title, project_tasks(id, title, assigned_worker_id)")
       .eq("assigned_worker_id", decision.context.userId)
+      .is("archived_at", null)
       .eq("project_tasks.assigned_worker_id", decision.context.userId)
       .order("created_at", { ascending: false })
       .returns<WorkerProjectRow[]>(),
     supabase
       .from("worker_deliverables")
       .select(
-        "id, project_id, file_name, summary, review_status, version_number, submitted_at, customer_visible, worker_projects!inner(assigned_worker_id)"
+        "id, project_id, file_name, summary, review_status, version_number, submitted_at, customer_visible, worker_projects!inner(assigned_worker_id, archived_at)"
       )
       .eq("worker_id", decision.context.userId)
       .eq("worker_projects.assigned_worker_id", decision.context.userId)
+      .is("worker_projects.archived_at", null)
       .order("submitted_at", { ascending: false })
       .returns<WorkerDeliverableRow[]>(),
   ]);
@@ -155,6 +157,7 @@ export async function POST(request: Request) {
     .select("id")
     .eq("id", projectId)
     .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/worker/deliverables", 500);

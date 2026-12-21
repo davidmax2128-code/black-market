@@ -133,8 +133,16 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
       path.join(migrationsDir, "026_worker_phone_save_without_sms.sql"),
       "utf8"
     );
+    const sql037 = fs.readFileSync(
+      path.join(migrationsDir, "037_super_admin_self_worker_profile_updates.sql"),
+      "utf8"
+    );
     const sql027 = fs.readFileSync(
       path.join(migrationsDir, "027_public_contact_inquiries.sql"),
+      "utf8"
+    );
+    const sql035 = fs.readFileSync(
+      path.join(migrationsDir, "035_super_admin_only_administration.sql"),
       "utf8"
     );
 
@@ -203,6 +211,10 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(sql013).toContain("AFTER INSERT OR UPDATE OF status ON public.orders");
     expect(sql013).toContain("AFTER INSERT OR UPDATE OF status ON public.invoices");
     expect(sql013).toContain("trg_queue_completed_wallet_payment");
+    expect(sql035).toContain("DELETE FROM public.role_permissions");
+    expect(sql035).toContain("DELETE FROM public.user_roles");
+    expect(sql035).toContain("CREATE TRIGGER trg_reject_legacy_admin_role");
+    expect(sql035).toContain("CREATE TRIGGER trg_reject_legacy_admin_invitation");
     expect(sql013).toContain("public.assign_paid_development_project");
     expect(sql013).toContain("INSERT INTO public.worker_projects");
     expect(sql013).toContain("'New project assigned'");
@@ -279,6 +291,14 @@ describe("MODULE 12 — DATA SECURITY, OPEN REDIRECT, LOG HYGIENE & RLS SCHEMA C
     expect(sql026).toContain("status = 'SUPERSEDED'");
     expect(sql026).toContain("public.is_account_active(p_worker_id)");
     expect(sql026).toContain("REVOKE ALL ON FUNCTION public.reserve_worker_phone_verification");
+
+    expect(sql037).toContain("CREATE OR REPLACE FUNCTION public.save_worker_phone");
+    expect(sql037).toContain("CREATE OR REPLACE FUNCTION public.update_worker_profile_name");
+    expect(sql037).toContain("v_role NOT IN ('WORKER', 'SUPER_ADMIN')");
+    expect(sql037).toContain("public.is_account_active(p_worker_id)");
+    expect(sql037).toContain("v_employee_status <> 'ACTIVE'");
+    expect(sql037).toContain("GRANT EXECUTE ON FUNCTION public.save_worker_phone(UUID, TEXT)");
+    expect(sql037).toContain("TO service_role");
 
     expect(sql027).toContain("ALTER TABLE public.public_contact_inquiries ENABLE ROW LEVEL SECURITY");
     expect(sql027).toContain("ALTER TABLE public.public_contact_inquiry_replies ENABLE ROW LEVEL SECURITY");

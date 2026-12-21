@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { removeDirectoryAccount } from "@/lib/admin/directory-removal";
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
   });
   if (!decision.allowed) {
@@ -171,4 +172,8 @@ export async function GET() {
     { customers },
     { headers: { "Cache-Control": "private, no-store, max-age=0" } }
   );
+}
+
+export async function DELETE(request: Request) {
+  return removeDirectoryAccount(request, "CUSTOMER");
 }

@@ -31,7 +31,6 @@ export interface StaffInvitationRecord {
 }
 
 const ALLOWED_INVITE_ROLES: readonly StaffRole[] = [
-  "ADMIN",
   "FINANCE",
   "WORKER",
   "SUPER_ADMIN",
@@ -375,11 +374,27 @@ export async function redeemStaffInvitation(
     .maybeSingle();
 
   if (redeemError || !redeemedRow) {
-    const { data: latestInvitation } = await adminClient
+    const {
+      data: latestInvitation,
+      error: latestInvitationError,
+    } = await adminClient
       .from("staff_invitations")
       .select("*")
       .eq("id", invitation.id)
       .maybeSingle();
+
+    if (latestInvitationError) {
+      console.error("Could not verify staff invitation redemption status.", {
+        invitationId: invitation.id,
+        error: latestInvitationError.message,
+      });
+      return {
+        ok: false,
+        code: "INVITATION_REDEMPTION_FAILED",
+        error:
+          "We could not confirm the invitation status. Try again, or ask a Super Admin to issue a replacement link.",
+      };
+    }
 
     if (
       latestInvitation?.status === "REDEEMED" &&
@@ -387,10 +402,9 @@ export async function redeemStaffInvitation(
       normalizeEmail(latestInvitation.email) === normalizedAuthEmail
     ) {
       const portal: PortalType =
-        latestInvitation.assigned_role === "SUPER_ADMIN" ||
-        latestInvitation.assigned_role === "ADMIN"
-          ? "ADMIN"
-          : latestInvitation.assigned_role;
+        ROLE_TO_DEFAULT_PORTAL[
+          (latestInvitation as StaffInvitationRecord).assigned_role
+        ];
 
       return {
         ok: true,
@@ -399,10 +413,45 @@ export async function redeemStaffInvitation(
       };
     }
 
+    if (latestInvitation?.status === "REVOKED") {
+      return {
+        ok: false,
+        code: "INVITATION_REVOKED",
+        error: "This invitation has been revoked by an administrator.",
+      };
+    }
+
+    if (
+      latestInvitation?.status === "EXPIRED" ||
+      (latestInvitation?.status === "PENDING" &&
+        new Date(latestInvitation.expires_at).getTime() < Date.now())
+    ) {
+      return {
+        ok: false,
+        code: "INVITATION_EXPIRED",
+        error: "This invitation has expired. Ask an administrator to issue a new one.",
+      };
+    }
+
+    if (latestInvitation?.status === "REDEEMED") {
+      return {
+        ok: false,
+        code: "INVITATION_REUSED",
+        error: "This invitation has already been redeemed by another account.",
+      };
+    }
+
+    console.error("Staff invitation redemption did not complete.", {
+      invitationId: invitation.id,
+      error:
+        redeemError?.message ??
+        "No pending invitation row was updated during redemption.",
+    });
     return {
       ok: false,
-      code: "INVITATION_REUSED",
-      error: "This invitation has already been redeemed or revoked.",
+      code: "INVITATION_REDEMPTION_FAILED",
+      error:
+        "This invitation is still active, but sign-in could not finish. Try again with the invited account. If it keeps failing, ask a Super Admin to issue a replacement link.",
     };
   }
 

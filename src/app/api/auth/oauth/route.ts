@@ -18,7 +18,6 @@ import { getOptionalEnv } from "@/lib/env";
 const oauthSchema = z.object({
   portal: z.enum([
     "SUPER_ADMIN",
-    "ADMIN",
     "FINANCE",
     "WORKER",
     "CUSTOMER",
@@ -111,6 +110,9 @@ export async function POST(request: Request) {
     request.headers.get("x-forwarded-proto") === "https";
 
   const supabase = createServerClient(supabaseUrl, supabaseAnonKey, {
+    auth: {
+      flowType: "pkce",
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -843,7 +843,6 @@
 }
 
 .customer-dashboard,
-.customer-wallet-layout,
 .customer-order-builder,
 .customer-orders-layout,
 .customer-profile-layout,
@@ -1038,6 +1037,46 @@
   }
 }
 
+.customer-payment-receipt {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  background: #101010;
+  padding: clamp(16px, 3vw, 22px);
+}
+
+.customer-payment-receipt dt,
+.customer-payment-receipt dd {
+  margin: 0;
+}
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+
+  .customer-payment-receipt,
+  .customer-payment-receipt * {
+    visibility: visible !important;
+  }
+
+  .customer-payment-receipt {
+    position: absolute !important;
+    inset: 0 auto auto 0 !important;
+    width: 100% !important;
+    border: 1px solid #999 !important;
+    background: #fff !important;
+    color: #111 !important;
+  }
+
+  .customer-payment-receipt :is(h3, p, dd) {
+    color: #111 !important;
+  }
+
+  .customer-payment-receipt button {
+    display: none !important;
+  }
+}
+
 .customer-panel {
   border: 1px solid #292929;
   border-radius: 22px;
@@ -1210,137 +1249,6 @@
 .customer-ambient-label strong {
   color: #ffffff;
   font-size: 11px;
-}
-
-.customer-wallet-layout {
-  grid-template-columns: 0.85fr 1.15fr;
-}
-
-.customer-wallet-hero {
-  position: relative;
-  grid-row: span 2;
-  overflow: hidden;
-  transform: perspective(1100px) rotateX(var(--wallet-rotate-x, 0deg)) rotateY(var(--wallet-rotate-y, 0deg));
-  transform-style: preserve-3d;
-  transition: transform 180ms ease, box-shadow 180ms ease;
-  border: 1px solid #343434;
-  border-radius: 24px;
-  background:
-    radial-gradient(circle at 82% 18%, rgba(255, 255, 255, 0.12), transparent 28%),
-    linear-gradient(145deg, #1a1a1a, #090909);
-  padding: 26px;
-  box-shadow: 0 30px 80px rgba(0, 0, 0, 0.38), inset 0 1px rgba(255, 255, 255, 0.06);
-}
-
-.customer-wallet-hero::before {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(
-    circle at var(--wallet-pointer-x, 82%) var(--wallet-pointer-y, 18%),
-    rgba(255, 255, 255, 0.12),
-    transparent 44%
-  );
-  content: "";
-  pointer-events: none;
-}
-
-.customer-wallet-hero::after {
-  content: "";
-  position: absolute;
-  right: -50px;
-  bottom: -90px;
-  width: 260px;
-  height: 260px;
-  border: 1px solid #292929;
-  border-radius: 50%;
-  box-shadow: inset 0 0 70px rgba(255, 255, 255, 0.035);
-}
-
-.customer-wallet-hero-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  color: #bdbdbd;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-
-.customer-wallet-hero-top span {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.customer-wallet-hero > p {
-  margin: 54px 0 8px;
-  color: #777777;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
-}
-
-.customer-wallet-hero > strong {
-  display: block;
-  color: #ffffff;
-  font-size: clamp(36px, 6vw, 68px);
-  letter-spacing: -0.055em;
-}
-
-.customer-wallet-stats {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 10px;
-  margin-top: 70px;
-}
-
-.customer-wallet-stats > span {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 3px 8px;
-  border: 1px solid #292929;
-  border-radius: 14px;
-  background: rgba(5, 5, 5, 0.45);
-  padding: 13px;
-}
-
-.customer-wallet-sparkline {
-  grid-column: 1 / -1;
-  width: 100%;
-  height: 24px;
-  overflow: visible;
-  opacity: 0.8;
-}
-
-.customer-wallet-sparkline polyline {
-  fill: none;
-  stroke: #e6e6e6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-
-.customer-wallet-sparkline.is-debit polyline {
-  stroke: #a7a7a7;
-}
-
-.customer-wallet-stats svg {
-  grid-row: span 2;
-  width: 18px;
-  height: 18px;
-  color: #ffffff;
-}
-
-.customer-wallet-stats small {
-  color: #777777;
-  font-size: 9px;
-  text-transform: uppercase;
-}
-
-.customer-wallet-stats strong {
-  color: #ffffff;
-  font-size: 12px;
 }
 
 .customer-form-grid {
@@ -2565,16 +2473,11 @@
     display: block;
   }
 
-  .customer-wallet-layout,
   .customer-orders-layout,
   .customer-profile-layout,
   .customer-settings-layout,
   .customer-support-layout {
     grid-template-columns: 1fr;
-  }
-
-  .customer-wallet-hero {
-    grid-row: auto;
   }
 
   .customer-order-list {
@@ -2635,10 +2538,6 @@
   .customer-settings-layout,
   .customer-support-layout {
     grid-template-columns: 1fr;
-  }
-
-  .customer-wallet-stats {
-    margin-top: 44px;
   }
 
   .customer-order-selector {
@@ -3556,65 +3455,6 @@
   height: 16px;
 }
 
-.customer-dashboard-wallet-card {
-  display: flex;
-  min-height: 164px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  border: 1px solid rgba(146, 196, 255, 0.3);
-  border-radius: var(--nexora-radius-card);
-  background:
-    radial-gradient(circle at 88% 12%, rgba(52, 126, 238, 0.25), transparent 38%),
-    linear-gradient(125deg, #121c30, #0d111b 70%);
-  padding: clamp(20px, 4vw, 32px);
-}
-
-.customer-dashboard-wallet-card h2 {
-  margin: 3px 0 8px;
-  color: #f8fafc;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.customer-dashboard-wallet-card > div > strong {
-  display: block;
-  color: #ffffff;
-  font-size: clamp(2rem, 6vw, 3.4rem);
-  font-variant-numeric: tabular-nums;
-  font-weight: 750;
-  letter-spacing: -0.045em;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
-}
-
-.customer-dashboard-wallet-card > div > p:last-child {
-  margin: 8px 0 0;
-  color: #c1ccdc;
-  font-size: 12px;
-}
-
-.customer-dashboard-wallet-card > button {
-  display: inline-flex;
-  min-height: 48px;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  border: 1px solid #6c9fe1;
-  border-radius: 12px;
-  background: #1d5ca7;
-  padding: 0 16px;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.customer-dashboard-wallet-card > button svg {
-  width: 16px;
-  height: 16px;
-}
-
 .customer-dashboard-stats {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3993,139 +3833,6 @@
   font-size: 10px;
 }
 
-.customer-topup-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 0.72fr);
-  align-items: start;
-  gap: 20px;
-}
-
-.customer-topup-controls {
-  display: grid;
-  gap: 15px;
-}
-
-.customer-topup-qr-card {
-  position: sticky;
-  top: 100px;
-  display: grid;
-  min-height: 270px;
-  justify-items: center;
-  gap: 12px;
-  border: 1px solid #333333;
-  border-radius: 16px;
-  background:
-    radial-gradient(circle at 50% 0, rgba(255, 255, 255, 0.055), transparent 55%),
-    #090909;
-  padding: 18px;
-  text-align: center;
-}
-
-.customer-topup-qr-card > p:first-child {
-  margin: 0;
-  color: #dddddd;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.customer-topup-qr-card img {
-  width: 190px;
-  height: 190px;
-  border-radius: 8px;
-  background: #ffffff;
-  padding: 8px;
-}
-
-.customer-topup-qr-card > span {
-  max-width: 240px;
-  color: #888888;
-  font-size: 10px;
-  line-height: 1.55;
-}
-
-.customer-receipt-dropzone {
-  position: relative;
-  border: 1px dashed #555555;
-  border-radius: 12px;
-  background: #0c0c0c;
-  padding: 14px;
-  transition:
-    border-color var(--nexora-motion-fast) var(--nexora-ease-standard),
-    background-color var(--nexora-motion-fast) var(--nexora-ease-standard);
-}
-
-.customer-receipt-dropzone[data-dragging="true"],
-.customer-receipt-dropzone.has-file {
-  border-color: #aaaaaa;
-  background: #141414;
-}
-
-.customer-receipt-dropzone input[type="file"] {
-  width: 100%;
-  color: #bdbdbd;
-}
-
-.customer-receipt-dropzone img {
-  width: 128px;
-  height: 128px;
-  border: 1px solid #333333;
-  border-radius: 10px;
-  object-fit: cover;
-}
-
-.customer-topup-review {
-  display: grid;
-  gap: 14px;
-  border: 1px solid #333333;
-  border-radius: 12px;
-  background: #0b0b0b;
-  padding: 16px;
-}
-
-.customer-topup-review > p {
-  margin: 0;
-  color: #ffffff;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.customer-topup-review dl {
-  display: grid;
-  gap: 9px;
-  margin: 0;
-}
-
-.customer-topup-review dl > div {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  border-bottom: 1px solid #242424;
-  padding-bottom: 8px;
-}
-
-.customer-topup-review dt,
-.customer-topup-review dd {
-  margin: 0;
-  color: #999999;
-  font-size: 10px;
-}
-
-.customer-topup-review dd {
-  overflow-wrap: anywhere;
-  color: #eeeeee;
-  text-align: right;
-}
-
-.customer-topup-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.customer-topup-actions > button {
-  flex: 1 1 150px;
-}
-
 .customer-confirmation-copy {
   margin: 0 0 14px;
   color: #a0a0a0;
@@ -4141,6 +3848,16 @@
   padding: 10px 12px;
   color: #ffffff;
   font-size: 11px;
+}
+
+.customer-delete-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.customer-delete-actions > button {
+  flex: 1 1 150px;
 }
 
 .customer-expressive-rating {
@@ -4635,27 +4352,8 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
-  .customer-dashboard-wallet-card {
-    align-items: stretch;
-    flex-direction: column;
-    gap: 16px;
-  }
-
-  .customer-dashboard-wallet-card > button {
-    width: 100%;
-  }
-
-  .customer-topup-layout {
-    grid-template-columns: 1fr;
-  }
-
   .customer-order-filters {
     grid-template-columns: 1fr;
-  }
-
-  .customer-topup-qr-card {
-    position: static;
-    grid-row: 1;
   }
 
   .customer-command-trigger {
@@ -4838,39 +4536,6 @@ html[data-motion-mode="off"] *::after {
 
 .customer-amount-input input[type="number"] {
   appearance: textfield;
-}
-
-.customer-quick-amounts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
-}
-
-.customer-quick-amounts button {
-  min-height: 40px;
-  border: 1px solid #343434;
-  border-radius: 999px;
-  background: #111111;
-  padding: 0 14px;
-  color: #e5e5e5;
-  font-size: 12px;
-}
-
-.customer-quick-amounts button[aria-pressed="true"] {
-  border-color: #ffffff;
-  background: #ffffff;
-  color: #050505;
-}
-
-.customer-topup-unavailable {
-  border: 1px solid #343434;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.04);
-  padding: 12px;
-  color: #d4d4d4;
-  font-size: 12px;
-  line-height: 1.6;
 }
 
 .customer-order-search {

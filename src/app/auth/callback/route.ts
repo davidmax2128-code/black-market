@@ -17,7 +17,6 @@ import type { PortalType } from "@/lib/types/auth";
 
 const VALID_PORTALS: readonly PortalType[] = [
   "SUPER_ADMIN",
-  "ADMIN",
   "FINANCE",
   "WORKER",
   "CUSTOMER",

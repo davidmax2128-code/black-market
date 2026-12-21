@@ -33,6 +33,3 @@ next-env.d.ts
 .vercel
 .env*
 /supabase/.temp/
-/.open-next/
-/.wrangler/
-.dev.vars

@@ -17,17 +17,29 @@ never treated as verified.
 
 ## Workflow
 
-Paid development orders enter the Admin project queue only after the order,
-invoice, and wallet payment records all indicate successful payment. An
-authorized Admin assigns the order to an active worker. The assignment creates
-the project, requirements, initial milestones, assignment history, and
+Development orders enter the available-work pool only after the order and
+invoice are paid and payment evidence is verified. Free orders require no
+payment evidence. An active worker can claim an available order; the claim is
+atomic, so only one worker can receive each project. Claiming creates the
+project, requirements, initial milestones, assignment history, and
 notifications in the existing database.
 
-Workers can view only projects assigned to their authenticated account. Tasks
-are assigned by Admins; workers can update task status, submit project updates
-for review, communicate on the project, and upload deliverables. Project
-progress is computed from weighted completed tasks, not a worker-entered
-percentage. It remains capped at 95% until an Admin completes the project.
+Workers can view available verified project briefs and only see full project
+details after claiming the work. Tasks are assigned by Admins; workers can
+update task status, submit project updates for review, communicate on the
+project, and upload deliverables. Project progress is computed from weighted
+completed tasks, not a worker-entered percentage. It remains capped at 95%
+until an Admin completes the project.
+The deliverables uploader accepts individual files or folders packaged as a
+single ZIP (including nested folders); the folder and resulting ZIP must each
+be 100 MB or smaller. Folder archives follow the same Super Admin review and
+customer-visibility rules as other deliverables.
+Super Admins cannot claim work for themselves, but they can assign an available
+order to an active Worker from the Worker portal. Only active Worker accounts
+can claim work directly. A Super Admin may update their own contact details
+when their employee profile is active.
+For worker-claimed projects, a Super Admin records the agreed compensation
+separately before completion; claiming work does not establish a payment amount.
 
 The Worker dashboard uses current assignment, task, deliverable, completion,
 message, notification, and activity records. It highlights deadlines and

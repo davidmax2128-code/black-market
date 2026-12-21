@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bell, CheckCheck, Loader2 } from "lucide-react";
+import { Bell, CheckCheck, Loader2, Trash2 } from "lucide-react";
 import { date, text } from "../workspace-model";
 import type { RecordValue, WorkspaceData } from "../workspace-model";
 import { EmptyState, Panel } from "../shared";
@@ -27,6 +27,7 @@ export function Notifications({
   const [projectNotifications, setProjectNotifications] = useState<ProjectNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [deletingProjectNotificationId, setDeletingProjectNotificationId] = useState<string | null>(null);
 
   const loadProjectNotifications = useCallback(async () => {
     const response = await fetch("/api/portals/customer/notifications", {
@@ -84,6 +85,33 @@ export function Notifications({
     }
   }
 
+  async function deleteProjectNotification(notificationId: string) {
+    setError(null);
+    setDeletingProjectNotificationId(notificationId);
+    try {
+      const response = await fetch("/api/portals/customer/notifications", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationId }),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Could not delete the notification.");
+      }
+      setProjectNotifications((current) =>
+        current.filter((notification) => notification.id !== notificationId)
+      );
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not delete the notification."
+      );
+    } finally {
+      setDeletingProjectNotificationId(null);
+    }
+  }
+
   const unreadWorkspaceCount = data.notifications.filter(
     (notification) => !notification.is_read
   ).length;
@@ -130,23 +158,39 @@ export function Notifications({
                       {date(notification.created_at, true)}
                     </small>
                   </div>
-                  {notification.is_read ? (
-                    <span className="text-xs text-zinc-500">Read</span>
-                  ) : (
+                  <div className="flex shrink-0 items-center gap-2">
+                    {notification.is_read ? (
+                      <span className="text-xs text-zinc-500">Read</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="customer-secondary-button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction({
+                            action: "notification-read",
+                            notificationId: notification.id,
+                          })
+                        }
+                      >
+                        Mark read
+                      </button>
+                    )}
                     <button
                       type="button"
+                      aria-label={`Delete notification: ${text(notification.title)}`}
                       className="customer-secondary-button"
                       disabled={busy}
                       onClick={() =>
                         void runAction({
-                          action: "notification-read",
+                          action: "notification-delete",
                           notificationId: notification.id,
                         })
                       }
                     >
-                      Mark read
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  )}
+                  </div>
                 </div>
               </article>
             ))}
@@ -185,17 +229,33 @@ export function Notifications({
                       {date(notification.created_at, true)}
                     </small>
                   </div>
-                  {!notification.read_at ? (
+                  <div className="flex shrink-0 items-center gap-2">
+                    {!notification.read_at ? (
+                      <button
+                        type="button"
+                        className="customer-secondary-button"
+                        disabled={Boolean(deletingProjectNotificationId)}
+                        onClick={() => void markProjectRead(notification.id)}
+                      >
+                        Mark read
+                      </button>
+                    ) : (
+                      <span className="text-xs text-zinc-500">Read</span>
+                    )}
                     <button
                       type="button"
+                      aria-label={`Delete notification: ${notification.title}`}
                       className="customer-secondary-button"
-                      onClick={() => void markProjectRead(notification.id)}
+                      disabled={Boolean(deletingProjectNotificationId)}
+                      onClick={() => void deleteProjectNotification(notification.id)}
                     >
-                      Mark read
+                      {deletingProjectNotificationId === notification.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                      )}
                     </button>
-                  ) : (
-                    <span className="text-xs text-zinc-500">Read</span>
-                  )}
+                  </div>
                 </div>
               </article>
             ))}

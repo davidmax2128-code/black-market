@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Upload } from "lucide-react";
 import { Skeleton } from "@/components/ui";
+import { archiveFolderAsZip } from "@/lib/projects/folder-archive";
 
 interface ProjectOption {
   id: string;
@@ -26,12 +27,15 @@ export function WorkerDeliverablesClient() {
   const [projectId, setProjectId] = useState("");
   const [taskId, setTaskId] = useState("");
   const [file, setFile] = useState<File | null>(null);
+  const [fileInputKey, setFileInputKey] = useState(0);
   const [summary, setSummary] = useState("");
   const [busy, setBusy] = useState(false);
+  const [archivingFolder, setArchivingFolder] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const folderInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
     const response = await fetch("/api/portals/worker/deliverables", { signal });
@@ -132,6 +136,7 @@ export function WorkerDeliverablesClient() {
       setNotice("File submitted for Admin review. Customer access stays disabled until approval.");
       setUploadProgress(100);
       setFile(null);
+      setFileInputKey((current) => current + 1);
       setSummary("");
       setTaskId("");
       await load();
@@ -194,13 +199,71 @@ export function WorkerDeliverablesClient() {
         <label className="block text-xs text-white/70">
           File (source code, EXE, ZIP, PDF, Office, image, or supported video; up to 100 MB)
           <input
+            key={fileInputKey}
             type="file"
-            required
+            disabled={busy || archivingFolder}
             accept=".html,.htm,.css,.js,.mjs,.py,.c,.h,.cpp,.hpp,.zip,.exe,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.jpg,.jpeg,.png,.webp,.mp4,.webm"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null);
+              setError(null);
+              setNotice(null);
+            }}
             className="mt-2 block w-full text-sm text-white file:mr-3 file:rounded-lg file:border-0 file:bg-cyan-300 file:px-3 file:py-2 file:font-semibold file:text-slate-950"
           />
         </label>
+        <div>
+          <input
+            ref={(element) => {
+              folderInputRef.current = element;
+              element?.setAttribute("webkitdirectory", "");
+            }}
+            type="file"
+            multiple
+            aria-label="Choose a folder to upload as a ZIP file"
+            className="sr-only"
+            onChange={async (event) => {
+              const input = event.currentTarget;
+              const files = Array.from(input.files ?? []);
+              if (!files.length) return;
+              setArchivingFolder(true);
+              setFile(null);
+              setError(null);
+              setNotice(null);
+              try {
+                const archive = await archiveFolderAsZip(files);
+                setFile(archive);
+                setNotice(
+                  `Folder ready as ${archive.name}; its directory structure is preserved.`
+                );
+              } catch (cause) {
+                setError(
+                  cause instanceof Error
+                    ? cause.message
+                    : "Could not package the selected folder."
+                );
+              } finally {
+                setArchivingFolder(false);
+                input.value = "";
+              }
+            }}
+          />
+          <button
+            type="button"
+            disabled={busy || archivingFolder}
+            onClick={() => folderInputRef.current?.click()}
+            className="rounded-lg border border-white/15 px-3 py-2 text-sm text-white hover:bg-white/5 disabled:opacity-50"
+          >
+            {archivingFolder ? "Packaging folder…" : "Choose folder (ZIP)"}
+          </button>
+          <p className="mt-2 text-xs text-white/45">
+            Folder contents are packaged into one ZIP, preserving subfolders. The folder and ZIP must each be 100 MB or smaller.
+          </p>
+        </div>
+        {file && (
+          <p className="text-xs text-white/60" role="status">
+            Ready to upload: {file.name} · {(file.size / (1024 * 1024)).toFixed(1)} MB
+          </p>
+        )}
         <label className="block text-xs text-white/70">
           Summary
           <textarea
@@ -241,7 +304,7 @@ export function WorkerDeliverablesClient() {
         {notice && <p className="text-sm text-emerald-300" role="status">{notice}</p>}
         <button
           type="submit"
-          disabled={busy || loading || !projects.length}
+          disabled={busy || archivingFolder || loading || !projects.length}
           className="inline-flex items-center gap-2 rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
         >
           <Upload className="h-4 w-4" /> {busy ? "Uploading…" : "Upload for review"}

@@ -1,6 +1,5 @@
 export const customerWorkspaceTabs = [
   "dashboard",
-  "wallet",
   "new-order",
   "orders",
   "projects",
@@ -18,6 +17,13 @@ export function isCustomerWorkspaceTab(
   value: string | undefined
 ): value is CustomerWorkspaceTab {
   return customerWorkspaceTabs.some((tab) => tab === value);
+}
+
+export function resolveCustomerWorkspaceTab(
+  value: string | undefined
+): CustomerWorkspaceTab {
+  if (value === "wallet") return "new-order";
+  return isCustomerWorkspaceTab(value) ? value : "dashboard";
 }
 
 export function getCustomerTabNavigationHref(

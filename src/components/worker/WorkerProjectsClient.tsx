@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
 interface WorkerTask {
@@ -32,7 +32,25 @@ interface WorkerProject {
   milestones: WorkerMilestone[];
 }
 
-function parseProjects(payload: unknown): WorkerProject[] {
+interface AvailableWorkerProject {
+  order_id: string;
+  title: string;
+  service_name: string;
+  amount_cents: number;
+  customer_requirements: string;
+  payment_verified_at: string;
+}
+
+interface AvailableWorker {
+  id: string;
+  full_name: string;
+  employee_code: string;
+}
+
+function parseProjects(payload: unknown): {
+  projects: WorkerProject[];
+  availableProjects: AvailableWorkerProject[];
+} {
   if (
     !payload ||
     typeof payload !== "object" ||
@@ -40,52 +58,161 @@ function parseProjects(payload: unknown): WorkerProject[] {
   ) {
     throw new Error("The project list response was invalid.");
   }
-  return (payload as { projects: WorkerProject[] }).projects;
+  const availableProjects = (payload as { availableProjects?: unknown })
+    .availableProjects;
+  if (availableProjects !== undefined && !Array.isArray(availableProjects)) {
+    throw new Error("The available project list response was invalid.");
+  }
+  return {
+    projects: (payload as { projects: WorkerProject[] }).projects,
+    availableProjects:
+      (availableProjects as AvailableWorkerProject[] | undefined) ?? [],
+  };
 }
 
-export function WorkerProjectsClient() {
+export function WorkerProjectsClient({
+  canClaim,
+  canAssign,
+}: {
+  canClaim: boolean;
+  canAssign: boolean;
+}) {
   const [projects, setProjects] = useState<WorkerProject[]>([]);
+  const [availableProjects, setAvailableProjects] = useState<
+    AvailableWorkerProject[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [workers, setWorkers] = useState<AvailableWorker[]>([]);
+  const [selectedWorkers, setSelectedWorkers] = useState<Record<string, string>>({});
+  const [workersLoading, setWorkersLoading] = useState(false);
+  const [workersError, setWorkersError] = useState<string | null>(null);
+  const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+
+  const loadProjects = useCallback(async () => {
+    try {
+      const response = await fetch("/api/portals/worker/projects");
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : "Unable to load projects.";
+        throw new Error(message);
+      }
+      const result = parseProjects(payload);
+      setProjects(result.projects);
+      setAvailableProjects(result.availableProjects);
+      setLoadingError(null);
+    } catch (error) {
+      setLoadingError(
+        error instanceof Error ? error.message : "Unable to load projects."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
+    void loadProjects();
+  }, [loadProjects]);
+
+  useEffect(() => {
+    if (!canAssign) return;
     let active = true;
-    async function loadProjects() {
-      try {
-        const response = await fetch("/api/portals/worker/projects");
-        const payload: unknown = await response.json();
+    setWorkersLoading(true);
+    fetch("/api/admin/projects/assign", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = (await response.json()) as {
+          workers?: AvailableWorker[];
+          error?: string;
+        };
         if (!response.ok) {
-          const message =
-            payload &&
-            typeof payload === "object" &&
-            "error" in payload &&
-            typeof payload.error === "string"
-              ? payload.error
-              : "Unable to load assigned projects.";
-          throw new Error(message);
+          throw new Error(payload.error ?? "Could not load active Workers.");
         }
-        const assignedProjects = parseProjects(payload);
-        if (active) setProjects(assignedProjects);
-      } catch (error) {
+        if (!Array.isArray(payload.workers)) {
+          throw new Error("The active Worker list response was invalid.");
+        }
         if (active) {
-          setLoadingError(
-            error instanceof Error ? error.message : "Unable to load assigned projects."
+          setWorkers(payload.workers);
+          setWorkersError(null);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setWorkersError(
+            error instanceof Error ? error.message : "Could not load active Workers."
           );
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void loadProjects();
+      })
+      .finally(() => {
+        if (active) setWorkersLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAssign]);
+
+  async function processAvailableWork(
+    orderId: string,
+    endpoint: string,
+    body: Record<string, string>,
+    notice: string
+  ) {
+    setProcessingOrderId(orderId);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to process this work.");
+      }
+      setActionNotice(notice);
+      await loadProjects();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Unable to process this work."
+      );
+      await loadProjects();
+    } finally {
+      setProcessingOrderId(null);
+    }
+  }
+
+  async function claimProject(orderId: string) {
+    await processAvailableWork(
+      orderId,
+      "/api/portals/worker/projects/claim",
+      { orderId },
+      "Work claimed and assigned to you."
+    );
+  }
+
+  async function assignProject(orderId: string) {
+    const workerId = selectedWorkers[orderId];
+    if (!workerId) return;
+    await processAvailableWork(
+      orderId,
+      "/api/admin/projects/assign",
+      { orderId, workerId },
+      "Work assigned to the selected Worker."
+    );
+  }
 
   if (loading) {
     return (
       <section className="nexora-card rounded-2xl p-6 text-sm text-[#F8FAFC]/70" aria-live="polite">
-        Loading your assigned projects…
+        Loading your work…
       </section>
     );
   }
@@ -97,16 +224,109 @@ export function WorkerProjectsClient() {
       </section>
     );
   }
-  if (!projects.length) {
-    return (
-      <section className="nexora-card rounded-2xl p-6 text-sm text-[#F8FAFC]/70">
-        No projects have been assigned to you yet.
-      </section>
-    );
-  }
-
   return (
     <section className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#F8FAFC]">
+          {canClaim ? "Claim work" : "Available work"}
+        </h2>
+        <p className="mt-1 text-sm text-[#F8FAFC]/60">
+          {canClaim
+            ? "Claim verified development work to assign it to yourself."
+            : canAssign
+              ? "Assign verified development work to an active Worker."
+              : "Available work is shown for oversight."}
+        </p>
+      </div>
+      {(actionError || workersError) && (
+        <p className="rounded-xl border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200" role="alert">
+          {actionError ?? workersError}
+        </p>
+      )}
+      {actionNotice && (
+        <p className="rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-3 text-sm text-emerald-100" role="status">
+          {actionNotice}
+        </p>
+      )}
+      {availableProjects.length ? (
+        <div className="grid gap-4">
+          {availableProjects.map((project) => (
+            <article key={project.order_id} className="nexora-card rounded-2xl p-5 sm:p-6">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
+                {project.service_name} · {project.amount_cents === 0 ? "No payment required" : "Payment verified"}
+              </p>
+              <h3 className="mt-1 font-bold text-[#F8FAFC]">{project.title}</h3>
+              {project.customer_requirements && (
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#F8FAFC]/75">
+                  {project.customer_requirements}
+                </p>
+              )}
+              {canClaim && (
+                <button
+                  type="button"
+                  disabled={processingOrderId !== null}
+                  onClick={() => void claimProject(project.order_id)}
+                  className="mt-4 rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                >
+                  {processingOrderId === project.order_id ? "Claiming…" : "Claim this work"}
+                </button>
+              )}
+              {canAssign && (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                  <label className="flex-1 text-xs text-[#F8FAFC]/65">
+                    Assign to active Worker
+                    <select
+                      value={selectedWorkers[project.order_id] ?? ""}
+                      onChange={(event) =>
+                        setSelectedWorkers((current) => ({
+                          ...current,
+                          [project.order_id]: event.target.value,
+                        }))
+                      }
+                      disabled={workersLoading || workers.length === 0 || processingOrderId !== null}
+                      className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white disabled:opacity-50"
+                    >
+                      <option value="">
+                        {workersLoading ? "Loading Workers…" : "Choose active Worker"}
+                      </option>
+                      {workers.map((worker) => (
+                        <option key={worker.id} value={worker.id}>
+                          {worker.full_name} · {worker.employee_code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={
+                      processingOrderId !== null ||
+                      !selectedWorkers[project.order_id] ||
+                      workersLoading
+                    }
+                    onClick={() => void assignProject(project.order_id)}
+                    className="self-end rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                  >
+                    {processingOrderId === project.order_id ? "Assigning…" : "Assign to Worker"}
+                  </button>
+                  {!workersLoading && workers.length === 0 && (
+                    <p className="self-center text-xs text-amber-200">
+                      No active Workers are available for assignment.
+                    </p>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="nexora-card rounded-2xl p-5 text-sm text-[#F8FAFC]/60">
+          No verified, unassigned development work is available right now.
+          {canClaim && " Claimable work will appear here after payment is verified."}
+        </p>
+      )}
+
+      {!!projects.length && (
+      <>
       <div>
         <h2 className="text-lg font-bold text-[#F8FAFC]">Assigned projects</h2>
         <p className="mt-1 text-sm text-[#F8FAFC]/60">
@@ -228,6 +448,8 @@ export function WorkerProjectsClient() {
           </article>
         ))}
       </div>
+      </>
+      )}
     </section>
   );
 }

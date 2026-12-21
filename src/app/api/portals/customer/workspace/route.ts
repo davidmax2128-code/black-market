@@ -20,13 +20,6 @@ const actionSchema = z.discriminatedUnion("action", [
     discountCents: z.number().int().nonnegative().max(10_000_000).optional(),
   }),
   z.object({
-    action: z.literal("refund"),
-    amountCents: z.number().int().positive().max(10_000_000),
-    bankAccountName: z.string().trim().min(2).max(120),
-    bankAccountNumber: z.string().trim().min(4).max(80),
-    bankIfsc: z.string().trim().regex(/^[A-Za-z]{4}0[A-Za-z0-9]{6}$/),
-  }),
-  z.object({
     action: z.literal("profile"),
     fullName: z.string().trim().min(2).max(120),
     telegramLink: z.string().trim().max(300).optional(),
@@ -145,6 +138,7 @@ export async function GET(request: Request) {
       { data: orderMessages, error: orderMessagesError },
       { data: orderFiles, error: orderFilesError },
       { data: orderRatings, error: orderRatingsError },
+      { data: paymentSubmission, error: paymentSubmissionError },
     ] = await Promise.all([
       adminClient
         .from("order_status_history")
@@ -166,6 +160,14 @@ export async function GET(request: Request) {
         .select("order_id, rating, comment, created_at")
         .eq("order_id", parsedOrderId.data)
         .maybeSingle(),
+      adminClient
+        .from("manual_order_payment_submissions")
+        .select("id, order_id, receipt_number, amount_cents, utr_reference, status, submitted_at, review_note")
+        .eq("order_id", parsedOrderId.data)
+        .eq("customer_id", userId)
+        .order("submitted_at", { ascending: false })
+        .limit(1)
+        .maybeSingle(),
     ]);
 
     const detailError = [
@@ -173,6 +175,7 @@ export async function GET(request: Request) {
       orderMessagesError,
       orderFilesError,
       orderRatingsError,
+      paymentSubmissionError,
     ].find((error) => error !== null);
     if (detailError) {
       return apiErrorResponse(
@@ -192,18 +195,30 @@ export async function GET(request: Request) {
       ),
       orderFiles: orderFiles ?? [],
       orderRatings: orderRatings ? [orderRatings] : [],
+      paymentSubmission: paymentSubmission
+        ? {
+            id: paymentSubmission.id,
+            receiptNumber: paymentSubmission.receipt_number,
+            orderId: paymentSubmission.order_id,
+            amountCents: paymentSubmission.amount_cents,
+            utrReference: paymentSubmission.utr_reference,
+            status: paymentSubmission.status,
+            submittedAt: paymentSubmission.submitted_at,
+            reviewNote: paymentSubmission.review_note,
+          }
+        : null,
     });
   }
 
   const requestedSection = searchParams.get("section");
   if (requestedSection !== null) {
     const section = z
-      .enum(["dashboard", "wallet", "orders", "invoices", "new-order", "profile", "settings"])
+      .enum(["dashboard", "orders", "invoices", "new-order", "profile", "settings"])
       .safeParse(requestedSection);
     if (!section.success) {
       return NextResponse.json({ error: "Invalid workspace section." }, { status: 400 });
     }
-    const pagedSections = new Set(["wallet", "orders", "invoices"]);
+    const pagedSections = new Set(["orders", "invoices"]);
     const parsedPage = z.coerce
       .number()
       .int()
@@ -216,40 +231,6 @@ export async function GET(request: Request) {
     const page = parsedPage.success ? parsedPage.data : 1;
     const pageSize = 25;
     const rangeStart = (page - 1) * pageSize;
-
-    if (section.data === "wallet") {
-      const [
-        { data: wallet, error: walletError },
-        { data: transactionRows, count: transactionCount, error: transactionsError },
-      ] = await Promise.all([
-        adminClient
-          .from("wallet_accounts")
-          .select("user_id, balance_cents")
-          .eq("user_id", userId)
-          .maybeSingle(),
-        adminClient
-          .from("wallet_transactions")
-          .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at", { count: "exact" })
-          .eq("user_id", userId)
-          .order("created_at", { ascending: false })
-          .range(rangeStart, rangeStart + pageSize),
-      ]);
-      const queryError = walletError ?? transactionsError;
-      if (queryError) {
-        return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
-      }
-      return NextResponse.json({
-        wallet: wallet ?? { user_id: userId, balance_cents: 0 },
-        transactions: transactionRows?.slice(0, pageSize) ?? [],
-        pagination: {
-          transactions: {
-            page,
-            hasMore: (transactionRows?.length ?? 0) > pageSize,
-            total: transactionCount ?? 0,
-          },
-        },
-      });
-    }
 
     if (section.data === "orders") {
       const parsedStatus = z
@@ -448,34 +429,22 @@ export async function GET(request: Request) {
     }
 
     if (section.data === "new-order") {
-      const [
-        { data: wallet, error: walletError },
-        { data: products, error: productsError },
-      ] = await Promise.all([
-        adminClient
-          .from("wallet_accounts")
-          .select("user_id, balance_cents")
-          .eq("user_id", userId)
-          .maybeSingle(),
-        adminClient
-          .from("products")
-          .select("id, slug, name, description, price_cents")
-          .eq("is_published", true)
-          .order("name")
-          .limit(100),
-      ]);
-      const queryError = walletError ?? productsError;
+      const { data: products, error: productsError } = await adminClient
+        .from("products")
+        .select("id, slug, name, description, price_cents")
+        .eq("is_published", true)
+        .order("name")
+        .limit(100);
+      const queryError = productsError;
       if (queryError) {
         return apiErrorResponse(queryError, "api/portals/customer/workspace", 500);
       }
       return NextResponse.json({
-        wallet: wallet ?? { user_id: userId, balance_cents: 0 },
         products: products ?? [],
       });
     }
 
     const [
-      { data: wallet, error: walletError },
       { data: orders, count: totalOrders, error: ordersError },
       { count: activeOrders, error: activeOrdersError },
       { data: invoices, error: invoicesError },
@@ -484,11 +453,6 @@ export async function GET(request: Request) {
       { count: unreadNotifications, error: unreadNotificationsError },
       { data: products, count: productCount, error: productsError },
     ] = await Promise.all([
-      adminClient
-        .from("wallet_accounts")
-        .select("user_id, balance_cents")
-        .eq("user_id", userId)
-        .maybeSingle(),
       adminClient
         .from("orders")
         .select("id, amount_cents, status, service_type, created_at, updated_at", { count: "exact" })
@@ -509,7 +473,8 @@ export async function GET(request: Request) {
       adminClient
         .from("worker_projects")
         .select("status")
-        .eq("customer_id", userId),
+        .eq("customer_id", userId)
+        .is("archived_at", null),
       adminClient
         .from("customer_notifications")
         .select("id, title, message, kind, is_read, created_at")
@@ -529,7 +494,6 @@ export async function GET(request: Request) {
         .limit(3),
     ]);
     const queryError = [
-      walletError,
       ordersError,
       activeOrdersError,
       invoicesError,
@@ -558,7 +522,6 @@ export async function GET(request: Request) {
     }
     return NextResponse.json({
       customerId: userId,
-      wallet: wallet ?? { user_id: userId, balance_cents: 0 },
       orders: attachCustomerPaymentDisplay(orders ?? [], paymentDisplay.details),
       invoices: attachCustomerPaymentDisplay(
         invoices ?? [],
@@ -579,8 +542,6 @@ export async function GET(request: Request) {
 
   const [
     { data: profile, error: profileError },
-    { data: wallet, error: walletError },
-    { data: transactions, error: transactionsError },
     { data: orders, error: ordersError },
     { data: invoices, error: invoicesError },
     { data: projects, error: projectsError },
@@ -593,16 +554,6 @@ export async function GET(request: Request) {
       .select("company_name, telegram_link, language_preference, email_notifications, telegram_notifications")
       .eq("user_id", userId)
       .maybeSingle(),
-    adminClient
-      .from("wallet_accounts")
-      .upsert({ user_id: userId }, { onConflict: "user_id" })
-      .select("user_id, balance_cents")
-      .single(),
-    adminClient
-      .from("wallet_transactions")
-      .select("id, transaction_type, status, amount_cents, reference, order_id, metadata, created_at")
-      .eq("user_id", userId)
-      .order("created_at", { ascending: false }),
     adminClient
       .from("orders")
       .select("id, amount_cents, status, service_type, created_at")
@@ -617,6 +568,7 @@ export async function GET(request: Request) {
       .from("worker_projects")
       .select("id, order_id, status, service_name, title, customer_visible_status, customer_visible_progress, created_at")
       .eq("customer_id", userId)
+      .is("archived_at", null)
       .order("created_at", { ascending: false }),
     adminClient
       .from("customer_notifications")
@@ -638,8 +590,6 @@ export async function GET(request: Request) {
 
   const queryError = [
     profileError,
-    walletError,
-    transactionsError,
     ordersError,
     invoicesError,
     projectsError,
@@ -654,8 +604,6 @@ export async function GET(request: Request) {
   return NextResponse.json({
     customerId: userId,
     profile: profile ?? null,
-    wallet: wallet ?? { user_id: userId, balance_cents: 0 },
-    transactions: transactions ?? [],
     orders: orders ?? [],
     invoices: invoices ?? [],
     projects: projects ?? [],
@@ -797,7 +745,7 @@ export async function POST(request: Request) {
 
     const supabase = await createSupabaseServerClient();
     const { data: orderId, error } = await supabase.rpc(
-      "create_customer_order_from_wallet",
+      "create_customer_order_direct_payment",
       {
         p_product_id: data.productId,
         p_service_type: data.serviceType,
@@ -808,15 +756,6 @@ export async function POST(request: Request) {
     );
     if (error) {
       const databaseMessage = error.message.toLowerCase();
-      if (databaseMessage.includes("insufficient wallet balance")) {
-        return NextResponse.json(
-          {
-            error: "Your wallet balance is not enough for this order. Add funds and try again.",
-            code: "INSUFFICIENT_WALLET_BALANCE",
-          },
-          { status: 409 }
-        );
-      }
       if (databaseMessage.includes("saved customer phone number")) {
         return NextResponse.json(
           {
@@ -865,19 +804,24 @@ export async function POST(request: Request) {
         "ORDER_CREATION_FAILED"
       );
     }
-    return NextResponse.json({ ok: true, orderId }, { status: 201 });
-  }
-
-  if (data.action === "refund") {
-    const supabase = await createSupabaseServerClient();
-    const { error } = await supabase.rpc("request_wallet_refund", {
-      p_amount_cents: data.amountCents,
-      p_bank_account_name: data.bankAccountName,
-      p_bank_account_number: data.bankAccountNumber,
-      p_bank_ifsc: data.bankIfsc,
-    });
-    if (error) return apiErrorResponse(error, "api/portals/customer/workspace", 400);
-    return NextResponse.json({ ok: true });
+    const { data: createdOrder, error: orderLookupError } = await adminClient
+      .from("orders")
+      .select("amount_cents")
+      .eq("id", orderId)
+      .eq("customer_id", userId)
+      .maybeSingle();
+    if (orderLookupError || !createdOrder) {
+      return apiErrorResponse(
+        orderLookupError ?? new Error("Created order amount could not be loaded."),
+        "api/portals/customer/workspace/order-payment",
+        500,
+        "ORDER_PAYMENT_DETAILS_UNAVAILABLE"
+      );
+    }
+    return NextResponse.json(
+      { ok: true, orderId, amountCents: createdOrder.amount_cents },
+      { status: 201 }
+    );
   }
 
   if (data.action === "profile") {

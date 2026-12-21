@@ -13,6 +13,8 @@ import {
   Fingerprint,
   Loader2,
   LockKeyhole,
+  Mail,
+  MessageCircle,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
@@ -32,6 +34,8 @@ const CinematicScene = dynamic(
 
 const REASON_MESSAGES: Record<string, string> = {
   auth_required: "Secure authentication is required to access your workspace.",
+  session_expired: "Your session expired. Sign in again to continue to your workspace.",
+  session_revoked: "Your session was revoked. Sign in again to continue to your workspace.",
   account_suspended: "This account is suspended. Contact Black Market support.",
   forbidden_portal: "Your account is not authorized for the Customer Portal.",
   invalid_oauth_callback: "Google authentication could not be verified. Please try again.",
@@ -51,7 +55,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
   const [desktopSceneAllowed, setDesktopSceneAllowed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -223,7 +227,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
                 </span>
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
-                Manage orders, wallet payments, invoices, project updates, and support from a workspace built around you.
+                Manage orders, direct payments, invoices, project updates, and support from a workspace built around you.
               </p>
               <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-xs text-slate-400">
                 {["Private account isolation", "Verified payments", "Real-time project access"].map((item) => (
@@ -370,6 +374,30 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
               Create Account
             </Link>
           </p>
+
+          <div className="mt-7 border-t border-white/[0.07] pt-5">
+            <p className="text-center text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+              Customer support
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <a
+                href="https://chat.whatsapp.com/IT1ONiZh6RzFWCZo16HFwA"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-3 text-xs font-medium text-slate-300 transition hover:border-emerald-300/30 hover:text-white"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                WhatsApp support group
+              </a>
+              <a
+                href="mailto:noreply.blackmarket.support@gmail.com"
+                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-3 text-xs font-medium text-slate-300 transition hover:border-cyan-300/30 hover:text-white"
+              >
+                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Gmail support
+              </a>
+            </div>
+          </div>
 
           <div className="mt-7 flex items-center justify-center gap-2 border-t border-white/[0.07] pt-6 text-[11px] text-slate-600">
             <ShieldCheck className="customer-login-accent-blue h-3.5 w-3.5" />

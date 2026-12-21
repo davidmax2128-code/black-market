@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Loader2, Trash2 } from "lucide-react";
 import { useProjectNotificationRealtime } from "@/lib/realtime/useProjectNotificationRealtime";
 import { createWorkerRequestTimeout } from "@/lib/worker/request-timeout";
 
@@ -25,6 +26,7 @@ interface DashboardData {
     review_status: string;
     submitted_at: string;
   }>;
+  approvedDeliverableCount: number;
   notifications: Array<{
     id: string;
     title: string;
@@ -56,6 +58,7 @@ interface DashboardData {
 export function WorkerDashboardSummary() {
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [deletingNotificationId, setDeletingNotificationId] = useState<string | null>(null);
   const [contactStatus, setContactStatus] = useState<{
     saved: boolean;
   } | null>(null);
@@ -65,27 +68,35 @@ export function WorkerDashboardSummary() {
     setRealtimeRefresh((current) => current + 1)
   );
 
-  useEffect(() => {
-    let active = true;
-    fetch("/api/portals/worker/profile")
-      .then(async (response) => {
-        const payload = await response.json();
-        if (!response.ok) throw new Error(payload.error ?? "Could not load worker contact status.");
-        if (active) {
-          setContactStatus({
-            saved: Boolean(payload.contact?.phone_number),
-          });
-        }
-      })
-      .catch((cause: unknown) => {
-        if (active) {
-          setContactError(cause instanceof Error ? cause.message : "Could not load worker contact status.");
-        }
+  async function deleteNotification(notificationId: string) {
+    setDeletingNotificationId(notificationId);
+    setError(null);
+    try {
+      const response = await fetch("/api/portals/worker/notifications", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notificationId }),
       });
-    return () => {
-      active = false;
-    };
-  }, []);
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Could not delete notification.");
+      }
+      setData((current) =>
+        current
+          ? {
+              ...current,
+              notifications: current.notifications.filter(
+                (notification) => notification.id !== notificationId
+              ),
+            }
+          : current
+      );
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete notification.");
+    } finally {
+      setDeletingNotificationId(null);
+    }
+  }
 
   useEffect(() => {
     let active = true;
@@ -95,70 +106,26 @@ export function WorkerDashboardSummary() {
       const { controller } = requestTimeout;
       controllers.add(controller);
       try {
-        const [
-          projectsResponse,
-          tasksResponse,
-          activityResponse,
-          deliverablesResponse,
-          completionsResponse,
-          notificationsResponse,
-          messagesResponse,
-        ] = await Promise.all([
-          fetch("/api/portals/worker/projects", { signal: controller.signal }),
-          fetch("/api/portals/worker/tasks", { signal: controller.signal }),
-          fetch("/api/portals/worker/activity", { signal: controller.signal }),
-          fetch("/api/portals/worker/deliverables", { signal: controller.signal }),
-          fetch("/api/portals/worker/completions", { signal: controller.signal }),
-          fetch("/api/portals/worker/notifications", { signal: controller.signal }),
-          fetch("/api/portals/worker/messages", { signal: controller.signal }),
-        ]);
-        const [
-          projectsPayload,
-          tasksPayload,
-          activityPayload,
-          deliverablesPayload,
-          completionsPayload,
-          notificationsPayload,
-          messagesPayload,
-        ] = await Promise.all([
-          projectsResponse.json(),
-          tasksResponse.json(),
-          activityResponse.json(),
-          deliverablesResponse.json(),
-          completionsResponse.json(),
-          notificationsResponse.json(),
-          messagesResponse.json(),
-        ]);
-        if (
-          !projectsResponse.ok ||
-          !tasksResponse.ok ||
-          !activityResponse.ok ||
-          !deliverablesResponse.ok ||
-          !completionsResponse.ok ||
-          !notificationsResponse.ok ||
-          !messagesResponse.ok
-        ) {
-          throw new Error(
-            projectsPayload.error ??
-              tasksPayload.error ??
-              activityPayload.error ??
-              deliverablesPayload.error ??
-              completionsPayload.error ??
-              notificationsPayload.error ??
-              messagesPayload.error ??
-              "Could not load worker dashboard data."
-          );
+        const response = await fetch("/api/portals/worker/dashboard", {
+          signal: controller.signal,
+        });
+        const payload = await response.json();
+        if (!response.ok) {
+          throw new Error(payload.error ?? "Could not load worker dashboard data.");
         }
         if (active) {
           setData({
-            projects: projectsPayload.projects ?? [],
-            tasks: tasksPayload.tasks ?? [],
-            activity: activityPayload.activity ?? [],
-            deliverables: deliverablesPayload.deliverables ?? [],
-            completions: completionsPayload.submissions ?? [],
-            notifications: notificationsPayload.notifications ?? [],
-            messages: messagesPayload.messages ?? [],
+            projects: payload.projects ?? [],
+            tasks: payload.tasks ?? [],
+            activity: payload.activity ?? [],
+            deliverables: payload.deliverables ?? [],
+            approvedDeliverableCount: payload.approvedDeliverableCount ?? 0,
+            completions: payload.completions ?? [],
+            notifications: payload.notifications ?? [],
+            messages: payload.messages ?? [],
           });
+          setContactStatus(payload.contactStatus ?? null);
+          setContactError(payload.contactError ?? null);
           setError(null);
         }
       } catch (cause) {
@@ -237,7 +204,7 @@ export function WorkerDashboardSummary() {
       data.tasks.filter((task) => task.status === "REVISION_REQUIRED").length +
         data.completions.filter((item) => item.status === "REVISION_REQUIRED").length,
     ],
-    ["Approved submissions", data.deliverables.filter((item) => item.review_status === "APPROVED").length],
+    ["Approved submissions", data.approvedDeliverableCount],
     [
       "My completed projects",
       data.completions.filter((item) => ["DELIVERED", "CLOSED"].includes(item.status)).length,
@@ -397,7 +364,23 @@ export function WorkerDashboardSummary() {
               <li key={notification.id} className="rounded-xl border border-white/5 bg-white/[0.025] p-3">
                 <div className="flex items-start justify-between gap-3">
                   <p className="text-sm font-medium text-white/80">{notification.title}</p>
-                  {!notification.read_at && <span className="rounded-full bg-cyan-300/10 px-2 py-0.5 text-[10px] text-cyan-100">NEW</span>}
+                  <div className="flex shrink-0 items-center gap-2">
+                    {!notification.read_at && <span className="rounded-full bg-cyan-300/10 px-2 py-0.5 text-[10px] text-cyan-100">NEW</span>}
+                    <button
+                      type="button"
+                      aria-label={`Delete notification: ${notification.title}`}
+                      title="Delete notification"
+                      disabled={Boolean(deletingNotificationId)}
+                      onClick={() => void deleteNotification(notification.id)}
+                      className="rounded-md border border-white/10 p-1.5 text-white/45 hover:text-rose-200 disabled:opacity-50"
+                    >
+                      {deletingNotificationId === notification.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-xs text-white/50">{notification.body}</p>
                 <time className="mt-2 block text-[11px] text-white/35">{new Date(notification.created_at).toLocaleString()}</time>

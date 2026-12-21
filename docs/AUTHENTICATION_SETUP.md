@@ -2,17 +2,20 @@
 
 ## Overview
 
-Black Market Digital Studio uses a single centralized identity provider powered by **Supabase Auth**, **Supabase SSR cookie sessions**, and **PostgreSQL Row Level Security (RLS)** across five independent portals:
+Black Market Digital Studio uses a single centralized identity provider powered by **Supabase Auth**, **Supabase SSR cookie sessions**, and **PostgreSQL Row Level Security (RLS)** across four portals:
 
-- **Admin Portal:** `/admin/login` → `/admin`
-- **Super Admin Portal:** `/super-admin/login` → `/admin` (and `/admin/security`)
+- **Super Admin Portal:** `/super-admin/login` → `/admin` (including operations, finance access, and `/admin/security`)
+- **Finance Portal:** `/finance/login` → `/finance`
 - **Worker Portal:** `/worker/login` → `/worker`
 - **Customer Portal:** `/customer/login` → `/customer/dashboard` → `/customer`
 
-Customer login uses an optional **Remember me** choice. When selected, the
-customer session is persisted for up to 30 days; without it, the standard
-session policy applies. This option does not change staff session or MFA
-requirements.
+`/admin/login` is a compatibility redirect to `/super-admin/login`. All
+`/admin/*` operations pages and APIs require the Super Admin role; the legacy
+`ADMIN` role has no portal permissions and cannot be newly assigned.
+
+Customer login defaults to **Remember me**, persisting the customer session for
+up to 30 days. Customers can uncheck it to use the standard session policy.
+This option does not change staff session or MFA requirements.
 
 ## Environment Variables
 

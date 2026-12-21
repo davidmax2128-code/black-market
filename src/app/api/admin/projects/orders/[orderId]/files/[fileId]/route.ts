@@ -7,7 +7,7 @@ type RouteContext = { params: Promise<{ orderId: string; fileId: string }> };
 
 export async function GET(_request: Request, { params }: RouteContext) {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "projects:assign",
   });
   if (!decision.allowed) {

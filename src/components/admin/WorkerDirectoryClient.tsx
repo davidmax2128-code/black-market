@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search, UserRound, Users } from "lucide-react";
+import { Download, Search, UserRound, UserRoundX, Users } from "lucide-react";
 import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 type EmploymentStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
@@ -142,6 +142,34 @@ export function WorkerDirectoryClient() {
     }
   }
 
+  async function removeWorker(worker: WorkerRecord) {
+    const name = worker.full_name || worker.email;
+    if (!window.confirm(
+      `Delete ${name} from the active worker directory and revoke portal access? Existing finance and work history will be retained.`
+    )) {
+      return;
+    }
+
+    setBusy(worker.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/workers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId: worker.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not remove worker.");
+      setWorkers((current) => current.filter((item) => item.id !== worker.id));
+      setNotice(`${name} was deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove worker.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveWorker(workerId: string, form: HTMLFormElement) {
     const formData = new FormData(form);
     setBusy(workerId);
@@ -267,9 +295,20 @@ export function WorkerDirectoryClient() {
                   </label>
                   <div className="flex items-center justify-between gap-2 text-xs text-white/40 sm:col-span-3">
                     <span>Account: {worker.account_status.replace(/_/g, " ")} · Joined {new Date(worker.employee?.hired_at ?? worker.created_at).toLocaleDateString()}</span>
-                    <button disabled={busy === worker.id} className="rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 font-semibold text-cyan-100 disabled:opacity-50">
-                      {busy === worker.id ? "Saving…" : "Save employee details"}
-                    </button>
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <button disabled={busy === worker.id} className="rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 font-semibold text-cyan-100 disabled:opacity-50">
+                        {busy === worker.id ? "Saving…" : "Save employee details"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === worker.id}
+                        onClick={() => void removeWorker(worker)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-rose-300/20 px-3 py-2 font-semibold text-rose-200 disabled:opacity-50"
+                      >
+                        <UserRoundX className="h-4 w-4" aria-hidden="true" />
+                        Delete worker
+                      </button>
+                    </span>
                   </div>
                 </form>
               </div>

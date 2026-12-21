@@ -9,7 +9,7 @@ const readSchema = z.object({ notificationId: z.string().uuid() });
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "projects:assign",
   });
   if (!decision.allowed) {
@@ -36,7 +36,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
   }
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "projects:assign",
   });
   if (!decision.allowed) {

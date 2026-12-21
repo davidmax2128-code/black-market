@@ -180,7 +180,7 @@ describe("customer support ticket workflow", () => {
     expect(response.status).toBe(200);
     expect(requireApiAuthMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        portal: "ADMIN",
+        portal: "SUPER_ADMIN",
         requiredPermission: "enquiries:manage",
         requireRecentMfa: true,
       })
@@ -218,7 +218,7 @@ describe("customer support ticket workflow", () => {
 
     expect(response.status).toBe(403);
     expect(requireApiAuthMock).toHaveBeenCalledWith({
-      portal: "ADMIN",
+      portal: "SUPER_ADMIN",
       requiredPermission: "enquiries:manage",
       requireRecentMfa: false,
     });

@@ -56,7 +56,6 @@ export async function GET() {
     claimsResult,
     linksResult,
     invoicesResult,
-    walletPaymentsResult,
   ] = await Promise.all([
     supabase
       .from("worker_projects")
@@ -79,12 +78,6 @@ export async function GET() {
       .select("submission_id, deliverable_id")
       .in("submission_id", submissionIds),
     supabase.from("invoices").select("order_id, status").in("order_id", orderIds),
-    supabase
-      .from("wallet_transactions")
-      .select("order_id")
-      .in("order_id", orderIds)
-      .eq("transaction_type", "ORDER_PAYMENT")
-      .eq("status", "COMPLETED"),
   ]);
   const failed = [
     projectsResult,
@@ -95,7 +88,6 @@ export async function GET() {
     claimsResult,
     linksResult,
     invoicesResult,
-    walletPaymentsResult,
   ].find((result) => result.error);
   if (failed?.error) {
     return apiErrorResponse(failed.error, "api/portals/finance/completed-work");
@@ -159,8 +151,6 @@ export async function GET() {
       .filter((item) => item.status === "PAID")
       .map((item) => item.order_id)
   );
-  const paidWalletOrders = new Set((walletPaymentsResult.data ?? []).map((item) => item.order_id));
-
   return NextResponse.json({
     submissions: submissions.map((item) => {
       const claim = claimBySubmission.get(item.id) ?? null;
@@ -174,10 +164,7 @@ export async function GET() {
         compensation: ruleByProject.get(item.project_id) ?? null,
         claim,
         payout: claim ? payoutByClaim.get(claim.id) ?? null : null,
-        paymentStatus:
-          paidInvoices.has(item.order_id) && paidWalletOrders.has(item.order_id)
-            ? "VERIFIED"
-            : "NOT_VERIFIED",
+        paymentStatus: paidInvoices.has(item.order_id) ? "VERIFIED" : "NOT_VERIFIED",
         deliverables: filesBySubmission.get(item.id) ?? [],
       };
     }),

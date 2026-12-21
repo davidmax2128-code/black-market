@@ -23,7 +23,6 @@ const loginSchema = z.object({
   password: z.string().min(8).max(128),
   portal: z.enum([
     "SUPER_ADMIN",
-    "ADMIN",
     "FINANCE",
     "WORKER",
     "CUSTOMER",

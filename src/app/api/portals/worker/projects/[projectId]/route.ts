@@ -23,6 +23,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .select("id, order_id, customer_id, title, customer_requirements, progress_percent, status, deadline, service_name, project_category, priority, admin_instructions, customer_visible_progress, customer_visible_status, assigned_by, assigned_at, created_at")
     .eq("id", projectId)
     .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/worker/projects/[projectId]", 500);

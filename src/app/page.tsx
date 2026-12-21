@@ -704,9 +704,6 @@ export default async function HomePage() {
             <Link className="transition hover:text-white" href="/customer/login">
               Customer sign in
             </Link>
-            <Link className="transition hover:text-white" href="/worker/login">
-              Worker sign in
-            </Link>
           </div>
         </div>
       </footer>

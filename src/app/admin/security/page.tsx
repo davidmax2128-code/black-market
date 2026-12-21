@@ -6,12 +6,12 @@ export const dynamic = "force-dynamic";
 
 export default async function AdminSecurityDashboardPage() {
   // Strictly requires SUPER_ADMIN role + AAL2 verification
-  const context = await requirePortalPageAccess("ADMIN", "portal:security");
+  const context = await requirePortalPageAccess("SUPER_ADMIN", "portal:security");
 
   return (
     <PortalShell
-      portal="ADMIN"
-      portalTitle="Super Admin Security Command (/admin/security)"
+      portal="SUPER_ADMIN"
+      portalTitle="Super Admin Security Command"
       email={context.email}
       fullName={context.profile.full_name}
       role={context.role}

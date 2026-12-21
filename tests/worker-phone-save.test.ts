@@ -2,15 +2,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
+  requireApiAuth: vi.fn(),
 }));
 
 vi.mock("server-only", () => ({}));
 
 vi.mock("@/lib/auth/guards", () => ({
-  requireApiAuth: vi.fn(async () => ({
-    allowed: true,
-    context: { userId: "worker-1" },
-  })),
+  requireApiAuth: mocks.requireApiAuth,
 }));
 
 vi.mock("@/lib/supabase/admin", () => ({
@@ -36,6 +34,11 @@ describe("worker phone save API", () => {
   beforeEach(() => {
     vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.example");
     mocks.rpc.mockReset();
+    mocks.requireApiAuth.mockReset();
+    mocks.requireApiAuth.mockResolvedValue({
+      allowed: true,
+      context: { userId: "worker-1", role: "WORKER" },
+    });
   });
 
   it("rejects cross-origin phone saves", async () => {
@@ -85,6 +88,31 @@ describe("worker phone save API", () => {
     await expect(response.json()).resolves.toMatchObject({
       ok: true,
       status: "SAVED",
+    });
+  });
+
+  it("saves an active Super Admin's own staff phone number", async () => {
+    mocks.requireApiAuth.mockResolvedValueOnce({
+      allowed: true,
+      context: { userId: "super-admin-1", role: "SUPER_ADMIN" },
+    });
+    mocks.rpc.mockResolvedValue({
+      data: [{
+        phone_number: "+919003027152",
+        phone_verified_at: null,
+        phone_submitted_at: "2025-01-01T00:00:00.000Z",
+      }],
+      error: null,
+    });
+
+    const response = await POST(
+      makeRequest({ action: "save_phone", phoneNumber: "+919003027152" })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith("save_worker_phone", {
+      p_worker_id: "super-admin-1",
+      p_phone_number: "+919003027152",
     });
   });
 });

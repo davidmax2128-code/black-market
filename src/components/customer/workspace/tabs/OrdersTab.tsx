@@ -22,6 +22,7 @@ import type {
 import { StatusBadge } from "../StatusBadge";
 import { EmptyState, Panel, Textarea } from "../shared";
 import { useMotionSafe } from "@/lib/use-motion-safe";
+import { PaymentReceipt, type ManualPaymentReceipt } from "../PaymentReceipt";
 
 export function Orders({
   data,
@@ -34,6 +35,7 @@ export function Orders({
   loadMoreOrders,
   onFiltersChange,
   onRetryOrder,
+  onContinuePayment,
   onContactSupport,
 }: {
   data: WorkspaceData;
@@ -46,6 +48,7 @@ export function Orders({
   loadMoreOrders: (filters: WorkspaceOrderFilters) => Promise<void>;
   onFiltersChange: (filters: WorkspaceOrderFilters) => Promise<void>;
   onRetryOrder: (order: RecordValue) => void;
+  onContinuePayment: (order: RecordValue) => void;
   onContactSupport: () => void;
 }) {
   const router = useRouter();
@@ -62,6 +65,7 @@ export function Orders({
     orderMessages: RecordValue[];
     orderFiles: RecordValue[];
     orderRatings: RecordValue[];
+    paymentSubmission: ManualPaymentReceipt | null;
   } | null>(null);
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [detailsError, setDetailsError] = useState<string | null>(null);
@@ -105,6 +109,7 @@ export function Orders({
           orderMessages?: RecordValue[];
           orderFiles?: RecordValue[];
           orderRatings?: RecordValue[];
+          paymentSubmission?: ManualPaymentReceipt | null;
           error?: string;
           code?: string;
         };
@@ -131,6 +136,7 @@ export function Orders({
             orderMessages: payload.orderMessages ?? [],
             orderFiles: payload.orderFiles ?? [],
             orderRatings: payload.orderRatings ?? [],
+            paymentSubmission: payload.paymentSubmission ?? null,
           });
         }
       })
@@ -374,9 +380,11 @@ export function Orders({
               messages={orderDetails.orderMessages}
               files={orderDetails.orderFiles}
               rating={orderDetails.orderRatings[0]}
+              paymentSubmission={orderDetails.paymentSubmission}
               busy={busy}
               runAction={runAction}
               onRetryOrder={() => onRetryOrder(selectedOrder)}
+              onContinuePayment={() => onContinuePayment(selectedOrder)}
               onContactSupport={onContactSupport}
             />
           ) : (
@@ -396,9 +404,11 @@ export function OrderDetails({
   messages,
   files,
   rating,
+  paymentSubmission,
   busy,
   runAction,
   onRetryOrder,
+  onContinuePayment,
   onContactSupport,
 }: {
   order: RecordValue;
@@ -409,7 +419,9 @@ export function OrderDetails({
   busy: boolean;
   runAction: (payload: RecordValue) => Promise<unknown>;
   onRetryOrder: () => void;
+  onContinuePayment: () => void;
   onContactSupport: () => void;
+  paymentSubmission: ManualPaymentReceipt | null;
 }) {
   const [revisionDialogOpen, setRevisionDialogOpen] = useState(false);
   const [revisionMessage, setRevisionMessage] = useState("");
@@ -461,6 +473,28 @@ export function OrderDetails({
           <StatusBadge status={order.payment_status ?? order.status} />
         </span>
       </div>
+
+      {paymentSubmission && (
+        <PaymentReceipt
+          receipt={paymentSubmission}
+          serviceName={text(order.service_type, "Service order")}
+        />
+      )}
+      {Number(order.amount_cents ?? 0) > 0 &&
+        orderStatus === "PENDING" &&
+        paymentSubmission?.status !== "PENDING" &&
+        paymentSubmission?.status !== "APPROVED" && (
+          <div className="customer-order-outcome">
+            <p>
+              {paymentSubmission?.status === "REJECTED"
+                ? "Finance could not verify the submitted reference. Check the note above, then submit your payment details again."
+                : "Submit your UPI reference and optional screenshot after paying to receive a payment receipt."}
+            </p>
+            <button type="button" className="customer-primary-button" onClick={onContinuePayment}>
+              {paymentSubmission?.status === "REJECTED" ? "Submit payment again" : "Continue payment"}
+            </button>
+          </div>
+        )}
 
       {orderStatusKind === "failed" && (
         <div className="customer-order-outcome" role="status">
