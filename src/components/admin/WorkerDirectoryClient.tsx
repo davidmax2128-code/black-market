@@ -94,7 +94,7 @@ export function WorkerDirectoryClient() {
   async function exportWorkers() {
     if (!workers.length) return;
     if (!window.confirm(
-      "Download all worker records? This permanently deletes each exported worker's account and all linked order, finance, project, work, and audit records within 48 hours. This cannot be undone."
+      "Download all worker records? This permanently deletes each exported worker's account and all linked order, finance, project, work, and audit records within 72 hours. This cannot be undone."
     )) {
       return;
     }
@@ -134,7 +134,7 @@ export function WorkerDirectoryClient() {
         `worker-directory-${new Date().toISOString().slice(0, 10)}.csv`,
         rows
       );
-      setNotice("Worker CSV downloaded. All exported worker data is scheduled for permanent deletion within 48 hours.");
+      setNotice("Worker CSV downloaded. All exported worker data is scheduled for permanent deletion within 72 hours.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not export worker records.");
     } finally {

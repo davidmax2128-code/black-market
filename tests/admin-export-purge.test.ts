@@ -49,7 +49,7 @@ describe("Super Admin directory export deletion scheduling", () => {
     expect(await response.json()).toEqual({
       ok: true,
       scheduledCount: 1,
-      deleteWithinHours: 48,
+      deleteWithinHours: 72,
     });
     expect(mocks.requireApiAuth).toHaveBeenCalledWith({
       portal: "SUPER_ADMIN",
