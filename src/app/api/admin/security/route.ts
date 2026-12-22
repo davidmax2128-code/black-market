@@ -305,6 +305,27 @@ export async function POST(request: Request) {
         );
       }
 
+      const { data: targetRoleRow, error: targetRoleError } = await adminClient
+        .from("user_roles")
+        .select("role")
+        .eq("user_id", payload.targetUserId)
+        .maybeSingle();
+      if (targetRoleError) {
+        return NextResponse.json(
+          { error: "Could not verify the target account role." },
+          { status: 500 }
+        );
+      }
+      if (
+        targetRoleRow?.role === "CUSTOMER" ||
+        targetRoleRow?.role === "WORKER"
+      ) {
+        return NextResponse.json(
+          { error: "Customer and Worker accounts cannot be suspended." },
+          { status: 403 }
+        );
+      }
+
       await adminClient
         .from("profiles")
         .update({ account_status: "SUSPENDED" })

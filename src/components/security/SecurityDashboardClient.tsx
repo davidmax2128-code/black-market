@@ -796,7 +796,7 @@ export function SecurityDashboardClient() {
                         >
                           Revoke Sessions
                         </button>
-                        {emp.account_status === "ACTIVE" ? (
+                        {["CUSTOMER", "WORKER"].includes(role) ? null : emp.account_status === "ACTIVE" ? (
                           <button
                             type="button"
                             disabled={busy}
