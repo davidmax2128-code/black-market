@@ -32,6 +32,7 @@ import {
   Sparkles,
   UserRound,
   X,
+  XCircle,
 } from "lucide-react";
 import { PORTAL_CONFIG } from "@/lib/auth/constants";
 import {
@@ -150,6 +151,11 @@ export function PortalShell({
             href: "/finance/order-payments",
             label: "Payment verification",
             icon: ShieldCheck,
+          },
+          {
+            href: "/finance/order-cancellations",
+            label: "Cancellation requests",
+            icon: XCircle,
           },
           {
             href: "/finance/customers",
