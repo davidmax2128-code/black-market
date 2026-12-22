@@ -59,7 +59,7 @@ export const PORTAL_CONFIG: Record<PortalType, PortalMetadata> = {
     dashboardPath: "/customer/dashboard",
     description: "Your Orders, Projects and Digital Products.",
     accentHex: "#1677FF",
-    allowedRoles: ["CUSTOMER"],
+    allowedRoles: ["CUSTOMER", "SUPER_ADMIN"],
     allowSelfRegistration: true,
   },
 };
@@ -102,6 +102,11 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AppRole, readonly Permission[]> = {
     "finance:prepare_payouts",
     "finance:approve_payout",
     "settings:website",
+    "portal:customer",
+    "customer:profile",
+    "customer:orders",
+    "customer:downloads",
+    "customer:tickets",
   ],
   FINANCE: [
     "portal:finance",
