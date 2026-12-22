@@ -2502,6 +2502,19 @@
 }
 
 @media (max-width: 720px) {
+  .customer-notification-popover {
+    position: fixed;
+    top: 76px;
+    right: 12px;
+    left: 12px;
+    width: auto;
+    max-height: calc(100dvh - 92px);
+  }
+
+  .customer-popover-list {
+    max-height: calc(100dvh - 172px);
+  }
+
   .customer-topbar {
     min-height: 68px;
     padding: 0 16px;
