@@ -169,7 +169,7 @@
 }
 
 @media (max-width: 720px) {
-  .customer-workspace-heading-actions > .relative {
+  .customer-workspace-heading-actions > .relative > .customer-notification-trigger {
     display: none;
   }
 
