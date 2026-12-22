@@ -11,6 +11,12 @@ export async function scheduleDirectoryPurge(
   });
   const payload = await response.json();
   if (!response.ok) {
+    if (payload.code === "MFA_STEPUP_REQUIRED") {
+      window.location.assign(
+        `/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`
+      );
+      return;
+    }
     throw new Error(payload.error ?? "Could not schedule the exported records for deletion.");
   }
   if (payload.scheduledCount !== userIds.length) {
