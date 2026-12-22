@@ -200,6 +200,69 @@
     display: none;
   }
 }
+
+@media (max-width: 720px) {
+  .customer-topbar {
+    min-height: 68px;
+    height: 68px;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+
+  .customer-topbar > div:first-child {
+    width: auto;
+    min-width: 0;
+    flex: 1;
+  }
+
+  .customer-topbar > div:first-child > span {
+    min-width: 0;
+  }
+
+  .customer-topbar > div:first-child > span strong {
+    max-width: 170px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .customer-topbar > div:last-child {
+    width: auto;
+    justify-content: flex-end;
+    flex: 0 0 auto;
+  }
+
+  .customer-security-badge,
+  .customer-motion-toggle,
+  .customer-theme-toggle,
+  .customer-command-trigger {
+    display: none !important;
+  }
+
+  .customer-topbar-bell,
+  .customer-pwa-install,
+  .customer-topbar-profile {
+    width: 40px;
+    min-width: 40px;
+    height: 40px;
+    min-height: 40px;
+  }
+
+  .customer-topbar-profile small,
+  .customer-topbar-profile {
+    display: grid;
+  }
+
+  .customer-topbar-profile small {
+    display: none;
+  }
+
+  .customer-mobile-tabbar {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
 .customer-first-visit-intro {
   position: fixed;
   z-index: 105;
