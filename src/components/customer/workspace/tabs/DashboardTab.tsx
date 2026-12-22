@@ -69,7 +69,7 @@ export function Dashboard({
           </div>
         </div>
         <div className="customer-ambient-scene">
-          <CustomerPortalScene />
+          <CustomerPortalScene stage={activeStage} />
           <div className="customer-ambient-label">
             <span>Live workspace</span>
             <strong>Protected</strong>

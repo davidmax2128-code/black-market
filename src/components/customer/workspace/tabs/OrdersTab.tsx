@@ -95,9 +95,14 @@ export function Orders({
 
     const controller = new AbortController();
     let active = true;
+    let timedOut = false;
     setOrderDetails(null);
     setDetailsLoading(true);
     setDetailsError(null);
+    const timeout = window.setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 12000);
 
     void fetch(
       `/api/portals/customer/workspace?orderId=${encodeURIComponent(selectedOrderId)}`,
@@ -141,19 +146,22 @@ export function Orders({
         }
       })
       .catch((error: unknown) => {
-        if (active && !controller.signal.aborted) {
-          setDetailsError(
-            error instanceof Error
+        if (!active) return;
+        setDetailsError(
+          timedOut
+            ? "Loading order details timed out. Please retry."
+            : error instanceof Error
               ? error.message
               : "Could not load this order's details."
-          );
-        }
+        );
       })
       .finally(() => {
+        window.clearTimeout(timeout);
         if (active) setDetailsLoading(false);
       });
 
     return () => {
+      window.clearTimeout(timeout);
       active = false;
       controller.abort();
     };

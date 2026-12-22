@@ -256,10 +256,12 @@ export function NewOrder({
                   <p>{product.name}</p>
                   <small>{product.description}</small>
                 </div>
-                <strong>{money(product.price_cents)}</strong>
+                <strong>{product.slug === "exe-application" && product.price_cents === 0 ? "Get a quote" : money(product.price_cents)}</strong>
                 <em>
                   {product.price_cents < 0
                     ? "Invalid price"
+                    : product.slug === "exe-application" && product.price_cents === 0
+                      ? "Get quote"
                     : product.price_cents === 0
                       ? "Free"
                     : selectedProductId === product.id
@@ -366,10 +368,15 @@ export function NewOrder({
               <aside className="customer-order-summary">
                 <p>Order summary</p>
                 <h3>{selectedProduct?.name ?? "Select a service"}</h3>
-                <div><span>Unit price</span><strong>{money(selectedProduct?.price_cents ?? 0)}</strong></div>
+                <div><span>Unit price</span><strong>{selectedProduct?.slug === "exe-application" && selectedProduct.price_cents === 0 ? "Get a quote" : money(selectedProduct?.price_cents ?? 0)}</strong></div>
                 <div><span>Quantity</span><strong>{quantity === "" ? "—" : quantity}</strong></div>
-                <div className="customer-order-total"><span>Direct payment</span><strong>{money(orderTotal)}</strong></div>
-                {selectedProduct && selectedProduct.price_cents === 0 && (
+                <div className="customer-order-total"><span>Direct payment</span><strong>{selectedProduct?.slug === "exe-application" && selectedProduct.price_cents === 0 ? "Quote required" : money(orderTotal)}</strong></div>
+                {selectedProduct && selectedProduct.slug === "exe-application" && selectedProduct.price_cents === 0 && (
+                  <small role="status">
+                    Pricing is confirmed with the studio before payment.
+                  </small>
+                )}
+                {selectedProduct && selectedProduct.slug !== "exe-application" && selectedProduct.price_cents === 0 && (
                   <small role="status">
                     This is a free service. No payment is required.
                   </small>

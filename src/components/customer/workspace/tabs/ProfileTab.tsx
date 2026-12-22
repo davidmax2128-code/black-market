@@ -42,7 +42,7 @@ export function Profile({
           <Field label="Email" defaultValue={email} disabled />
           <Field label="Telegram link" name="telegramLink" defaultValue={text(data.profile?.telegram_link)} />
           <button type="submit" disabled={busy} className="customer-primary-button">
-            Save profile
+            Save account details
           </button>
         </form>
       </Panel>

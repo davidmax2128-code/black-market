@@ -66,7 +66,7 @@ export function PaymentReceipt({
         {receipt.status === "PENDING"
           ? "This acknowledges your payment details only; payment is not confirmed until Finance verifies it."
           : receipt.status === "REJECTED"
-            ? receipt.reviewNote || "Please check your reference and contact support if you need help."
+            ? `${receipt.reviewNote || "Finance could not match this payment."} Check the UTR/reference and submitted amount, then contact support or submit again only if the transaction was actually completed.`
             : "Your payment has been verified by Finance."}
       </p>
       <p className="mt-3 text-sm font-semibold text-white">Save this until your product arrives.</p>

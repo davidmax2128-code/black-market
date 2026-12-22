@@ -109,8 +109,8 @@ export function CustomerPhoneManagement() {
           <h2 className="text-lg font-bold text-white">Mobile phone number</h2>
         </div>
         <p className="mt-1 text-sm text-white/55">
-          Save a contact number for your account. SMS/OTP verification is not
-          enabled unless your deployed environment has a configured provider.
+          Save a contact number for account and order use. This number is
+          stored directly; SMS/OTP verification is not required.
         </p>
       </header>
 
