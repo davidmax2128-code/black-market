@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Bookmark, Search } from "lucide-react";
 
 interface WorkerTask {
   id: string;
@@ -90,6 +91,54 @@ export function WorkerProjectsClient({
   const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedOrderIds, setSavedOrderIds] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("nexora_worker_saved_work") ?? "[]"
+      );
+      if (Array.isArray(stored)) {
+        setSavedOrderIds(
+          new Set(stored.filter((value): value is string => typeof value === "string"))
+        );
+      }
+    } catch {
+      setSavedOrderIds(new Set());
+    }
+  }, []);
+
+  const visibleAvailableProjects = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return availableProjects.filter((project) => {
+      if (savedOnly && !savedOrderIds.has(project.order_id)) return false;
+      if (!query) return true;
+      return [
+        project.title,
+        project.service_name,
+        project.customer_requirements,
+        project.order_id,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [availableProjects, savedOnly, savedOrderIds, searchQuery]);
+
+  function toggleSaved(orderId: string) {
+    setSavedOrderIds((current) => {
+      const next = new Set(current);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      window.localStorage.setItem(
+        "nexora_worker_saved_work",
+        JSON.stringify(Array.from(next))
+      );
+      return next;
+    });
+  }
 
   const loadProjects = useCallback(async () => {
     try {
@@ -248,9 +297,32 @@ export function WorkerProjectsClient({
           {actionNotice}
         </p>
       )}
-      {availableProjects.length ? (
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="relative block min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
+          <input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search available work"
+            className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => setSavedOnly((current) => !current)}
+          className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+            savedOnly
+              ? "border-cyan-300/40 bg-cyan-300/10 text-cyan-100"
+              : "border-white/10 text-white/70"
+          }`}
+        >
+          <Bookmark className="h-4 w-4" />
+          Saved
+        </button>
+      </div>
+      {visibleAvailableProjects.length ? (
         <div className="grid gap-4">
-          {availableProjects.map((project) => (
+          {visibleAvailableProjects.map((project) => (
             <article key={project.order_id} className="nexora-card rounded-2xl p-5 sm:p-6">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
                 {project.service_name} · {project.amount_cents === 0 ? "No payment required" : "Payment verified"}
@@ -261,16 +333,30 @@ export function WorkerProjectsClient({
                   {project.customer_requirements}
                 </p>
               )}
-              {canClaim && (
+              <div className="mt-4 flex flex-wrap gap-2">
+                {canClaim && (
+                  <button
+                    type="button"
+                    disabled={processingOrderId !== null}
+                    onClick={() => void claimProject(project.order_id)}
+                    className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                  >
+                    {processingOrderId === project.order_id ? "Claiming…" : "Claim this work"}
+                  </button>
+                )}
                 <button
                   type="button"
-                  disabled={processingOrderId !== null}
-                  onClick={() => void claimProject(project.order_id)}
-                  className="mt-4 rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                  onClick={() => toggleSaved(project.order_id)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold ${
+                    savedOrderIds.has(project.order_id)
+                      ? "border-cyan-300/40 bg-cyan-300/10 text-cyan-100"
+                      : "border-white/15 text-white/75"
+                  }`}
                 >
-                  {processingOrderId === project.order_id ? "Claiming…" : "Claim this work"}
+                  <Bookmark className="h-4 w-4" />
+                  {savedOrderIds.has(project.order_id) ? "Saved" : "Save"}
                 </button>
-              )}
+              </div>
               {canAssign && (
                 <div className="mt-4 flex flex-col gap-3 sm:flex-row">
                   <label className="flex-1 text-xs text-[#F8FAFC]/65">
@@ -320,8 +406,10 @@ export function WorkerProjectsClient({
         </div>
       ) : (
         <p className="nexora-card rounded-2xl p-5 text-sm text-[#F8FAFC]/60">
-          No verified, unassigned development work is available right now.
-          {canClaim && " Claimable work will appear here after payment is verified."}
+          {availableProjects.length
+            ? "No available work matches your search or Saved filter."
+            : "No verified, unassigned development work is available right now."}
+          {availableProjects.length === 0 && canClaim && " Claimable work will appear here after payment is verified."}
         </p>
       )}
 
