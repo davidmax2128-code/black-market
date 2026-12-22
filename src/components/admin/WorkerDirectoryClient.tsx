@@ -160,7 +160,13 @@ export function WorkerDirectoryClient() {
         body: JSON.stringify({ targetUserId: worker.id }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not remove worker.");
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove worker.");
+      }
       setWorkers((current) => current.filter((item) => item.id !== worker.id));
       setNotice(`${name} was deleted from the active directory. Historical records were retained.`);
     } catch (cause) {
@@ -188,7 +194,13 @@ export function WorkerDirectoryClient() {
         body: JSON.stringify({ targetUserIds: workers.map((worker) => worker.id) }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not remove all workers.");
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove all workers.");
+      }
       setWorkers([]);
       setNotice(`${payload.removedCount ?? workers.length} workers were deleted from the active directory. Historical records were retained.`);
     } catch (cause) {

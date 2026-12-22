@@ -149,7 +149,13 @@ export function CustomerDirectoryClient() {
         body: JSON.stringify({ targetUserId: customer.id }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not remove customer.");
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove customer.");
+      }
       setCustomers((current) => current.filter((item) => item.id !== customer.id));
       setExpandedId((current) => current === customer.id ? null : current);
       setNotice(`${name} was deleted from the active directory. Historical records were retained.`);
@@ -178,7 +184,13 @@ export function CustomerDirectoryClient() {
         body: JSON.stringify({ targetUserIds: customers.map((customer) => customer.id) }),
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.error ?? "Could not remove all customers.");
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove all customers.");
+      }
       setCustomers([]);
       setExpandedId(null);
       setNotice(`${payload.removedCount ?? customers.length} customers were deleted from the active directory. Historical records were retained.`);
