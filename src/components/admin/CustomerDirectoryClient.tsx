@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search, UserRoundX } from "lucide-react";
+import { Download, Search, Trash2, UserRoundX } from "lucide-react";
 import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 interface CustomerRecord {
@@ -44,6 +44,7 @@ export function CustomerDirectoryClient() {
   const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [deletingAll, setDeletingAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -159,6 +160,35 @@ export function CustomerDirectoryClient() {
     }
   }
 
+  async function removeAllCustomers() {
+    if (!customers.length) return;
+    if (!window.confirm(
+      `Delete all ${customers.length} customers from the active directory? This revokes their portal access and retains historical financial and work records. This cannot be undone.`
+    )) {
+      return;
+    }
+
+    setDeletingAll(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/customers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserIds: customers.map((customer) => customer.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not remove all customers.");
+      setCustomers([]);
+      setExpandedId(null);
+      setNotice(`${payload.removedCount ?? customers.length} customers were deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove all customers.");
+    } finally {
+      setDeletingAll(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -169,6 +199,10 @@ export function CustomerDirectoryClient() {
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <span className="text-sm text-white/50">{filteredCustomers.length} customers</span>
+          <button type="button" disabled={deletingAll || !customers.length} onClick={() => void removeAllCustomers()} className="inline-flex items-center gap-2 rounded-xl border border-rose-300/25 px-3 py-2 text-sm text-rose-100 hover:bg-rose-300/10 disabled:opacity-50">
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            {deletingAll ? "Deleting…" : "Delete all"}
+          </button>
           <button type="button" disabled={exporting || !customers.length} onClick={() => void exportCustomers()} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-white/75 hover:bg-white/5 disabled:opacity-50">
             <Download className="h-4 w-4" aria-hidden="true" />
             {exporting ? "Preparing export…" : "Download CSV"}

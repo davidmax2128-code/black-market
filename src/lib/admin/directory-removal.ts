@@ -29,40 +29,55 @@ export async function removeDirectoryAccount(
   }
 
   const body = await request.json().catch(() => null);
-  const parsed = z.object({ targetUserId: z.string().uuid() }).safeParse(body);
+  const parsed = z
+    .object({
+      targetUserId: z.string().uuid().optional(),
+      targetUserIds: z.array(z.string().uuid()).min(1).max(1000).optional(),
+    })
+    .refine(
+      (value) => Boolean(value.targetUserId) !== Boolean(value.targetUserIds),
+      { message: "Provide one account or a list of accounts." }
+    )
+    .safeParse(body);
   if (!parsed.success) {
     return NextResponse.json({ error: "Invalid account identifier." }, { status: 400 });
   }
-  if (parsed.data.targetUserId === decision.context.userId) {
+
+  const targetUserIds = parsed.data.targetUserIds
+    ? Array.from(new Set(parsed.data.targetUserIds))
+    : [parsed.data.targetUserId as string];
+  if (targetUserIds.includes(decision.context.userId)) {
     return NextResponse.json({ error: "You cannot remove your own account." }, { status: 400 });
   }
 
   const { ipAddress, userAgent } = getClientMetadata(request.headers);
   const supabase = createSupabaseAdminClient();
-  const { error } = await supabase.rpc("remove_directory_account_access", {
-    p_actor_id: decision.context.userId,
-    p_target_user_id: parsed.data.targetUserId,
-    p_expected_role: expectedRole,
-    p_ip_address: ipAddress,
-    p_user_agent: userAgent,
-  });
-  if (error) {
-    return apiErrorResponse(
-      error,
-      `api/admin/${expectedRole.toLowerCase()}-directory/removal`,
-      400,
-      "DIRECTORY_ACCOUNT_REMOVAL_FAILED"
-    );
+  for (const targetUserId of targetUserIds) {
+    const { error } = await supabase.rpc("remove_directory_account_access", {
+      p_actor_id: decision.context.userId,
+      p_target_user_id: targetUserId,
+      p_expected_role: expectedRole,
+      p_ip_address: ipAddress,
+      p_user_agent: userAgent,
+    });
+    if (error) {
+      return apiErrorResponse(
+        error,
+        `api/admin/${expectedRole.toLowerCase()}-directory/removal`,
+        400,
+        "DIRECTORY_ACCOUNT_REMOVAL_FAILED"
+      );
+    }
+
+    await revokeAllUserSessions(supabase, {
+      userId: targetUserId,
+      actorId: decision.context.userId,
+      reason: "SUPER_ADMIN_DIRECTORY_ACCOUNT_REMOVAL",
+    });
   }
 
-  await revokeAllUserSessions(supabase, {
-    userId: parsed.data.targetUserId,
-    actorId: decision.context.userId,
-    reason: "SUPER_ADMIN_DIRECTORY_ACCOUNT_REMOVAL",
-  });
-
   return NextResponse.json(
-    { ok: true },
+    { ok: true, removedCount: targetUserIds.length },
     { headers: { "Cache-Control": "private, no-store, max-age=0" } }
   );
 }

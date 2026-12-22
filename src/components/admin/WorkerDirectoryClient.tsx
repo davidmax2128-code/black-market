@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Download, Search, UserRound, UserRoundX, Users } from "lucide-react";
+import { Download, Search, Trash2, UserRound, UserRoundX, Users } from "lucide-react";
 import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 type EmploymentStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
@@ -170,6 +170,34 @@ export function WorkerDirectoryClient() {
     }
   }
 
+  async function removeAllWorkers() {
+    if (!workers.length) return;
+    if (!window.confirm(
+      `Delete all ${workers.length} workers from the active directory? This revokes their portal access and retains historical finance and work records. This cannot be undone.`
+    )) {
+      return;
+    }
+
+    setBusy("__all__");
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/workers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserIds: workers.map((worker) => worker.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not remove all workers.");
+      setWorkers([]);
+      setNotice(`${payload.removedCount ?? workers.length} workers were deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove all workers.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveWorker(workerId: string, form: HTMLFormElement) {
     const formData = new FormData(form);
     setBusy(workerId);
@@ -217,6 +245,10 @@ export function WorkerDirectoryClient() {
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
             <input className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50" placeholder="Search workers" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
+            <button type="button" disabled={busy === "__all__" || !workers.length} onClick={() => void removeAllWorkers()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-300/25 px-3 py-2.5 text-sm text-rose-100 hover:bg-rose-300/10 disabled:opacity-50">
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {busy === "__all__" ? "Deleting…" : "Delete all"}
+            </button>
             <button type="button" disabled={exporting || !workers.length} onClick={() => void exportWorkers()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 disabled:opacity-50">
               <Download className="h-4 w-4" aria-hidden="true" />
               {exporting ? "Preparing export…" : "Download CSV"}

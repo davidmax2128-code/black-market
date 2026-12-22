@@ -59,7 +59,7 @@ describe("Super Admin directory removal", () => {
     const response = await deleteCustomer(makeRequest());
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ ok: true });
+    expect(await response.json()).toEqual({ ok: true, removedCount: 1 });
     expect(mocks.requireApiAuth).toHaveBeenCalledWith({
       portal: "SUPER_ADMIN",
       requiredPermission: "portal:security",
@@ -90,6 +90,25 @@ describe("Super Admin directory removal", () => {
       "remove_directory_account_access",
       expect.objectContaining({ p_expected_role: "WORKER" })
     );
+  });
+
+  it("removes multiple directory accounts in bulk", async () => {
+    const secondUserId = "22222222-2222-4222-8222-222222222222";
+    const response = await deleteCustomer(
+      new Request("https://app.example/api/admin/directory", {
+        method: "DELETE",
+        headers: {
+          "Content-Type": "application/json",
+          Origin: "https://app.example",
+          "User-Agent": "test-agent",
+        },
+        body: JSON.stringify({ targetUserIds: [targetUserId, secondUserId] }),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ ok: true, removedCount: 2 });
+    expect(mocks.rpc).toHaveBeenCalledTimes(2);
   });
 
   it("rejects self-removal and failed MFA before changing access", async () => {
