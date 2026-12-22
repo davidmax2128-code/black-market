@@ -117,6 +117,7 @@ export const ROLE_PERMISSIONS_MATRIX: Record<AppRole, readonly Permission[]> = {
     "finance:reports",
     "finance:review_refunds",
     "finance:prepare_payouts",
+    "directories:manage",
   ],
   WORKER: [
     "portal:worker",

@@ -49,6 +49,7 @@ export type Permission =
   | "finance:review_refunds"
   | "finance:prepare_payouts"
   | "finance:approve_payout"
+  | "directories:manage"
   | "worker:view_assigned_projects"
   | "worker:claim_projects"
   | "worker:update_progress"

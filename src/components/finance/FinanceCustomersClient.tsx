@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, ShieldCheck } from "lucide-react";
+import { Download, Search, ShieldCheck, Trash2 } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
 
 interface FinanceCustomer {
   id: string;
@@ -21,6 +22,9 @@ export function FinanceCustomersClient() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -58,6 +62,91 @@ export function FinanceCustomersClient() {
     );
   }, [customers, query]);
 
+  async function removeCustomers(targetUserIds: string[]) {
+    if (!targetUserIds.length) return;
+    const deletingAll = targetUserIds.length === customers.length;
+    if (!window.confirm(
+      deletingAll
+        ? `Delete all ${targetUserIds.length} customers from the active directory? This cannot be undone.`
+        : "Delete this customer from the active directory? This cannot be undone."
+    )) return;
+
+    setBusyId(deletingAll ? "__all__" : targetUserIds[0]);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/portals/finance/directory", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          deletingAll
+            ? { role: "CUSTOMER", targetUserIds }
+            : { role: "CUSTOMER", targetUserId: targetUserIds[0] }
+        ),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove customer.");
+      }
+      setCustomers((current) =>
+        deletingAll
+          ? []
+          : current.filter((customer) => customer.id !== targetUserIds[0])
+      );
+      setNotice("Customer directory record(s) removed.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove customer.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function exportCustomers() {
+    if (!customers.length) return;
+    if (!window.confirm("Download all Finance customer records and schedule them for deletion in 72 hours?")) return;
+
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const rows = [
+        ["Customer ID", "Name", "Email", "Phone", "Phone status", "Orders"],
+        ...customers.map((customer) => [
+          customer.id,
+          customer.full_name,
+          customer.email,
+          customer.phoneNumber,
+          customer.phoneStatus,
+          customer.orders.map((order) => order.id).join("; "),
+        ]),
+      ];
+      downloadCsv(`finance-customer-directory-${new Date().toISOString().slice(0, 10)}.csv`, rows);
+
+      const response = await fetch("/api/portals/finance/exports", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ role: "CUSTOMER", userIds: customers.map((customer) => customer.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not schedule customer purge.");
+      }
+      setNotice("CSV downloaded. Customer records are scheduled for deletion in 72 hours.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export customer records.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <section className="space-y-5">
       <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
@@ -66,7 +155,15 @@ export function FinanceCustomersClient() {
           <h1 className="mt-1 text-2xl font-bold text-white">Customer contact directory</h1>
           <p className="mt-1 text-sm text-white/55">Saved customer contact numbers and related order/payment statuses.</p>
         </div>
-        <span className="text-sm text-white/50">{visibleCustomers.length} customers</span>
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-sm text-white/50">{visibleCustomers.length} customers</span>
+          <button type="button" disabled={exporting || !customers.length} onClick={() => void exportCustomers()} className="inline-flex items-center gap-2 rounded-xl border border-white/10 px-3 py-2 text-sm text-white/75 disabled:opacity-50">
+            <Download className="h-4 w-4" /> {exporting ? "Preparing…" : "Download CSV"}
+          </button>
+          <button type="button" disabled={busyId === "__all__" || !customers.length} onClick={() => void removeCustomers(customers.map((customer) => customer.id))} className="inline-flex items-center gap-2 rounded-xl border border-rose-300/25 px-3 py-2 text-sm text-rose-100 disabled:opacity-50">
+            <Trash2 className="h-4 w-4" /> {busyId === "__all__" ? "Deleting…" : "Delete all"}
+          </button>
+        </div>
       </header>
 
       <label className="nexora-card relative block rounded-2xl p-4">
@@ -80,6 +177,7 @@ export function FinanceCustomersClient() {
       </label>
 
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
+      {notice && <p className="rounded-xl border border-emerald-300/25 bg-emerald-300/10 p-3 text-sm text-emerald-100" role="status">{notice}</p>}
       {loading && <p className="text-sm text-white/55">Loading customer records…</p>}
       {!loading && !error && !visibleCustomers.length && (
         <p className="nexora-card rounded-2xl p-6 text-sm text-white/55">No customers match this search.</p>
@@ -110,7 +208,12 @@ export function FinanceCustomersClient() {
                   <span className="text-xs text-white/40">No phone number saved</span>
                 )}
               </div>
-              <p className="text-xs text-white/55">{customer.orders.length} related orders</p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-white/55">{customer.orders.length} related orders</p>
+                <button type="button" disabled={busyId === customer.id} onClick={() => void removeCustomers([customer.id])} className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-2.5 py-1.5 text-xs text-rose-100 disabled:opacity-50">
+                  <Trash2 className="h-3.5 w-3.5" /> {busyId === customer.id ? "Deleting…" : "Delete"}
+                </button>
+              </div>
             </div>
             <div className="mt-4 border-t border-white/10 pt-3">
               <h2 className="text-xs font-semibold uppercase tracking-wide text-white/45">Order/payment references</h2>
