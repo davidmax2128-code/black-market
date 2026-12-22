@@ -263,6 +263,66 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+@media (max-width: 430px) {
+  .customer-main > main {
+    padding: 18px 12px calc(96px + env(safe-area-inset-bottom));
+  }
+
+  .customer-workspace-heading h1 {
+    font-size: 28px;
+  }
+
+  .customer-workspace-heading {
+    gap: 12px;
+  }
+
+  .customer-dashboard-stats {
+    gap: 8px;
+  }
+
+  .customer-dashboard-stat {
+    min-height: 108px;
+    padding: 14px 12px;
+  }
+
+  .customer-dashboard-stat strong {
+    font-size: 28px;
+  }
+
+  .customer-dashboard-records {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .customer-dashboard-records > section {
+    padding: 14px;
+  }
+
+  .customer-ambient-panel {
+    grid-template-columns: 1fr;
+  }
+
+  .customer-ambient-copy {
+    padding: 18px;
+  }
+
+  .customer-ambient-copy h2 {
+    font-size: 30px;
+  }
+
+  .customer-ambient-scene {
+    min-height: 230px;
+  }
+
+  .customer-mobile-tabbar {
+    padding-left: 4px;
+    padding-right: 4px;
+  }
+
+  .customer-mobile-tabbar button {
+    min-height: 52px;
+  }
+}
 .customer-first-visit-intro {
   position: fixed;
   z-index: 105;
