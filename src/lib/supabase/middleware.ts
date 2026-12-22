@@ -183,7 +183,7 @@ export async function updateSessionAndEnforcePortals(request: NextRequest) {
     return NextResponse.redirect(deniedUrl);
   }
 
-  if (accountStatus === "SUSPENDED" || accountStatus === "DEACTIVATED") {
+  if (accountStatus === "DEACTIVATED") {
     const loginPath = portal ? PORTAL_CONFIG[portal].loginPath : "/customer/login";
     const suspendedUrl = new URL(loginPath, request.url);
     suspendedUrl.searchParams.set("reason", "account_suspended");

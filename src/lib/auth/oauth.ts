@@ -147,11 +147,7 @@ export async function resolvePostAuthFlow(
   if (roleError) {
     throw new Error(`Could not verify account role: ${roleError.message}`);
   }
-  if (
-    existingProfile &&
-    (existingProfile.account_status === "SUSPENDED" ||
-      existingProfile.account_status === "DEACTIVATED")
-  ) {
+  if (existingProfile?.account_status === "DEACTIVATED") {
     await Promise.all([
       recordLoginEvent(adminClient, {
         userId: params.user.id,

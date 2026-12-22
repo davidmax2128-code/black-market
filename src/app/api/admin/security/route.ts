@@ -298,57 +298,10 @@ export async function POST(request: Request) {
     }
 
     case "suspend_account": {
-      if (payload.targetUserId === context.userId) {
-        return NextResponse.json(
-          { error: "You cannot suspend your own Super Admin account." },
-          { status: 400 }
-        );
-      }
-
-      const { data: targetRoleRow, error: targetRoleError } = await adminClient
-        .from("user_roles")
-        .select("role")
-        .eq("user_id", payload.targetUserId)
-        .maybeSingle();
-      if (targetRoleError) {
-        return NextResponse.json(
-          { error: "Could not verify the target account role." },
-          { status: 500 }
-        );
-      }
-      if (
-        targetRoleRow?.role === "CUSTOMER" ||
-        targetRoleRow?.role === "WORKER"
-      ) {
-        return NextResponse.json(
-          { error: "Customer and Worker accounts cannot be suspended." },
-          { status: 403 }
-        );
-      }
-
-      await adminClient
-        .from("profiles")
-        .update({ account_status: "SUSPENDED" })
-        .eq("id", payload.targetUserId);
-
-      await revokeAllUserSessions(adminClient, {
-        userId: payload.targetUserId,
-        actorId: context.userId,
-        reason: `ACCOUNT_SUSPENDED: ${payload.reason}`,
-      });
-
-      await recordAuditLog(adminClient, {
-        actorId: context.userId,
-        action: "ACCOUNT_SUSPENDED",
-        targetAccountId: payload.targetUserId,
-        targetResource: "profiles.account_status",
-        previousValue: { account_status: "ACTIVE" },
-        newValue: { account_status: "SUSPENDED", reason: payload.reason },
-        ipAddress,
-        userAgent,
-      });
-
-      return NextResponse.json({ ok: true });
+      return NextResponse.json(
+        { error: "Account suspension is disabled." },
+        { status: 403 }
+      );
     }
 
     case "activate_account": {

@@ -11,7 +11,6 @@ import {
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
-  UserX,
 } from "lucide-react";
 import { Dialog } from "@/components/ui/Dialog";
 
@@ -796,26 +795,7 @@ export function SecurityDashboardClient() {
                         >
                           Revoke Sessions
                         </button>
-                        {["CUSTOMER", "WORKER"].includes(role) ? null : emp.account_status === "ACTIVE" ? (
-                          <button
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              executeSecurityAction(
-                                {
-                                  action: "suspend_account",
-                                  targetUserId: emp.id,
-                                  reason: "Suspended by Super Admin",
-                                },
-                                `Suspended ${emp.email}.`
-                              )
-                            }
-                            className="inline-flex items-center gap-1 rounded-lg border border-red-500/40 px-2.5 py-1 text-red-200 hover:bg-red-500/20"
-                          >
-                            <UserX className="h-3 w-3" />
-                            Suspend
-                          </button>
-                        ) : (
+                        {emp.account_status === "ACTIVE" ? null : (
                           <button
                             type="button"
                             disabled={busy}

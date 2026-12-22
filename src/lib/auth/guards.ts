@@ -76,10 +76,7 @@ export function evaluateAuthorization(
     };
   }
 
-  if (
-    context.profile.account_status === "SUSPENDED" ||
-    context.profile.account_status === "DEACTIVATED"
-  ) {
+  if (context.profile.account_status === "DEACTIVATED") {
     return {
       allowed: false,
       status: 403,

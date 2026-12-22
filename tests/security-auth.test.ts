@@ -1023,7 +1023,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
     }
   });
 
-  it("blocks suspended accounts across login and server guards", async () => {
+  it("allows legacy suspended status records because suspension is disabled", async () => {
     mockState.db.tables.profiles.push({
       id: "susp-1",
       email: "suspended@nexoradigital.studio",
@@ -1047,10 +1047,7 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
         userAgent: "Vitest",
       }
     );
-    expect(outcome.allowed).toBe(false);
-    if (!outcome.allowed) {
-      expect(outcome.code).toBe("ACCOUNT_SUSPENDED");
-    }
+    expect(outcome.allowed).toBe(true);
 
     const ctx = buildAuthContext({
       userId: "susp-1",
@@ -1058,10 +1055,6 @@ describe("MODULE 12 — AUTHENTICATION SECURITY", () => {
       accountStatus: "SUSPENDED",
     });
     const guard = evaluateAuthorization(ctx, { portal: "WORKER" });
-    expect(guard.allowed).toBe(false);
-    if (!guard.allowed) {
-      expect(guard.status).toBe(403);
-      expect(guard.code).toBe("ACCOUNT_SUSPENDED");
-    }
+    expect(guard.allowed).toBe(true);
   });
 });
