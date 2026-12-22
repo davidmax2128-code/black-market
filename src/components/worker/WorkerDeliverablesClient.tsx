@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Upload } from "lucide-react";
+import { Download, Trash2, Upload } from "lucide-react";
 import { Skeleton } from "@/components/ui";
 import { archiveFolderAsZip } from "@/lib/projects/folder-archive";
 
@@ -35,6 +35,7 @@ export function WorkerDeliverablesClient() {
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [deleteBusyId, setDeleteBusyId] = useState<string | null>(null);
   const folderInputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -75,6 +76,28 @@ export function WorkerDeliverablesClient() {
       setError(cause instanceof Error ? cause.message : "Could not load files.");
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function deleteDeliverable(deliverable: Deliverable) {
+    if (!window.confirm(`Delete ${deliverable.file_name}? This cannot be undone.`)) return;
+
+    setDeleteBusyId(deliverable.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/portals/worker/deliverables/${encodeURIComponent(deliverable.id)}`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not delete the file.");
+      setDeliverables((current) => current.filter((item) => item.id !== deliverable.id));
+      setNotice(`${deliverable.file_name} was deleted.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete the file.");
+    } finally {
+      setDeleteBusyId(null);
     }
   }
 
@@ -329,13 +352,25 @@ export function WorkerDeliverablesClient() {
               </span>
               {item.summary && <p className="mt-1 text-sm text-white/65">{item.summary}</p>}
             </div>
-            <a
-              href={`/api/portals/worker/deliverables/${item.id}`}
-              className="rounded-lg border border-white/10 p-2 text-cyan-200"
-              aria-label={`Download ${item.file_name}`}
-            >
-              <Download className="h-4 w-4" />
-            </a>
+            <div className="flex items-center gap-2">
+              <a
+                href={`/api/portals/worker/deliverables/${item.id}`}
+                className="rounded-lg border border-white/10 p-2 text-cyan-200"
+                aria-label={`Download ${item.file_name}`}
+              >
+                <Download className="h-4 w-4" />
+              </a>
+              <button
+                type="button"
+                disabled={deleteBusyId === item.id}
+                onClick={() => void deleteDeliverable(item)}
+                className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 p-2 text-rose-100 disabled:opacity-50"
+                aria-label={`Delete ${item.file_name}`}
+              >
+                <Trash2 className="h-4 w-4" />
+                <span className="sr-only">{deleteBusyId === item.id ? "Deleting…" : "Delete"}</span>
+              </button>
+            </div>
           </article>
         ))}
         {!loading && !deliverables.length && !error && (
