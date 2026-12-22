@@ -46,6 +46,7 @@ import { Dialog } from "@/components/ui/Dialog";
 import type { AalLevel, AppRole, PortalType } from "@/lib/types/auth";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
+import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
 
 const CustomerCommandPalette = dynamic(
   () =>
@@ -583,6 +584,7 @@ export function PortalShell({
                 {pauseAnimations ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
               </button>
               <ThemeToggle />
+              {portal === "CUSTOMER" && <PwaInstallButton />}
               <CustomerCommandPalette onSelectTab={selectCustomerTab} />
               <button
                 type="button"

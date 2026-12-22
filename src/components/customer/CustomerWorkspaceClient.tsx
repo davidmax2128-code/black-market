@@ -731,17 +731,27 @@ export function CustomerWorkspaceClient({
                     <p>Notifications</p>
                     <span>{unreadNotifications} unread updates</span>
                   </div>
-                  {unreadNotifications > 0 && (
+                  <div className="flex items-center gap-2">
+                    {unreadNotifications > 0 && (
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() =>
+                          void runAction({ action: "notifications-read-all" })
+                        }
+                      >
+                        Mark all read
+                      </button>
+                    )}
                     <button
                       type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runAction({ action: "notifications-read-all" })
-                      }
+                      onClick={() => setNotificationOpen(false)}
+                      aria-label="Close notifications"
+                      className="customer-popover-close"
                     >
-                      Mark all read
+                      <X className="h-4 w-4" />
                     </button>
-                  )}
+                  </div>
                 </div>
                 <div className="customer-popover-list">
                   {data.notifications.slice(0, 6).map((notification) => (

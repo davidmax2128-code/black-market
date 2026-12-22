@@ -49,6 +49,41 @@
   color: #d7bd86;
 }
 
+.customer-pwa-install {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid rgba(200, 169, 106, 0.22);
+  border-radius: 999px;
+  background: rgba(17, 24, 39, 0.9);
+  padding: 0 12px;
+  color: #e8edf5;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.customer-pwa-install svg {
+  width: 16px;
+  height: 16px;
+}
+
+.customer-pwa-install-help {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 140;
+  width: min(280px, calc(100vw - 24px));
+  border: 1px solid rgba(200, 169, 106, 0.24);
+  border-radius: 12px;
+  background: #111827;
+  padding: 12px;
+  color: #d9e0ea;
+  font-size: 12px;
+  line-height: 1.5;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .customer-shell :is(.nexora-card, .customer-service-card, .customer-stat-card, .customer-order-card) {
     transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
@@ -130,6 +165,39 @@
 @media (max-width: 720px), (prefers-reduced-motion: reduce) {
   .customer-css-monitor {
     transform: none !important;
+  }
+}
+
+@media (max-width: 720px) {
+  .customer-workspace-heading-actions > .relative {
+    display: none;
+  }
+
+  .customer-notification-popover {
+    top: 68px;
+    right: 8px;
+    left: 8px;
+    width: auto;
+    max-height: min(68dvh, 560px);
+    border-radius: 14px;
+  }
+
+  .customer-popover-list {
+    max-height: calc(min(68dvh, 560px) - 70px);
+  }
+
+  .customer-topbar > div:last-child {
+    gap: 6px;
+  }
+
+  .customer-pwa-install {
+    min-width: 40px;
+    justify-content: center;
+    padding: 0 10px;
+  }
+
+  .customer-pwa-install span {
+    display: none;
   }
 }
 .customer-first-visit-intro {
@@ -867,6 +935,15 @@
   background: transparent;
   color: #bdbdbd;
   font-size: 10px;
+}
+
+.customer-popover-close {
+  display: inline-grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 999px;
+  border: 1px solid #292929 !important;
 }
 
 .customer-popover-list {

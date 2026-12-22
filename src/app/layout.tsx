@@ -19,6 +19,11 @@ export const metadata: Metadata = {
   title: "Black Market Digital Studio",
   description:
     "Turning Vision Into Technology. Black Market builds thoughtful websites, useful software, and connected digital experiences.",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon-192.png",
+    apple: "/icon-192.png",
+  },
 };
 
 export default function RootLayout({
