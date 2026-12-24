@@ -257,18 +257,6 @@ export function PublicSiteShell({
                 </button>
                 <button
                   type="button"
-                  onClick={() => openSupport("Question about Privacy")}
-                >
-                  Privacy
-                </button>
-                <button
-                  type="button"
-                  onClick={() => openSupport("Question about Refunds")}
-                >
-                  Refunds
-                </button>
-                <button
-                  type="button"
                   onClick={() => setCookieSettingsOpen(true)}
                 >
                   Cookie settings

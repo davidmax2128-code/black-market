@@ -23,9 +23,9 @@ export function ContactSupportDialog({
     >
       <div className={styles.dialogContent}>
         <p>
-          Contact us directly or send a message. Terms, privacy, and refund
-          footer options open an inquiry with the topic prefilled. We use your
-          form details only to reply.
+          Contact us directly or send a message. The Terms footer option opens
+          an inquiry with the topic prefilled. We use your form details only to
+          reply.
         </p>
         <div className={styles.contactChannels}>
           <a href="mailto:noreply.blackmarket.support@gmail.com">
