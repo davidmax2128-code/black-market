@@ -18,6 +18,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { Dialog } from "@/components/ui/Dialog";
 import { ContactSupportDialog } from "@/components/public/ContactSupportDialog";
 import styles from "./PublicSite.module.css";
 
@@ -46,6 +47,7 @@ export function PublicSiteShell({
   const [servicesOpen, setServicesOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [cookieSettingsOpen, setCookieSettingsOpen] = useState(false);
   const [supportSubject, setSupportSubject] = useState("");
   const [lightTheme, setLightTheme] = useState(false);
   const servicesButtonRef = useRef<HTMLButtonElement>(null);
@@ -247,10 +249,30 @@ export function PublicSiteShell({
                 <span>Black Market</span>
               </Link>
               <nav className={styles.footerLinks} aria-label="Footer">
-                <span aria-disabled="true">Terms</span>
-                <span aria-disabled="true">Privacy</span>
-                <span aria-disabled="true">Refunds</span>
-                <span aria-disabled="true">Cookie settings</span>
+                <button
+                  type="button"
+                  onClick={() => openSupport("Question about Terms of Service")}
+                >
+                  Terms
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSupport("Question about Privacy")}
+                >
+                  Privacy
+                </button>
+                <button
+                  type="button"
+                  onClick={() => openSupport("Question about Refunds")}
+                >
+                  Refunds
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCookieSettingsOpen(true)}
+                >
+                  Cookie settings
+                </button>
                 <button type="button" onClick={() => openSupport()}>
                   Support
                 </button>
@@ -268,6 +290,28 @@ export function PublicSiteShell({
           subject={supportSubject}
           onClose={() => setSupportOpen(false)}
         />
+        <Dialog
+          open={cookieSettingsOpen}
+          onClose={() => setCookieSettingsOpen(false)}
+          title="Cookie settings"
+          className={styles.dialog}
+          overlayClassName={styles.dialogOverlay}
+        >
+          <div className={styles.dialogContent}>
+            <p>
+              Essential cookies support secure sign-in and keep your session
+              working. They are always on while using the customer portal.
+            </p>
+            <div className={styles.cookieStatus}>
+              <span>Essential cookies</span>
+              <strong>Always active</strong>
+            </div>
+            <p>
+              This site does not currently use analytics or advertising
+              cookies, so there are no optional cookies to enable or disable.
+            </p>
+          </div>
+        </Dialog>
       </div>
     </OpenSupportContext.Provider>
   );

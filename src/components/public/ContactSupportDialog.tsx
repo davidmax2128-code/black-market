@@ -23,10 +23,27 @@ export function ContactSupportDialog({
     >
       <div className={styles.dialogContent}>
         <p>
-          Tell us what you have in mind. We use your details only to reply to
-          your inquiry.
+          Contact us directly or send a message. Terms, privacy, and refund
+          footer options open an inquiry with the topic prefilled. We use your
+          form details only to reply.
         </p>
-        <ContactForm key={subject} initialSubject={subject} />
+        <div className={styles.contactChannels}>
+          <a href="mailto:noreply.blackmarket.support@gmail.com">
+            Email support: noreply.blackmarket.support@gmail.com
+          </a>
+          <a
+            href="https://chat.whatsapp.com/IT1ONiZh6RzFWCZo16HFwA"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            WhatsApp support group
+          </a>
+        </div>
+        <ContactForm
+          key={subject}
+          initialSubject={subject}
+          subjectLabel="Question or topic"
+        />
       </div>
     </Dialog>
   );

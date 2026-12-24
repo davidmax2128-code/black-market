@@ -930,12 +930,6 @@
   color: var(--public-accent);
 }
 
-.footerLinks [aria-disabled="true"] {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-}
-
 .footerMeta {
   margin-top: 26px;
   padding-top: 20px;
@@ -971,6 +965,44 @@
   display: grid;
   gap: 18px;
   padding-top: 4px;
+}
+
+.contactChannels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.contactChannels a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border: 1px solid var(--public-line);
+  border-radius: 4px;
+  overflow-wrap: anywhere;
+  padding: 8px 12px;
+  color: var(--public-text);
+  font-size: 13px;
+}
+
+.contactChannels a:hover {
+  border-color: var(--public-accent);
+  color: var(--public-accent);
+}
+
+.cookieStatus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--public-line);
+  border-radius: 4px;
+  padding: 12px;
+  font-size: 14px;
+}
+
+.cookieStatus strong {
+  color: var(--public-accent);
 }
 
 .dialogContent :global(form) {
