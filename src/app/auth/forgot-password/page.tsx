@@ -13,7 +13,8 @@ import {
 
 function ForgotPasswordContent() {
   const searchParams = useSearchParams();
-  const portal = (searchParams.get("portal") ?? "CUSTOMER").toUpperCase();
+  const requestedPortal = (searchParams.get("portal") ?? "CUSTOMER").toUpperCase();
+  const portal = requestedPortal;
   const [email, setEmail] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -22,9 +23,7 @@ function ForgotPasswordContent() {
   const loginBackPath =
     portal === "SUPER_ADMIN"
       ? "/super-admin/login"
-      : portal === "ADMIN"
-        ? "/admin/login"
-        : portal === "FINANCE"
+      : portal === "FINANCE"
           ? "/finance/login"
         : portal === "WORKER"
           ? "/worker/login"

@@ -17,7 +17,7 @@ import type { StaffRole } from "@/lib/types/auth";
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
   });
 
@@ -114,7 +114,7 @@ const securityActionSchema = z.discriminatedUnion("action", [
     action: z.literal("invite_employee"),
     email: z.string().email(),
     fullName: z.string().trim().min(2).max(100),
-    assignedRole: z.enum(["ADMIN", "FINANCE", "WORKER", "SUPER_ADMIN"]),
+    assignedRole: z.enum(["FINANCE", "WORKER", "SUPER_ADMIN"]),
     department: z.string().max(80).optional(),
     jobTitle: z.string().max(80).optional(),
     workspaceDomainHint: z.string().max(80).optional(),
@@ -129,7 +129,6 @@ const securityActionSchema = z.discriminatedUnion("action", [
     targetUserId: z.string().uuid(),
     newRole: z.enum([
       "SUPER_ADMIN",
-      "ADMIN",
       "FINANCE",
       "WORKER",
       "CUSTOMER",
@@ -176,11 +175,10 @@ export async function POST(request: Request) {
     );
   }
 
-  // Sensitive security & privilege changes require SUPER_ADMIN + AAL2 + recent MFA verification
+  // All staff security actions require an active AAL2 Super Admin session.
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
-    requireRecentMfa: true,
   });
 
   if (!decision.allowed) {
@@ -197,6 +195,20 @@ export async function POST(request: Request) {
       { error: parsed.error.issues[0]?.message ?? "Invalid security action payload." },
       { status: 400 }
     );
+  }
+
+  if (parsed.data.action !== "invite_employee") {
+    const stepUpDecision = await requireApiAuth({
+      portal: "SUPER_ADMIN",
+      requiredPermission: "portal:security",
+      requireRecentMfa: true,
+    });
+    if (!stepUpDecision.allowed) {
+      return NextResponse.json(
+        { error: stepUpDecision.message, code: stepUpDecision.code },
+        { status: stepUpDecision.status }
+      );
+    }
   }
 
   const { context } = decision;
@@ -286,36 +298,10 @@ export async function POST(request: Request) {
     }
 
     case "suspend_account": {
-      if (payload.targetUserId === context.userId) {
-        return NextResponse.json(
-          { error: "You cannot suspend your own Super Admin account." },
-          { status: 400 }
-        );
-      }
-
-      await adminClient
-        .from("profiles")
-        .update({ account_status: "SUSPENDED" })
-        .eq("id", payload.targetUserId);
-
-      await revokeAllUserSessions(adminClient, {
-        userId: payload.targetUserId,
-        actorId: context.userId,
-        reason: `ACCOUNT_SUSPENDED: ${payload.reason}`,
-      });
-
-      await recordAuditLog(adminClient, {
-        actorId: context.userId,
-        action: "ACCOUNT_SUSPENDED",
-        targetAccountId: payload.targetUserId,
-        targetResource: "profiles.account_status",
-        previousValue: { account_status: "ACTIVE" },
-        newValue: { account_status: "SUSPENDED", reason: payload.reason },
-        ipAddress,
-        userAgent,
-      });
-
-      return NextResponse.json({ ok: true });
+      return NextResponse.json(
+        { error: "Account suspension is disabled." },
+        { status: 403 }
+      );
     }
 
     case "activate_account": {
@@ -391,7 +377,7 @@ export async function POST(request: Request) {
       }
       if (
         !targetRole ||
-        !["ADMIN", "FINANCE", "WORKER"].includes(targetRole.role)
+        !["FINANCE", "WORKER"].includes(targetRole.role)
       ) {
         return NextResponse.json(
           { error: "MFA or passkeys can only be reset for staff accounts." },

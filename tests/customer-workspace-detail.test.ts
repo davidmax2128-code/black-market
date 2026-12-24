@@ -32,6 +32,7 @@ describe("customer workspace order details", () => {
         select: vi.fn(() => builder),
         eq: vi.fn(() => builder),
         order: vi.fn(() => builder),
+        limit: vi.fn(() => builder),
         maybeSingle: vi.fn(async () => ({
           data:
             table === "orders"

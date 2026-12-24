@@ -418,7 +418,7 @@ export async function getAuthContext(): Promise<{
     return { context: null, invalidReason: "UNAUTHENTICATED" };
   }
 
-  if (profile.account_status === "SUSPENDED" || profile.account_status === "DEACTIVATED") {
+  if (profile.account_status === "DEACTIVATED") {
     return { context: null, invalidReason: "ACCOUNT_SUSPENDED" };
   }
 

@@ -7,7 +7,6 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
   Bell,
-  X,
 } from "lucide-react";
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 import {
@@ -15,7 +14,10 @@ import {
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
-import { date, formatCustomerName, text } from "./workspace/workspace-model";
+import {
+  calculateOrderTotalCents,
+  formatCustomerName,
+} from "./workspace/workspace-model";
 import type {
   WorkspaceData,
   WorkspaceOrderFilters,
@@ -23,17 +25,15 @@ import type {
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { useCustomerFinancialRealtime } from "@/lib/realtime/customerFinancialRealtime";
+import type { ManualPaymentReceipt } from "./workspace/PaymentReceipt";
 
 const Dashboard = dynamic(
   () => import("./workspace/tabs/DashboardTab").then((module) => module.Dashboard),
   { loading: () => <CustomerTabSkeleton /> }
 );
-const Wallet = dynamic(
-  () => import("./workspace/tabs/WalletTab").then((module) => module.Wallet),
-  { loading: () => <CustomerTabSkeleton /> }
-);
+const loadNewOrderTab = () => import("./workspace/tabs/NewOrderTab");
 const NewOrder = dynamic(
-  () => import("./workspace/tabs/NewOrderTab").then((module) => module.NewOrder),
+  () => loadNewOrderTab().then((module) => module.NewOrder),
   { loading: () => <CustomerTabSkeleton /> }
 );
 const Orders = dynamic(
@@ -67,6 +67,13 @@ const Notifications = dynamic(
     ),
   { loading: () => <CustomerTabSkeleton /> }
 );
+const CustomerNotificationPopover = dynamic(
+  () =>
+    import("./CustomerNotificationPopover").then(
+      (module) => module.CustomerNotificationPopover
+    ),
+  { ssr: false }
+);
 
 function CustomerTabSkeleton() {
   return (
@@ -83,6 +90,7 @@ function CustomerTabSkeleton() {
 
 declare global {
   interface WindowEventMap {
+    "nexora:open-notifications": CustomEvent<HTMLElement>;
     "nexora:open-tab": CustomEvent<CustomerWorkspaceTab>;
     "nexora:active-tab": CustomEvent<CustomerWorkspaceTab>;
   }
@@ -96,13 +104,11 @@ export function CustomerWorkspaceClient({
   initialData,
   email,
   fullName,
-  upiId,
   initialTab,
 }: {
   initialData: WorkspaceData;
   email: string;
   fullName: string;
-  upiId: string;
   initialTab: CustomerWorkspaceTab;
 }) {
   const { reducedMotion } = useMotionSafe();
@@ -128,19 +134,20 @@ export function CustomerWorkspaceClient({
   const [selectedOrderId, setSelectedOrderId] = useState(
     initialData.orders[0]?.id as string | undefined
   );
-  const [depositAmount, setDepositAmount] = useState("");
-  const [upiQrCode, setUpiQrCode] = useState<string | null>(null);
+  const [directPaymentOrder, setDirectPaymentOrder] = useState<{
+    id: string;
+    amountCents: number;
+    serviceName: string;
+  } | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const notificationReturnFocusRef = useRef<HTMLElement | null>(null);
   const sectionRequestVersions = useRef({ orders: 0, invoices: 0 });
 
   useCustomerFinancialRealtime(initialData.customerId, {
-    onWalletBalanceChange: (balanceCents) => {
-      setData((current) => ({
-        ...current,
-        wallet: { ...current.wallet, balance_cents: balanceCents },
-      }));
-    },
     onOrderStatusChange: (orderId, status) => {
+      if (selectedOrderId === orderId) {
+        setOrderDetailsRevision((revision) => revision + 1);
+      }
       setData((current) => {
         const existingOrder = current.orders.find(
           (order) => String(order.id) === orderId
@@ -191,7 +198,6 @@ export function CustomerWorkspaceClient({
     ) => {
       const sectionByTab: Partial<Record<CustomerWorkspaceTab, string>> = {
         dashboard: "dashboard",
-        wallet: "wallet",
         "new-order": "new-order",
         orders: "orders",
         invoices: "invoices",
@@ -200,12 +206,7 @@ export function CustomerWorkspaceClient({
       };
       const section = sectionByTab[tab];
       if (!section) return;
-      const pageKey =
-        tab === "wallet"
-          ? "transactions"
-          : tab === "orders" || tab === "invoices"
-            ? tab
-            : null;
+      const pageKey = tab === "orders" || tab === "invoices" ? tab : null;
       const page = options.page ?? 1;
       const requestVersion =
         tab === "orders" || tab === "invoices"
@@ -308,11 +309,10 @@ export function CustomerWorkspaceClient({
   );
 
   async function loadMoreWorkspaceSection(
-    tab: "wallet" | "orders" | "invoices",
+    tab: "orders" | "invoices",
     filters?: WorkspaceOrderFilters | { query: string }
   ) {
-    const pageKey = tab === "wallet" ? "transactions" : tab;
-    const pageInfo = data.pagination?.[pageKey];
+    const pageInfo = data.pagination?.[tab];
     if (!pageInfo?.hasMore) return;
     try {
       await refreshWorkspaceSection(tab, {
@@ -329,6 +329,7 @@ export function CustomerWorkspaceClient({
   }
 
   const selectTab = useCallback((tab: CustomerWorkspaceTab) => {
+    if (tab !== "new-order") setDirectPaymentOrder(null);
     setActiveTab(tab);
     const url = new URL(window.location.href);
     url.searchParams.set("tab", tab);
@@ -351,7 +352,25 @@ export function CustomerWorkspaceClient({
   }, [refreshWorkspaceSection, showToast]);
 
   useEffect(() => {
-    const openNotifications = () => setNotificationOpen(true);
+    if (initialTab === "new-order") return;
+    const timeout = window.setTimeout(() => {
+      void loadNewOrderTab().catch((error: unknown) => {
+        console.error("Could not preload the customer order form.", error);
+      });
+    }, 750);
+    return () => window.clearTimeout(timeout);
+  }, [initialTab]);
+
+  useEffect(() => {
+    const openNotifications = (event: Event) => {
+      if (
+        event instanceof CustomEvent &&
+        event.detail instanceof HTMLElement
+      ) {
+        notificationReturnFocusRef.current = event.detail;
+      }
+      setNotificationOpen(true);
+    };
     const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
       selectTab(resolveCustomerWorkspaceTab(event.detail));
     if (initialTab !== "dashboard") {
@@ -392,14 +411,21 @@ export function CustomerWorkspaceClient({
       data.products.find((product) => product.id === selectedProductId),
     [data.products, selectedProductId]
   );
-  const orderTotal = Math.max(
-    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1),
-    0
+  const orderTotal = calculateOrderTotalCents(
+    selectedProduct?.price_cents ?? 0,
+    quantity,
+    serviceDetails.deliveryPreference
   );
   const unreadNotifications =
     data.dashboardSummary?.unreadNotifications ??
     data.notifications.filter((notification) => !notification.is_read).length;
   const displayName = formatCustomerName(fullName || email.split("@")[0]);
+  const closeNotifications = useCallback(() => {
+    setNotificationOpen(false);
+    window.requestAnimationFrame(() =>
+      notificationReturnFocusRef.current?.focus()
+    );
+  }, []);
   const pageHeaders: Record<
     CustomerWorkspaceTab,
     { title: string; description: string }
@@ -409,13 +435,11 @@ export function CustomerWorkspaceClient({
       description:
         "Your orders, finances, files, and support—organized in one private operating space.",
     },
-    wallet: {
-      title: "Wallet",
-      description: "Review your balance, top-ups, and recent wallet activity.",
-    },
     "new-order": {
-      title: "Create a new order",
-      description: "Choose a service and tell us what you need.",
+      title: directPaymentOrder ? "Complete direct payment" : "Create a new order",
+      description: directPaymentOrder
+        ? "Pay this order directly by UPI. Finance will confirm settlement."
+        : "Choose a service and tell us what you need.",
     },
     orders: {
       title: "Your orders",
@@ -450,36 +474,6 @@ export function CustomerWorkspaceClient({
       description: "Tell us how we can improve your experience.",
     },
   };
-
-  useEffect(() => {
-    let active = true;
-    const amount = Number(depositAmount);
-    if (!upiId || !Number.isFinite(amount) || amount <= 0) {
-      setUpiQrCode(null);
-      return;
-    }
-    const upiUrl =
-      `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(
-        "Black Market Digital Studio"
-      )}&am=${amount.toFixed(2)}&cu=INR`;
-    void import("qrcode")
-      .then(({ default: QRCode }) =>
-        QRCode.toDataURL(upiUrl, {
-          margin: 2,
-          width: 220,
-          color: { dark: "#050505", light: "#FFFFFF" },
-        })
-      )
-      .then((value) => {
-        if (active) setUpiQrCode(value);
-      })
-      .catch(() => {
-        if (active) setUpiQrCode(null);
-      });
-    return () => {
-      active = false;
-    };
-  }, [depositAmount, upiId]);
 
   async function runAction(
     payload: Record<string, unknown>,
@@ -599,41 +593,6 @@ export function CustomerWorkspaceClient({
     }
   }
 
-  async function submitDeposit(formData: FormData) {
-    setBusy(true);
-    setMessage(null);
-    setMessageIsError(false);
-    try {
-      const response = await fetch("/api/portals/customer/wallet/deposits", {
-        method: "POST",
-        body: formData,
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error ?? "Top-up submission failed.");
-      setMessage(result.message ?? "Top-up submitted and is pending confirmation.");
-      showToast(result.message ?? "Top-up submitted and is pending confirmation.", "success");
-      try {
-        await refreshWorkspaceSection("wallet");
-      } catch {
-        const refreshMessage =
-          "Your top-up was submitted, but the latest wallet activity could not be refreshed.";
-        setMessage(refreshMessage);
-        setMessageIsError(true);
-        showToast(refreshMessage, "error");
-      }
-      return result;
-    } catch (error) {
-      const errorMessage =
-        error instanceof Error ? error.message : "Top-up submission failed.";
-      setMessage(errorMessage);
-      setMessageIsError(true);
-      showToast(errorMessage, "error");
-      return null;
-    } finally {
-      setBusy(false);
-    }
-  }
-
   function updateServiceDetail(name: string, value: string) {
     setServiceDetails((current) => ({ ...current, [name]: value }));
   }
@@ -664,11 +623,21 @@ export function CustomerWorkspaceClient({
         idempotencyKey: attempt.key,
       },
       isWorkerProject
-        ? "Order placed. Your verified project is waiting for a Super Admin to assign a Worker."
-        : "Order placed successfully. Opening your orders."
+        ? "Order placed. Complete direct payment below; a Super Admin will assign a Worker after payment confirmation."
+        : "Order placed. Complete direct payment below; Finance will confirm settlement."
     );
     if (result?.orderId) {
       orderAttemptRef.current = null;
+      try {
+        await refreshWorkspaceSection("orders");
+      } catch {
+        showToast("The order was created, but the latest order list could not be refreshed.", "error");
+      }
+      setDirectPaymentOrder({
+        id: result.orderId,
+        amountCents: Number(result.amountCents ?? orderTotal),
+        serviceName: selectedProduct?.name ?? serviceType,
+      });
       if (requirementFiles.length) {
         setRequirementUploadProgress(0);
         for (let index = 0; index < requirementFiles.length; index += 1) {
@@ -701,8 +670,30 @@ export function CustomerWorkspaceClient({
         setRequirementUploadProgress(100);
       }
       setSelectedOrderId(result.orderId);
-      selectTab("orders");
     }
+  }
+
+  async function submitPayment(
+    orderId: string,
+    utrReference: string,
+    evidence: File | null
+  ): Promise<ManualPaymentReceipt> {
+    const form = new FormData();
+    form.set("utrReference", utrReference);
+    if (evidence) form.set("evidence", evidence);
+    const response = await fetch(
+      `/api/portals/customer/orders/${encodeURIComponent(orderId)}/payment-submissions`,
+      { method: "POST", body: form }
+    );
+    const payload = (await response.json()) as {
+      receipt?: ManualPaymentReceipt;
+      error?: string;
+    };
+    if (!response.ok || !payload.receipt) {
+      throw new Error(payload.error ?? "Payment details could not be submitted.");
+    }
+    setOrderDetailsRevision((revision) => revision + 1);
+    return payload.receipt;
   }
 
   const panelMotion = reducedMotion
@@ -742,7 +733,10 @@ export function CustomerWorkspaceClient({
             <button
               type="button"
               className="customer-notification-trigger"
-              onClick={() => setNotificationOpen((open) => !open)}
+              onClick={(event) => {
+                notificationReturnFocusRef.current = event.currentTarget;
+                setNotificationOpen((open) => !open);
+              }}
               aria-expanded={notificationOpen}
               aria-controls="customer-notification-popover"
               aria-label={`${unreadNotifications} unread notifications`}
@@ -755,90 +749,16 @@ export function CustomerWorkspaceClient({
               )}
             </button>
             <AnimatePresence initial={false}>
-            {notificationOpen && (
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.98 }}
-                transition={{
-                  duration: reducedMotion
-                    ? MOTION_TOKENS.duration.instant
-                    : MOTION_TOKENS.duration.micro,
-                  ease: MOTION_TOKENS.easing.standard,
-                }}
-                className="customer-notification-popover"
-                id="customer-notification-popover"
-                role="region"
-                aria-label="Notifications"
-              >
-                <div className="customer-popover-header">
-                  <div>
-                    <p>Notifications</p>
-                    <span>{unreadNotifications} unread updates</span>
-                  </div>
-                  {unreadNotifications > 0 && (
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void runAction({ action: "notifications-read-all" })
-                      }
-                    >
-                      Mark all read
-                    </button>
-                  )}
-                </div>
-                <div className="customer-popover-list">
-                  {data.notifications.slice(0, 6).map((notification) => (
-                    <div
-                      key={String(notification.id)}
-                      className={
-                        notification.is_read
-                          ? "customer-notification-item"
-                          : "customer-notification-item is-unread"
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          void runAction({
-                            action: "notification-read",
-                            notificationId: notification.id,
-                          });
-                        }}
-                      >
-                        <span className="customer-notification-icon">
-                          <Bell className="h-3.5 w-3.5" />
-                        </span>
-                        <span>
-                          <strong>{text(notification.title)}</strong>
-                          <small>{text(notification.message)}</small>
-                          <em>{date(notification.created_at, true)}</em>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Delete notification"
-                        className="customer-notification-delete"
-                        disabled={busy}
-                        onClick={() =>
-                          void runAction({
-                            action: "notification-delete",
-                            notificationId: notification.id,
-                          })
-                        }
-                      >
-                        <X />
-                      </button>
-                    </div>
-                  ))}
-                  {!data.notifications.length && (
-                    <p className="customer-empty-copy">No notifications yet.</p>
-                  )}
-                </div>
-              </motion.div>
-            )}
+              {notificationOpen && (
+                <CustomerNotificationPopover
+                  notifications={data.notifications}
+                  unreadCount={unreadNotifications}
+                  busy={busy}
+                  reducedMotion={reducedMotion}
+                  onAction={runAction}
+                  onClose={closeNotifications}
+                />
+              )}
             </AnimatePresence>
           </div>
         </div>
@@ -866,30 +786,19 @@ export function CustomerWorkspaceClient({
             />
           )}
 
-          {activeTab === "wallet" && (
-            <Wallet
-              data={data}
-              busy={busy}
-              depositAmount={depositAmount}
-              setDepositAmount={setDepositAmount}
-              upiId={upiId}
-              upiQrCode={upiQrCode}
-              runAction={runAction}
-              submitDeposit={submitDeposit}
-              hasMoreTransactions={
-                data.pagination?.transactions?.hasMore ?? false
-              }
-              loadMoreTransactions={() =>
-                loadMoreWorkspaceSection("wallet")
-              }
-            />
-          )}
-
           {activeTab === "new-order" && (
             <NewOrder
+              key={directPaymentOrder?.id ?? "new-order"}
               data={data}
               busy={busy}
-              upiId={upiId}
+              paymentOrder={directPaymentOrder}
+              submitPayment={(utrReference, evidence) =>
+                submitPayment(directPaymentOrder?.id ?? "", utrReference, evidence)
+              }
+              onViewOrders={() => {
+                setDirectPaymentOrder(null);
+                selectTab("orders");
+              }}
               selectedProduct={selectedProduct}
               selectedProductId={selectedProductId}
               setSelectedProductId={setSelectedProductId}
@@ -931,6 +840,14 @@ export function CustomerWorkspaceClient({
                 }
                 setServiceDetails({});
                 setQuantity("");
+                selectTab("new-order");
+              }}
+              onContinuePayment={(order) => {
+                setDirectPaymentOrder({
+                  id: String(order.id),
+                  amountCents: Number(order.amount_cents),
+                  serviceName: String(order.service_type ?? "Service order"),
+                });
                 selectTab("new-order");
               }}
               onContactSupport={() => selectTab("support")}

@@ -14,14 +14,13 @@ import {
   Lock,
   ShieldCheck,
   Sparkles,
-  Users,
 } from "lucide-react";
 import { PORTAL_CONFIG } from "@/lib/auth/constants";
 import type { PortalType } from "@/lib/types/auth";
 
 interface PortalLoginViewProps {
   portal: PortalType;
-  themeVariant: "command" | "ledger" | "people" | "studio" | "client";
+  themeVariant: "command" | "ledger" | "studio" | "client";
 }
 
 interface PortalLoginFormProps extends PortalLoginViewProps {
@@ -57,10 +56,6 @@ const REASON_MESSAGES: Record<string, { tone: "warn" | "error" | "info"; text: s
   super_admin_email_not_allowed: {
     tone: "error",
     text: "This Super Admin login is restricted to its authorized Gmail account.",
-  },
-  super_admin_login_required: {
-    tone: "error",
-    text: "Super Admin accounts must use the dedicated Super Admin login.",
   },
   staff_invite_required: {
     tone: "error",
@@ -111,7 +106,7 @@ export function PortalLoginForm({
   const isSuperAdmin = portal === "SUPER_ADMIN";
   const isWorker = portal === "WORKER";
   const isFinanceLedger = portal === "FINANCE";
-  const isAdminCommand = portal === "ADMIN" && themeVariant === "command";
+  const isAdminCommand = themeVariant === "command" && !isSuperAdmin;
   const router = useRouter();
 
   const [email, setEmail] = useState("");
@@ -137,7 +132,7 @@ export function PortalLoginForm({
             "bg-[#1677FF] hover:bg-[#1677FF]/90 focus:ring-[#1677FF]/50",
           panelTitle: isSuperAdmin
             ? "Central Command & Governance"
-            : "Operations Control & Administration",
+            : "Super Admin Command & Administration",
           highlights: isSuperAdmin
             ? [
                 "AAL2 hardware/TOTP two-step verification enforced",
@@ -163,21 +158,6 @@ export function PortalLoginForm({
             "Segregated financial ledger with Row Level Security",
             "Dual-control approval for refunds and payouts",
             "Invitation-only employee access with role-scoped permissions",
-          ],
-        };
-      case "people":
-        return {
-          icon: Users,
-          accentBorder: "border-[#8B5CF6]/40",
-          accentGlow: "from-[#8B5CF6]/20 via-[#1677FF]/10 to-transparent",
-          pillBg: "bg-[#8B5CF6]/15 text-[#8B5CF6] border-[#8B5CF6]/40",
-          buttonPrimary:
-            "bg-[#8B5CF6] hover:bg-[#8B5CF6]/90 focus:ring-[#8B5CF6]/50",
-          panelTitle: "People Operations & Compliance",
-          highlights: [
-            "Scoped employee lifecycle, attendance, and leave records",
-            "Strict separation from independent salary self-approval",
-            "Encrypted audit trail for every HR action",
           ],
         };
       case "studio":

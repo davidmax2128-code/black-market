@@ -147,11 +147,7 @@ export async function resolvePostAuthFlow(
   if (roleError) {
     throw new Error(`Could not verify account role: ${roleError.message}`);
   }
-  if (
-    existingProfile &&
-    (existingProfile.account_status === "SUSPENDED" ||
-      existingProfile.account_status === "DEACTIVATED")
-  ) {
+  if (existingProfile?.account_status === "DEACTIVATED") {
     await Promise.all([
       recordLoginEvent(adminClient, {
         userId: params.user.id,
@@ -396,35 +392,6 @@ export async function resolvePostAuthFlow(
   }
 
   // Enforce portal authorization against existing authoritative role
-  if (params.portal === "ADMIN" && role === "SUPER_ADMIN") {
-    await Promise.all([
-      recordLoginEvent(adminClient, {
-        userId: params.user.id,
-        email,
-        portal: params.portal,
-        authMethod: params.authMethod,
-        success: false,
-        failureReason: "SUPER_ADMIN_MUST_USE_DEDICATED_LOGIN",
-        aalLevel: params.aal,
-        ipAddress: params.ipAddress,
-        userAgent: params.userAgent,
-      }),
-      createSecurityAlert(adminClient, {
-        severity: "HIGH",
-        category: "SUPER_ADMIN_ADMIN_LOGIN_ATTEMPT",
-        message: `Super Admin ${email} attempted to authenticate through the Admin login.`,
-        targetUserId: params.user.id,
-      }),
-    ]);
-
-    return {
-      allowed: false,
-      redirectTo: `${PORTAL_CONFIG.SUPER_ADMIN.loginPath}?reason=super_admin_login_required`,
-      code: "SUPER_ADMIN_LOGIN_REQUIRED",
-      error: "Super Admin accounts must use the dedicated Super Admin login.",
-    };
-  }
-
   const allowedRoles = PORTAL_CONFIG[params.portal].allowedRoles;
   if (!allowedRoles.includes(role)) {
     await Promise.all([

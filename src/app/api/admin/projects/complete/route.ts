@@ -12,7 +12,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
   }
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "projects:assign",
   });
   if (!decision.allowed) {

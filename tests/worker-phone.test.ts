@@ -8,6 +8,11 @@ describe("worker phone contact validation", () => {
     expect(normalizePhoneNumber("+44 20 7946 0958")).toBe("+442079460958");
   });
 
+  it("saves Indian national-format customer numbers without requiring a calling code", () => {
+    expect(normalizePhoneNumber("9876543210")).toBe("+919876543210");
+    expect(normalizePhoneNumber("+91 98765 43210")).toBe("+919876543210");
+  });
+
   it("rejects incomplete, invalid, and non-international numbers", () => {
     expect(normalizeWorkerPhoneNumber("9876543210")).toBeNull();
     expect(normalizeWorkerPhoneNumber("+10000000000")).toBeNull();

@@ -350,13 +350,12 @@ export default function CustomerRegisterPage() {
                   id="register-phone"
                   type="tel"
                   inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="+919876543210"
+                  autoComplete="tel-national"
+                  placeholder="9876543210"
                   required
                   value={phoneNumber}
                   onChange={(e) => setPhoneNumber(e.target.value)}
                 />
-                <small>Include your country calling code in international format.</small>
               </div>
 
               <div>

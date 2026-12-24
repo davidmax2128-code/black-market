@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { calculateFinanceDashboard } from "@/lib/payments/finance-dashboard";
 
 describe("Finance dashboard calculations", () => {
-  it("counts only reconciled ledger amounts and keeps wallet payments separate", () => {
+  it("counts only reconciled ledger amounts", () => {
     const summary = calculateFinanceDashboard(
       [
         {
@@ -32,16 +32,13 @@ describe("Finance dashboard calculations", () => {
           status: "RECONCILED",
           created_at: "2026-01-03T00:00:00.000Z",
         },
-      ],
-      [{ amount_cents: 5000 }, { amount_cents: 3000 }]
+      ]
     );
 
     expect(summary).toMatchObject({
       reconciledRevenueCents: 25000,
       reconciledRefundsCents: 2000,
       pendingApprovalCents: 7000,
-      completedWalletPaymentsCents: 8000,
-      completedWalletPaymentCount: 2,
     });
   });
 });

@@ -115,7 +115,7 @@ export async function POST(request: Request) {
   const phoneNumber = normalizePhoneNumber(parsed.data.phoneNumber);
   if (!phoneNumber) {
     return NextResponse.json(
-      { error: "Enter a valid phone number in international format with its country calling code." },
+      { error: "Enter a valid phone number." },
       { status: 400 }
     );
   }

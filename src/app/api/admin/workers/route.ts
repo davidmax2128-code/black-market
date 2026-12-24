@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { getClientMetadata, isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { removeDirectoryAccount } from "@/lib/admin/directory-removal";
 
 const workerUpdateSchema = z.object({
   targetUserId: z.string().uuid(),
@@ -19,7 +20,7 @@ const workerUpdateSchema = z.object({
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
   });
   if (!decision.allowed) {
@@ -74,7 +75,8 @@ export async function GET() {
     supabase
       .from("worker_projects")
       .select("id, assigned_worker_id, status")
-      .in("assigned_worker_id", workerIds),
+      .in("assigned_worker_id", workerIds)
+      .is("archived_at", null),
     supabase
       .from("project_tasks")
       .select("id, assigned_worker_id, status")
@@ -163,7 +165,7 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
   }
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "portal:security",
     requireRecentMfa: true,
   });
@@ -202,4 +204,8 @@ export async function PATCH(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
+}
+
+export async function DELETE(request: Request) {
+  return removeDirectoryAccount(request, "WORKER");
 }

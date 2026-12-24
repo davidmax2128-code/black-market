@@ -27,7 +27,7 @@ export async function GET() {
   const { data, error } = await supabase
     .from("worker_deliverables")
     .select("id, project_id, worker_id, file_name, file_path, content_type, file_size_bytes, summary, review_status, version_number, submitted_at, sha256, customer_visible")
-    .in("review_status", ["AWAITING_REVIEW", "SUBMITTED", "REVISION_REQUIRED"])
+    .in("review_status", ["AWAITING_REVIEW", "SUBMITTED", "REVISION_REQUIRED", "APPROVED"])
     .is("deleted_at", null)
     .order("submitted_at", { ascending: true });
   if (error) {

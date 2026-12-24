@@ -205,7 +205,7 @@ describe("custom auth session enforcement", () => {
   it("denies a customer role on a staff portal", () => {
     const decision = evaluateAuthorization(
       buildAuthContext({ role: "CUSTOMER" }),
-      { portal: "ADMIN" }
+      { portal: "SUPER_ADMIN" }
     );
 
     expect(decision).toMatchObject({

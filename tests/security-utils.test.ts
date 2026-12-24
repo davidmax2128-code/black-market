@@ -58,6 +58,32 @@ describe("production environment compatibility", () => {
     );
   });
 
+  it("allows the current Vercel deployment origin when canonical URLs are absent", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "");
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
+    vi.stubEnv("VERCEL_URL", "nexora-preview.vercel.app");
+    vi.stubEnv("ALLOWED_ORIGINS", "");
+
+    const request = new Request(
+      "https://nexora-preview.vercel.app/api/admin/exports",
+      {
+        method: "POST",
+        headers: { origin: "https://nexora-preview.vercel.app" },
+      }
+    );
+
+    expect(getAllowedOrigins()).toContain("https://nexora-preview.vercel.app");
+    expect(isAllowedOrigin(request)).toBe(true);
+    expect(
+      isAllowedOrigin(
+        new Request("https://nexora-preview.vercel.app/api/admin/exports", {
+          method: "POST",
+          headers: { origin: "https://attacker.example" },
+        })
+      )
+    ).toBe(false);
+  });
+
   it("accepts Supabase's configured publishable-key variable", () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://mock.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY", "");

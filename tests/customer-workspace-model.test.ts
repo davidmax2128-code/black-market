@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateOrderTotalCents,
+  EXPRESS_ORDER_FEE_CENTS,
   formatCustomerName,
   getCustomerDashboardMetrics,
   getCustomerInvoiceStatus,
@@ -7,13 +9,28 @@ import {
   getCustomerStatusPresentation,
   getCustomerOrderTimeline,
   getMissingOrderRequirements,
-  getReceiptFileError,
-  getTopupStepError,
   money,
   sparklinePoints,
 } from "@/components/customer/workspace/workspace-model";
+import {
+  getDeliveryPreference,
+  getOrderPriority,
+} from "@/lib/orders/delivery-preference";
 
 describe("customer workspace form helpers", () => {
+  it("adds the Express fee per product quantity and keeps standard pricing unchanged", () => {
+    expect(calculateOrderTotalCents(25000, 2, "EXPRESS")).toBe(
+      (25000 + EXPRESS_ORDER_FEE_CENTS) * 2
+    );
+    expect(calculateOrderTotalCents(25000, 2, "STANDARD")).toBe(50000);
+  });
+
+  it("recognizes express orders and assigns them urgent priority", () => {
+    expect(getDeliveryPreference({ deliveryPreference: "express" })).toBe("EXPRESS");
+    expect(getDeliveryPreference({ deliveryPreference: "SCHEDULED" })).toBe("STANDARD");
+    expect(getOrderPriority("EXPRESS")).toBe("URGENT");
+  });
+
   it("counts projects and outstanding payments from customer-owned records", () => {
     expect(
       getCustomerDashboardMetrics({
@@ -101,45 +118,6 @@ describe("customer workspace form helpers", () => {
     expect(sparklinePoints([])).toBe("0,30 100,30");
     expect(sparklinePoints([10, 20, 10])).toBe("0,18 50,6 100,18");
     expect(sparklinePoints([Number.NaN, -4])).toBe("0,30 100,30");
-  });
-
-  it("accepts supported receipt images at the size limit", () => {
-    expect(
-      getReceiptFileError({ type: "image/png", size: 5 * 1024 * 1024 })
-    ).toBeNull();
-    expect(
-      getReceiptFileError({ type: "image/svg+xml", size: 100 })
-    ).toContain("JPEG, PNG, or WebP");
-    expect(
-      getReceiptFileError({ type: "image/jpeg", size: 5 * 1024 * 1024 + 1 })
-    ).toContain("5 MB");
-  });
-
-  it("requires amount first, then UTR, receipt, and consent", () => {
-    expect(
-      getTopupStepError(1, {
-        amount: "0",
-        utr: "",
-        receipt: null,
-        consent: false,
-      })
-    ).toContain("at least ₹1");
-    expect(
-      getTopupStepError(2, {
-        amount: "100",
-        utr: "123456",
-        receipt: { type: "image/jpeg", size: 1024 },
-        consent: false,
-      })
-    ).toContain("consent");
-    expect(
-      getTopupStepError(2, {
-        amount: "100",
-        utr: "123456",
-        receipt: { type: "image/jpeg", size: 1024 },
-        consent: true,
-      })
-    ).toBeNull();
   });
 
   it("requires the selected service's details and a positive quantity", () => {

@@ -19,6 +19,7 @@ export default async function WorkerProjectPage({
     .select("id")
     .eq("id", projectId)
     .eq("assigned_worker_id", context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (error) throw new Error(`Could not load project: ${error.message}`);
   if (!project) notFound();

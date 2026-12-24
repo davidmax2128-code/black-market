@@ -1,6 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { ArchiveRestore, Search, Trash2 } from "lucide-react";
+import { Dialog } from "@/components/ui/Dialog";
+import { matchesAdminProjectSearch } from "@/lib/admin/project-search";
 
 interface Worker {
   id: string;
@@ -13,6 +16,8 @@ interface QueueItem {
   id: string;
   order_id: string;
   payment_verified_at: string;
+  deliveryPreference: "STANDARD" | "EXPRESS";
+  priority: string;
   order: {
     status: string;
     service_type: string;
@@ -25,6 +30,8 @@ interface QueueItem {
 
 interface Project {
   id: string;
+  order_id: string | null;
+  archived_at: string | null;
   title: string;
   service_name: string;
   assigned_worker_id: string | null;
@@ -35,6 +42,13 @@ interface Project {
   customer_visible_status: string;
   deadline: string | null;
   priority: string;
+  compensation: {
+    compensation_model: "PROJECT" | "MILESTONE" | "HOURLY" | "CUSTOM";
+    amount_cents: number;
+    currency: string;
+    terms: Record<string, unknown>;
+    approved_by: string | null;
+  } | null;
   messages: Array<{
     id: string;
     body: string;
@@ -83,6 +97,7 @@ export function AdminProjectsClient({
   const [deliverables, setDeliverables] = useState<Deliverable[]>([]);
   const [updates, setUpdates] = useState<CustomerUpdate[]>([]);
   const [notifications, setNotifications] = useState<AdminNotification[]>([]);
+  const [projectSearch, setProjectSearch] = useState("");
   const [assignees, setAssignees] = useState<Record<string, string>>({});
   const [priorities, setPriorities] = useState<Record<string, string>>({});
   const [instructions, setInstructions] = useState<Record<string, string>>({});
@@ -99,6 +114,8 @@ export function AdminProjectsClient({
   const [tasks, setTasks] = useState<Record<string, string>>({});
   const [reassignmentReasons, setReassignmentReasons] = useState<Record<string, string>>({});
   const [reviewReasons, setReviewReasons] = useState<Record<string, string>>({});
+  const [deleteTarget, setDeleteTarget] = useState<Deliverable | null>(null);
+  const [projectArchiveTarget, setProjectArchiveTarget] = useState<Project | null>(null);
   const [messageDrafts, setMessageDrafts] = useState<Record<string, string>>({});
   const [messageTypes, setMessageTypes] = useState<Record<string, "CUSTOMER" | "ADMIN_WORKER" | "INTERNAL">>({});
   const [busy, setBusy] = useState<string | null>(null);
@@ -147,6 +164,57 @@ export function AdminProjectsClient({
     });
   }, [initialProjectId, projects]);
 
+  const filteredQueue = useMemo(
+    () =>
+      queue.filter((item) =>
+        matchesAdminProjectSearch(projectSearch, [
+          item.id,
+          item.order_id,
+          item.product?.name,
+          item.product?.slug,
+          item.customer?.full_name,
+          item.customer?.email,
+          item.order?.status,
+          item.order?.service_type,
+        ])
+      ),
+    [projectSearch, queue]
+  );
+  const activeProjects = useMemo(
+    () =>
+      projects.filter(
+        (project) =>
+          !project.archived_at &&
+          matchesAdminProjectSearch(projectSearch, [
+            project.id,
+            project.order_id,
+            project.title,
+            project.service_name,
+            project.worker?.full_name,
+            project.worker?.email,
+            project.status,
+          ])
+      ),
+    [projectSearch, projects]
+  );
+  const archivedProjects = useMemo(
+    () =>
+      projects.filter(
+        (project) =>
+          project.archived_at &&
+          matchesAdminProjectSearch(projectSearch, [
+            project.id,
+            project.order_id,
+            project.title,
+            project.service_name,
+            project.worker?.full_name,
+            project.worker?.email,
+            project.status,
+          ])
+      ),
+    [projectSearch, projects]
+  );
+
   async function request(
     key: string,
     path: string,
@@ -173,13 +241,135 @@ export function AdminProjectsClient({
     }
   }
 
+  async function deleteDeliverable() {
+    if (!deleteTarget) return;
+    setBusy(`delete-${deleteTarget.id}`);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch(
+        `/api/admin/projects/deliverables/${deleteTarget.id}`,
+        { method: "DELETE" }
+      );
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error ?? "Could not delete the deliverable.");
+      setNotice(`${deleteTarget.file_name} was deleted.`);
+      setDeleteTarget(null);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not delete the deliverable.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function setProjectArchived(project: Project, archived: boolean) {
+    const key = `${archived ? "archive" : "restore"}-${project.id}`;
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/projects/archive", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ projectId: project.id, archived }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error ?? `Could not ${archived ? "archive" : "restore"} the project.`);
+      }
+      setProjectArchiveTarget(null);
+      setNotice(`${project.title} ${archived ? "was archived" : "was restored"}.`);
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : `Could not ${archived ? "archive" : "restore"} the project.`);
+    } finally {
+      setBusy(null);
+    }
+  }
+
   const dateToIso = (value: string) =>
     value ? new Date(`${value}T23:59:59.000Z`).toISOString() : null;
 
   return (
     <div className="space-y-8">
+      <Dialog
+        open={Boolean(projectArchiveTarget)}
+        onClose={() => setProjectArchiveTarget(null)}
+        title="Delete project from active portals?"
+      >
+        <p className="text-sm leading-6 text-white/70">
+          This removes{" "}
+          <strong className="text-white">{projectArchiveTarget?.title}</strong>{" "}
+          from active customer and worker project views. Financial records, its
+          order, files, tasks, and history are retained. You can restore it from
+          Archived projects.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm text-white/75"
+            onClick={() => setProjectArchiveTarget(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(
+              projectArchiveTarget &&
+                busy === `archive-${projectArchiveTarget.id}`
+            )}
+            className="rounded-lg border border-amber-300/25 bg-amber-300/10 px-4 py-2 text-sm font-semibold text-amber-100 disabled:opacity-50"
+            onClick={() => {
+              if (projectArchiveTarget) {
+                void setProjectArchived(projectArchiveTarget, true);
+              }
+            }}
+          >
+            Delete project
+          </button>
+        </div>
+      </Dialog>
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onClose={() => setDeleteTarget(null)}
+        title="Delete deliverable file?"
+      >
+        <p className="text-sm leading-6 text-white/70">
+          This permanently removes{" "}
+          <strong className="text-white">{deleteTarget?.file_name}</strong>{" "}
+          from storage and immediately hides it from the customer.
+        </p>
+        <div className="mt-5 flex justify-end gap-2">
+          <button
+            type="button"
+            className="rounded-lg border border-white/10 px-4 py-2 text-sm text-white/75"
+            onClick={() => setDeleteTarget(null)}
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            disabled={Boolean(deleteTarget && busy === `delete-${deleteTarget.id}`)}
+            className="rounded-lg border border-rose-400/25 bg-rose-400/15 px-4 py-2 text-sm font-semibold text-rose-100 disabled:opacity-50"
+            onClick={() => void deleteDeliverable()}
+          >
+            Delete permanently
+          </button>
+        </div>
+      </Dialog>
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-400/10 p-3 text-sm text-rose-200" role="alert">{error}</p>}
       {notice && <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 p-3 text-sm text-emerald-200" role="status">{notice}</p>}
+      <label className="nexora-card relative block rounded-xl p-3">
+        <span className="sr-only">Search orders and projects</span>
+        <Search className="absolute left-6 top-1/2 h-4 w-4 -translate-y-1/2 text-white/40" aria-hidden="true" />
+        <input
+          value={projectSearch}
+          onChange={(event) => setProjectSearch(event.target.value)}
+          placeholder="Search orders, projects, customers, workers, or IDs"
+          className="w-full rounded-lg border border-white/10 bg-[#070B14] py-2.5 pl-10 pr-3 text-sm text-white outline-none focus:border-cyan-300/50"
+        />
+      </label>
       {notifications.length > 0 && (
         <section className="nexora-card space-y-3 rounded-2xl p-5">
           <h2 className="font-bold text-white">Project notifications</h2>
@@ -209,11 +399,16 @@ export function AdminProjectsClient({
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">PAYMENT VERIFIED</p>
           <h2 className="text-xl font-bold text-white">Orders awaiting assignment</h2>
         </header>
-        {queue.map((item) => (
+        {filteredQueue.map((item) => (
           <article key={item.id} className="nexora-card space-y-4 rounded-2xl p-5">
             <div className="flex flex-wrap justify-between gap-3">
               <div>
                 <h3 className="font-bold text-white">{item.product?.name ?? "Development service"}</h3>
+                {item.deliveryPreference === "EXPRESS" && (
+                  <p className="mt-1 inline-flex rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
+                    EXPRESS · URGENT PRIORITY · +₹70 PER PRODUCT
+                  </p>
+                )}
                 <p className="mt-1 text-sm text-white/65">
                   {item.customer?.full_name ?? "Customer"} · {item.customer?.email ?? "—"}
                 </p>
@@ -267,8 +462,13 @@ export function AdminProjectsClient({
               <label className="text-xs text-white/60">
                 Priority
                 <select
-                  value={priorities[item.order_id] ?? "NORMAL"}
+                  value={
+                    item.deliveryPreference === "EXPRESS"
+                      ? "URGENT"
+                      : priorities[item.order_id] ?? item.priority
+                  }
                   onChange={(event) => setPriorities((current) => ({ ...current, [item.order_id]: event.target.value }))}
+                  disabled={item.deliveryPreference === "EXPRESS"}
                   className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
                 >
                   {["LOW", "NORMAL", "HIGH", "URGENT"].map((priority) => <option key={priority}>{priority}</option>)}
@@ -356,7 +556,10 @@ export function AdminProjectsClient({
               onClick={() => void request(item.order_id, "/api/admin/projects", "POST", {
                 orderId: item.order_id,
                 workerId: assignees[item.order_id],
-                priority: priorities[item.order_id] ?? "NORMAL",
+                priority:
+                  item.deliveryPreference === "EXPRESS"
+                    ? "URGENT"
+                    : priorities[item.order_id] ?? item.priority,
                 deadline: dateToIso(deadlines[item.order_id] ?? ""),
                 adminInstructions: instructions[item.order_id] ?? "",
                 compensationModel: compensationModels[item.order_id] ?? "PROJECT",
@@ -377,7 +580,13 @@ export function AdminProjectsClient({
             )}
           </article>
         ))}
-        {!queue.length && <p className="nexora-card rounded-xl p-5 text-sm text-white/55">No verified development orders are waiting for assignment.</p>}
+        {!filteredQueue.length && (
+          <p className="nexora-card rounded-xl p-5 text-sm text-white/55">
+            {projectSearch.trim()
+              ? "No awaiting-assignment orders match this search."
+              : "No verified development orders are waiting for assignment."}
+          </p>
+        )}
       </section>
 
       <section className="space-y-4">
@@ -385,18 +594,143 @@ export function AdminProjectsClient({
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">DELIVERY MANAGEMENT</p>
           <h2 className="text-xl font-bold text-white">Active projects</h2>
         </header>
-        {projects.map((project) => (
+        {activeProjects.map((project) => {
+          const orderId = project.order_id;
+          return (
           <article id={`admin-project-${project.id}`} key={project.id} className="nexora-card scroll-mt-24 space-y-4 rounded-2xl p-5">
-            <div className="flex flex-wrap justify-between gap-3">
+            <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <h3 className="font-bold text-white">{project.title}</h3>
                 <p className="mt-1 text-sm text-white/55">{project.service_name} · {project.worker?.full_name ?? "Unassigned"} · {project.status.replace(/_/g, " ")}</p>
               </div>
-              <span className="text-sm text-cyan-200">{project.progress_percent}% task progress</span>
+              <div className="flex items-center gap-3">
+                <span className="text-sm text-cyan-200">{project.progress_percent}% task progress</span>
+                <button
+                  type="button"
+                  disabled={busy === `archive-${project.id}`}
+                  onClick={() => setProjectArchiveTarget(project)}
+                  className="inline-flex items-center gap-1 rounded-lg border border-rose-300/25 px-3 py-2 text-xs text-rose-100 disabled:opacity-50"
+                >
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Delete from portals
+                </button>
+              </div>
             </div>
             <div className="h-2 rounded-full bg-white/10">
               <div className="h-full rounded-full bg-cyan-300" style={{ width: `${project.progress_percent}%` }} />
             </div>
+            {canSetCompensation && orderId && project.assigned_worker_id && (
+              <div className="rounded-xl border border-amber-300/20 bg-amber-300/[0.05] p-4">
+                <h4 className="text-sm font-semibold text-amber-100">Worker compensation</h4>
+                {project.compensation ? (
+                  <p className="mt-2 text-sm text-white/75">
+                    {project.compensation.compensation_model} · {project.compensation.currency}{" "}
+                    {(project.compensation.amount_cents / 100).toFixed(2)} ·{" "}
+                    {project.compensation.approved_by
+                      ? "Approved"
+                      : "Awaiting Super Admin approval"}
+                  </p>
+                ) : (
+                  <>
+                    <p className="mt-1 text-xs text-white/60">
+                      This project was claimed by a worker. Record the agreed compensation before completion.
+                    </p>
+                    <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                      <label className="text-xs text-white/60">
+                        Model
+                        <select
+                          value={compensationModels[orderId] ?? "PROJECT"}
+                          onChange={(event) =>
+                            setCompensationModels((current) => ({
+                              ...current,
+                              [orderId]:
+                                event.target.value === "MILESTONE" ||
+                                event.target.value === "HOURLY" ||
+                                event.target.value === "CUSTOM"
+                                  ? event.target.value
+                                  : "PROJECT",
+                            }))
+                          }
+                          className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
+                        >
+                          <option value="PROJECT">Fixed project amount</option>
+                          <option value="MILESTONE">Milestone-based amount</option>
+                          <option value="HOURLY">Hourly amount</option>
+                          <option value="CUSTOM">Custom agreed amount</option>
+                        </select>
+                      </label>
+                      <label className="text-xs text-white/60">
+                        Agreed compensation (INR)
+                        <input
+                          type="number"
+                          min="0.01"
+                          max="20000000"
+                          step="0.01"
+                          value={compensationAmounts[orderId] ?? ""}
+                          onChange={(event) =>
+                            setCompensationAmounts((current) => ({
+                              ...current,
+                              [orderId]: event.target.value,
+                            }))
+                          }
+                          className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
+                        />
+                      </label>
+                      <label className="text-xs text-white/60">
+                        Terms (optional)
+                        <input
+                          maxLength={1000}
+                          value={compensationTerms[orderId] ?? ""}
+                          onChange={(event) =>
+                            setCompensationTerms((current) => ({
+                              ...current,
+                              [orderId]: event.target.value,
+                            }))
+                          }
+                          className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
+                        />
+                      </label>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={
+                        busy === `compensation-${orderId}` ||
+                        !Number.isFinite(
+                          Math.round(Number(compensationAmounts[orderId]) * 100)
+                        ) ||
+                        Math.round(Number(compensationAmounts[orderId]) * 100) < 1
+                      }
+                      onClick={() =>
+                        void request(
+                          `compensation-${orderId}`,
+                          "/api/admin/projects",
+                          "POST",
+                          {
+                            orderId,
+                            workerId: project.assigned_worker_id,
+                            priority: project.priority,
+                            deadline: dateToIso(project.deadline ?? ""),
+                            adminInstructions: "",
+                            compensationModel:
+                              compensationModels[orderId] ?? "PROJECT",
+                            compensationAmountCents: Math.round(
+                              Number(compensationAmounts[orderId]) * 100
+                            ),
+                            compensationTerms:
+                              compensationTerms[orderId] ?? "",
+                          }
+                        )
+                      }
+                      className="mt-3 rounded-lg bg-amber-200 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                    >
+                      {busy === `compensation-${orderId}`
+                        ? "Saving…"
+                        : "Save compensation"}
+                    </button>
+                  </>
+                )}
+              </div>
+            )}
             {project.assigned_worker_id && (
               <>
                 <div className="grid gap-3 sm:grid-cols-[1fr_2fr_auto]">
@@ -455,13 +789,54 @@ export function AdminProjectsClient({
               <button type="button" disabled={busy === `complete-${project.id}`} onClick={() => void request(`complete-${project.id}`, "/api/admin/projects/complete", "POST", { projectId: project.id })} className="rounded-lg border border-emerald-300/30 px-3 py-2 text-xs text-emerald-200 disabled:opacity-50">Complete after all tasks and deliverables are approved</button>
             )}
           </article>
-        ))}
-        {!projects.length && <p className="text-sm text-white/55">No projects have been assigned yet.</p>}
+          );
+        })}
+        {!activeProjects.length && (
+          <p className="text-sm text-white/55">
+            {projectSearch.trim()
+              ? "No active projects match this search."
+              : "No active projects have been assigned."}
+          </p>
+        )}
       </section>
 
-      <section className="space-y-4">
+      {projects.some((project) => project.archived_at) && (
+        <section className="space-y-4">
+          <header>
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-amber-200">RECOVERABLE PROJECTS</p>
+            <h2 className="text-xl font-bold text-white">Archived projects</h2>
+          </header>
+          {archivedProjects.map((project) => (
+            <article key={project.id} className="nexora-card flex flex-wrap items-center justify-between gap-3 rounded-xl p-5">
+              <div>
+                <h3 className="font-semibold text-white">{project.title}</h3>
+                <p className="mt-1 text-sm text-white/55">
+                  {project.service_name} · {project.worker?.full_name ?? "Unassigned"} · archived{" "}
+                  {project.archived_at
+                    ? new Date(project.archived_at).toLocaleString()
+                    : ""}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={busy === `restore-${project.id}`}
+                onClick={() => void setProjectArchived(project, false)}
+                className="inline-flex items-center gap-1 rounded-lg border border-cyan-300/25 px-3 py-2 text-xs text-cyan-100 disabled:opacity-50"
+              >
+                <ArchiveRestore className="h-3.5 w-3.5" />
+                Restore project
+              </button>
+            </article>
+          ))}
+          {!archivedProjects.length && projectSearch.trim() && (
+            <p className="text-sm text-white/55">No archived projects match this search.</p>
+          )}
+        </section>
+      )}
+
+      <section id="deliverables" className="scroll-mt-24 space-y-4">
         <header>
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">ADMIN REVIEW REQUIRED</p>
+          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-cyan-300">SUPER ADMIN DELIVERABLE MANAGEMENT</p>
           <h2 className="text-xl font-bold text-white">Submitted deliverables</h2>
         </header>
         {deliverables.map((item) => (
@@ -471,26 +846,44 @@ export function AdminProjectsClient({
                 <h3 className="font-semibold text-white">{item.file_name}</h3>
                 <p className="text-sm text-white/55">{item.project?.title} · {item.worker?.full_name} · {(item.file_size_bytes / 1048576).toFixed(1)} MB</p>
                 {item.summary && <p className="mt-2 text-sm text-white/70">{item.summary}</p>}
+                <p className="mt-1 text-xs text-white/55">Status: {item.review_status.replace(/_/g, " ")}</p>
               </div>
-              <a href={`/api/admin/projects/deliverables/${item.id}`} className="text-sm text-cyan-200 underline">Download / inspect</a>
+              <div className="flex items-center gap-3">
+                <a href={`/api/admin/projects/deliverables/${item.id}`} className="text-sm text-cyan-200 underline">Download / inspect</a>
+                {item.review_status === "APPROVED" && (
+                  <button
+                    type="button"
+                    disabled={busy === `delete-${item.id}`}
+                    onClick={() => setDeleteTarget(item)}
+                    className="inline-flex items-center gap-1 rounded-lg border border-rose-400/20 bg-rose-400/[0.08] px-2.5 py-2 text-xs font-semibold text-rose-100 hover:bg-rose-400/[0.14] disabled:opacity-50"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete file
+                  </button>
+                )}
+              </div>
             </div>
             <p className="text-xs text-amber-200/80">
               Scan status: {item.scan?.status ?? "NOT_CONFIGURED"} — {item.scan?.scan_message ?? "No malware scanning provider is configured; review manually."}
             </p>
-            <label className="block text-xs text-white/60">
-              Review reason (required for revision/rejection)
-              <input value={reviewReasons[item.id] ?? ""} onChange={(event) => setReviewReasons((current) => ({ ...current, [item.id]: event.target.value }))} maxLength={2000} className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white" />
-            </label>
-            <div className="flex flex-wrap gap-2">
-              {(["APPROVED", "REVISION_REQUIRED", "REJECTED"] as const).map((decision) => (
-                <button key={decision} type="button" disabled={busy === `${item.id}-${decision}`} onClick={() => void request(`${item.id}-${decision}`, "/api/admin/projects/deliverables", "PATCH", { deliverableId: item.id, decision, reason: reviewReasons[item.id] ?? "" })} className={`rounded-lg px-3 py-2 text-xs font-semibold ${decision === "APPROVED" ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/10 text-amber-100"}`}>
-                  {decision.replace(/_/g, " ")}
-                </button>
-              ))}
-            </div>
+            {item.review_status !== "APPROVED" && (
+              <>
+                <label className="block text-xs text-white/60">
+                  Review reason (required for revision/rejection)
+                  <input value={reviewReasons[item.id] ?? ""} onChange={(event) => setReviewReasons((current) => ({ ...current, [item.id]: event.target.value }))} maxLength={2000} className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white" />
+                </label>
+                <div className="flex flex-wrap gap-2">
+                  {(["APPROVED", "REVISION_REQUIRED", "REJECTED"] as const).map((decision) => (
+                    <button key={decision} type="button" disabled={busy === `${item.id}-${decision}`} onClick={() => void request(`${item.id}-${decision}`, "/api/admin/projects/deliverables", "PATCH", { deliverableId: item.id, decision, reason: reviewReasons[item.id] ?? "" })} className={`rounded-lg px-3 py-2 text-xs font-semibold ${decision === "APPROVED" ? "bg-emerald-400/15 text-emerald-200" : "bg-amber-400/10 text-amber-100"}`}>
+                      {decision.replace(/_/g, " ")}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
           </article>
         ))}
-        {!deliverables.length && <p className="text-sm text-white/55">No deliverables are waiting for review.</p>}
+        {!deliverables.length && <p className="text-sm text-white/55">No submitted deliverables to review or manage.</p>}
       </section>
 
       <section className="space-y-4">

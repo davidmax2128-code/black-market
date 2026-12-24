@@ -49,6 +49,7 @@ export async function GET(_request: Request, { params }: RouteContext) {
     .select("id")
     .eq("id", projectId)
     .eq("customer_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/customer/projects/[projectId]/deliverables/[deliverableId]", 500);

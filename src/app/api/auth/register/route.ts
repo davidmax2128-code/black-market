@@ -78,7 +78,7 @@ export async function POST(request: Request) {
   const phoneNumber = normalizePhoneNumber(parsed.data.phoneNumber);
   if (!phoneNumber) {
     return NextResponse.json(
-      { error: "Enter a valid phone number in international format with its country calling code." },
+      { error: "Enter a valid phone number." },
       { status: 400 }
     );
   }
@@ -130,7 +130,7 @@ export async function POST(request: Request) {
   }
 
   const adminClient = createSupabaseAdminClient();
-  const [{ data: existingRole, error: roleReadError }, { data: existingProfile, error: profileReadError }] =
+  const [{ data: existingRole, error: roleReadError }, { error: profileReadError }] =
     await Promise.all([
       adminClient
         .from("user_roles")
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
     );
   }
 
-  if (existingRole || existingProfile) {
+  if (existingRole && existingRole.role !== "CUSTOMER") {
     return NextResponse.json({
       ok: true,
       requiresEmailVerification: true,
@@ -159,13 +159,14 @@ export async function POST(request: Request) {
     });
   }
 
-  const { error: profileInsertError } = await adminClient.from("profiles").insert(
+  const { error: profileInsertError } = await adminClient.from("profiles").upsert(
     {
       id: data.user.id,
       email,
       full_name: parsed.data.fullName.trim(),
       account_status: "ACTIVE",
-    }
+    },
+    { onConflict: "id" }
   );
 
   if (profileInsertError) {
@@ -178,7 +179,10 @@ export async function POST(request: Request) {
 
   const { error: roleInsertError } = await adminClient
     .from("user_roles")
-    .insert({ user_id: data.user.id, role: "CUSTOMER" });
+    .upsert(
+      { user_id: data.user.id, role: "CUSTOMER" },
+      { onConflict: "user_id" }
+    );
   let createdCustomerRole = !roleInsertError;
 
   if (roleInsertError) {
@@ -207,11 +211,13 @@ export async function POST(request: Request) {
 
   const { error: customerProfileError } = await adminClient
     .from("customer_profiles")
-    .insert(
-    {
-      user_id: data.user.id,
-      company_name: parsed.data.companyName?.trim() || null,
-    }
+    .upsert(
+      {
+        user_id: data.user.id,
+        company_name: parsed.data.companyName?.trim() || null,
+        phone: phoneNumber,
+      },
+      { onConflict: "user_id" }
     );
 
   if (customerProfileError) {
@@ -227,11 +233,14 @@ export async function POST(request: Request) {
 
   const { error: contactInsertError } = await adminClient
     .from("customer_contact_details")
-    .insert({
-      customer_id: data.user.id,
-      phone_number: phoneNumber,
-      phone_verified_at: null,
-    });
+    .upsert(
+      {
+        customer_id: data.user.id,
+        phone_number: phoneNumber,
+        phone_verified_at: null,
+      },
+      { onConflict: "customer_id" }
+    );
   if (contactInsertError) {
     await adminClient.from("customer_profiles").delete().eq("user_id", data.user.id);
     await adminClient.from("profiles").delete().eq("id", data.user.id);

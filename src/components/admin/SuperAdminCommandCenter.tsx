@@ -86,7 +86,8 @@ export async function SuperAdminCommandCenter() {
     adminClient
       .from("worker_projects")
       .select("id", { count: "exact", head: true })
-      .in("status", ["ASSIGNED", "IN_PROGRESS", "IN_REVIEW"]),
+      .in("status", ["ASSIGNED", "IN_PROGRESS", "IN_REVIEW"])
+      .is("archived_at", null),
     adminClient
       .from("worker_projects")
       .select("id", { count: "exact", head: true })
@@ -105,6 +106,7 @@ export async function SuperAdminCommandCenter() {
     adminClient
       .from("worker_projects")
       .select("id, title, status, updated_at")
+      .is("archived_at", null)
       .order("updated_at", { ascending: false })
       .limit(5)
       .returns<RecentProject[]>(),
@@ -169,28 +171,7 @@ export async function SuperAdminCommandCenter() {
     if ((data ?? []).length < PAGE_SIZE) break;
   }
 
-  const walletPayments: Array<{ amount_cents: number }> = [];
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    const { data, error } = await adminClient
-      .from("wallet_transactions")
-      .select("amount_cents")
-      .eq("transaction_type", "ORDER_PAYMENT")
-      .eq("status", "COMPLETED")
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: true })
-      .range(offset, offset + PAGE_SIZE - 1);
-    if (error) {
-      return (
-        <DashboardError>
-          Unable to load completed wallet purchases: {error.message}
-        </DashboardError>
-      );
-    }
-    walletPayments.push(...(data ?? []));
-    if ((data ?? []).length < PAGE_SIZE) break;
-  }
-
-  const summary = calculateFinanceDashboard(transactions, walletPayments);
+  const summary = calculateFinanceDashboard(transactions);
   const pendingCompensationCents = transactions
     .filter(
       (transaction) =>
@@ -305,11 +286,6 @@ export async function SuperAdminCommandCenter() {
       value: pendingCompensationCents,
       detail: "Existing payout records awaiting approval or reconciliation.",
     },
-    {
-      label: "Completed wallet purchases",
-      value: summary.completedWalletPaymentsCents,
-      detail: "Legacy wallet records; not gateway settlement.",
-    },
   ];
 
   const activities: DashboardActivity[] = [
@@ -347,9 +323,9 @@ export async function SuperAdminCommandCenter() {
           Command center
         </h2>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-[#F8FAFC]/65">
-          Current business records from Black Market. Wallet purchases and
-          reconciled ledger amounts are kept separate; this view cannot
-          initiate payments or transfers.
+          Current business records from Black Market. Customer payments are
+          submitted and reviewed per order; this view cannot initiate payments
+          or transfers.
         </p>
       </section>
 

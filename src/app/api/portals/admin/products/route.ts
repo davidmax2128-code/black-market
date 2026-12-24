@@ -9,7 +9,7 @@ import { MAX_PRODUCT_PRICE_CENTS } from "@/lib/products/pricing";
 
 export async function GET() {
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "products:manage",
   });
   if (!decision.allowed) {
@@ -79,7 +79,7 @@ export async function PATCH(request: Request) {
   }
 
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "products:manage",
   });
   if (!decision.allowed) {
@@ -207,7 +207,7 @@ export async function POST(request: Request) {
   }
 
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "products:manage",
   });
   if (!decision.allowed) {
@@ -269,7 +269,7 @@ export async function DELETE(request: Request) {
   }
 
   const decision = await requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "products:manage",
   });
   if (!decision.allowed) {

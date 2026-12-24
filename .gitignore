@@ -32,7 +32,5 @@ next-env.d.ts
 
 .vercel
 .env*
+!.env.example
 /supabase/.temp/
-/.open-next/
-/.wrangler/
-.dev.vars

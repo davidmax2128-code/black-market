@@ -30,7 +30,6 @@ Do not commit `.env.local` or real credentials. The Supabase service-role key an
 | `NEXT_PUBLIC_APP_URL` | Recommended | https://nexora-digital-studio-five.vercel.app |
 | `NEXT_PUBLIC_SITE_URL` | Optional | https://nexora-digital-studio-five.vercel.app|
 | `ALLOWED_ORIGINS` | Optional | Comma-separated additional trusted origins |
-| `NEXT_PUBLIC_UPI_ID` | Optional | Payment destination displayed to customers |
 | `GEMINI_API_KEY` | Optional | Receipt detail extraction; not a settlement signal |
 | `GEMINI_MODEL` | Optional | Gemini model name (defaults to `gemini-2.5-flash`) |
 | `RESEND_API_KEY` | Optional | Resend email provider |
@@ -56,6 +55,8 @@ Replace the placeholder `SUPER_ADMIN_EMAIL` with the designated administrator ad
 - **Finance** (`/finance`): financial operations and reporting.
 - **HR**: the database has payroll/RBAC support, but this repository currently has no HR portal pages or payroll API routes.
 - **Worker** (`/worker`): assigned project, task, and deliverable workflows.
+
+For paid Customer orders, the checkout displays the UPI QR in `public/payment-qr.png`. Customers submit their UPI reference and may attach a private screenshot; the Customer Portal issues a pending-verification receipt. Finance reviews these submissions at `/finance/order-payments`. Only Finance approval marks the order and invoice paid. Apply `supabase/migrations/049_manual_order_payment_verification.sql` before enabling this workflow. The receipt acknowledges submission and is not confirmation of payment.
 
 The public root route is the public site; `/customer/login` is the customer portal entry. Staff access is role-gated, and staff authentication requires the configured MFA policy.
 

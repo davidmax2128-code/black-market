@@ -4,6 +4,7 @@ import { ArrowRight, Code2, Layers3, Monitor } from "lucide-react";
 import { unstable_cache } from "next/cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getOptionalEnv } from "@/lib/env";
+import { PublicSiteShell } from "@/components/public/PublicSiteShell";
 
 export const dynamic = "force-dynamic";
 
@@ -62,19 +63,14 @@ export default async function ServicesPage() {
   }
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
-      <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <Link href="/" className="font-semibold tracking-[0.18em]">Black Market</Link>
-          <Link href="/customer/login" className="text-sm text-zinc-400 hover:text-white">Sign in</Link>
-        </div>
-      </header>
+    <PublicSiteShell services={services.map(({ name, slug }) => ({ name, slug }))}>
+      <main className="min-h-screen bg-[var(--public-bg)] text-[var(--public-text)]">
       <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
-        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-400">Marketplace</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--public-muted)]">Marketplace</p>
         <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight sm:text-5xl">
           Services built around real project requirements.
         </h1>
-        <p className="mt-5 max-w-2xl leading-7 text-zinc-400">
+        <p className="mt-5 max-w-2xl leading-7 text-[var(--public-muted)]">
           Browse the live studio catalogue. Prices and delivery information come directly from the published database record.
         </p>
 
@@ -87,23 +83,23 @@ export default async function ServicesPage() {
             {services.map((service, index) => {
               const Icon = index % 3 === 0 ? Monitor : index % 3 === 1 ? Code2 : Layers3;
               return (
-                <article key={service.id} className="rounded-2xl border border-white/10 bg-[#111111] p-6 transition duration-200 hover:-translate-y-1 hover:border-white/20">
-                  <span className="grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-white/[0.04] text-zinc-300">
+                <article key={service.id} className="rounded-2xl border border-[var(--public-line)] bg-[var(--public-surface)] p-6 transition duration-200 hover:-translate-y-1 hover:border-[var(--public-accent)]">
+                  <span className="grid h-11 w-11 place-items-center rounded-xl border border-[var(--public-line)] bg-[var(--public-raised)] text-[var(--public-muted)]">
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <h2 className="mt-6 text-xl font-semibold">{service.name}</h2>
-                  <p className="mt-3 min-h-12 text-sm leading-6 text-zinc-400">
+                  <p className="mt-3 min-h-12 text-sm leading-6 text-[var(--public-muted)]">
                     {service.short_description || service.description}
                   </p>
                   <div className="mt-6 flex items-end justify-between gap-4">
                     <div>
-                      <p className="text-[10px] uppercase tracking-[0.15em] text-zinc-500">Starting at</p>
+                      <p className="text-[10px] uppercase tracking-[0.15em] text-[var(--public-muted)]">Starting at</p>
                       <p className="mt-1 font-semibold">{formatPrice(service.price_cents)}</p>
                       {service.delivery_days && (
-                        <p className="mt-1 text-xs text-zinc-500">Delivery: {service.delivery_days} days</p>
+                        <p className="mt-1 text-xs text-[var(--public-muted)]">Delivery: {service.delivery_days} days</p>
                       )}
                     </div>
-                    <Link href={`/services/${service.slug}`} className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs font-semibold hover:border-white/25">
+                    <Link href={`/services/${service.slug}`} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-[var(--public-line)] px-3 text-xs font-semibold hover:border-[var(--public-accent)]">
                       View details <ArrowRight className="h-3.5 w-3.5" />
                     </Link>
                   </div>
@@ -112,11 +108,12 @@ export default async function ServicesPage() {
             })}
           </div>
         ) : (
-          <p role="status" className="mt-10 rounded-2xl border border-white/10 p-5 text-sm text-zinc-400">
+          <p role="status" className="mt-10 rounded-2xl border border-[var(--public-line)] p-5 text-sm text-[var(--public-muted)]">
             No published services are available yet.
           </p>
         )}
       </section>
-    </main>
+      </main>
+    </PublicSiteShell>
   );
 }

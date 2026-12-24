@@ -51,13 +51,11 @@ export default function ResetPasswordPage() {
       const loginPath =
         portal === "SUPER_ADMIN"
           ? "/super-admin/login"
-          : portal === "ADMIN"
-            ? "/admin/login"
-            : portal === "FINANCE"
-              ? "/finance/login"
-              : portal === "WORKER"
-                ? "/worker/login"
-                : "/customer/login";
+          : portal === "FINANCE"
+            ? "/finance/login"
+            : portal === "WORKER"
+              ? "/worker/login"
+              : "/customer/login";
       router.push(`${loginPath}?reason=password_updated`);
     } catch {
       setError("Unable to update password. Request a fresh recovery link.");

@@ -11,7 +11,7 @@ export default async function AdminProjectCommunicationPage({
 }: {
   params: Promise<{ projectId: string }>;
 }) {
-  const context = await requirePortalPageAccess("ADMIN", "projects:assign");
+  const context = await requirePortalPageAccess("SUPER_ADMIN", "projects:assign");
   const { projectId } = await params;
   const supabase = createSupabaseAdminClient();
   const { data: project, error } = await supabase
@@ -24,8 +24,8 @@ export default async function AdminProjectCommunicationPage({
 
   return (
     <PortalShell
-      portal="ADMIN"
-      portalTitle="Admin Portal"
+      portal="SUPER_ADMIN"
+      portalTitle="Super Admin · Project Communications"
       email={context.email}
       fullName={context.profile.full_name}
       role={context.role}

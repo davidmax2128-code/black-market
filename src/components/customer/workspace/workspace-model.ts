@@ -8,6 +8,22 @@ export type Product = {
   slug: string;
 };
 
+export const EXPRESS_ORDER_FEE_CENTS = 7000;
+
+export function calculateOrderTotalCents(
+  unitPriceCents: number,
+  quantity: number | "",
+  deliveryPreference?: string
+) {
+  const count = Math.max(1, Math.min(20, Math.trunc(Number(quantity) || 1)));
+  const unitPrice = Math.max(0, Math.trunc(unitPriceCents));
+  const expressFee =
+    deliveryPreference?.trim().toUpperCase() === "EXPRESS"
+      ? EXPRESS_ORDER_FEE_CENTS
+      : 0;
+  return (unitPrice + expressFee) * count;
+}
+
 export type DashboardSummary = {
   totalOrders: number;
   activeOrders: number;
@@ -204,8 +220,6 @@ export type WorkspaceOrderFilters = {
 export type WorkspaceData = {
   customerId: string;
   profile: RecordValue | null;
-  wallet: { balance_cents: number };
-  transactions: RecordValue[];
   orders: RecordValue[];
   invoices: RecordValue[];
   projects: RecordValue[];
@@ -214,7 +228,7 @@ export type WorkspaceData = {
   activeSessions: RecordValue[];
   dashboardSummary?: Partial<DashboardSummary>;
   pagination?: Partial<
-    Record<"transactions" | "orders" | "invoices", WorkspacePageInfo>
+    Record<"orders" | "invoices", WorkspacePageInfo>
   >;
 };
 
@@ -320,45 +334,6 @@ export function sparklinePoints(values: readonly number[]) {
       return `${x},${y}`;
     })
     .join(" ");
-}
-
-export type ReceiptFileInfo = Pick<File, "type" | "size">;
-
-const acceptedReceiptTypes = new Set([
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-]);
-
-export function getReceiptFileError(file: ReceiptFileInfo) {
-  if (!acceptedReceiptTypes.has(file.type)) {
-    return "Choose a JPEG, PNG, or WebP receipt image.";
-  }
-  if (file.size > 5 * 1024 * 1024) {
-    return "Receipt images must be 5 MB or smaller.";
-  }
-  return null;
-}
-
-export function getTopupStepError(
-  step: number,
-  draft: {
-    amount: string;
-    utr: string;
-    receipt: ReceiptFileInfo | null;
-    consent: boolean;
-  }
-) {
-  if (!Number.isFinite(Number(draft.amount)) || Number(draft.amount) < 1) {
-    return "Enter an amount of at least ₹1 to continue.";
-  }
-  if (step >= 2 && (!draft.utr.trim() || !draft.receipt || !draft.consent)) {
-    return "Add your UTR, receipt, and consent before continuing.";
-  }
-  if (step >= 2 && draft.receipt) {
-    return getReceiptFileError(draft.receipt);
-  }
-  return null;
 }
 
 export function getMissingOrderRequirements(

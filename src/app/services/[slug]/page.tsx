@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "lucide-react";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { getOptionalEnv } from "@/lib/env";
+import { PublicSiteShell } from "@/components/public/PublicSiteShell";
+import { PublicSupportButton } from "@/components/public/PublicSupportButton";
 
 interface PackageRow {
   id: string;
@@ -103,22 +105,14 @@ export default async function ServiceDetailPage({
   const samples = asTextList(service.previous_work_samples);
 
   return (
-    <main className="min-h-screen bg-[#050505] text-white">
-      <header className="border-b border-white/10">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-5 sm:px-8">
-          <Link href="/" className="font-semibold tracking-[0.18em]">Black Market</Link>
-          <Link href="/services" className="inline-flex items-center gap-2 text-sm text-zinc-400 hover:text-white">
-            <ArrowLeft className="h-4 w-4" /> All services
-          </Link>
-        </div>
-      </header>
-
+    <PublicSiteShell services={[{ name: service.name, slug: service.slug }]}>
+      <main className="min-h-screen bg-[var(--public-bg)] text-[var(--public-text)]">
       <section className="mx-auto max-w-7xl px-5 py-16 sm:px-8 lg:py-24">
         <div className="grid gap-10 lg:grid-cols-[1.25fr_0.75fr]">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-zinc-400">Black Market service</p>
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-[var(--public-muted)]">Black Market service</p>
             <h1 className="mt-4 text-4xl font-semibold tracking-tight sm:text-5xl">{service.name}</h1>
-            <p className="mt-5 max-w-2xl text-lg leading-8 text-zinc-400">
+            <p className="mt-5 max-w-2xl text-lg leading-8 text-[var(--public-muted)]">
               {service.short_description || service.description}
             </p>
 
@@ -127,8 +121,8 @@ export default async function ServiceDetailPage({
                 <h2 className="text-xl font-semibold">What is included</h2>
                 <ul className="mt-5 grid gap-3 sm:grid-cols-2">
                   {features.map((feature) => (
-                    <li key={feature} className="flex gap-3 rounded-xl border border-white/10 bg-[#111111] p-4 text-sm text-zinc-300">
-                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-zinc-100" aria-hidden="true" />
+                    <li key={feature} className="flex gap-3 rounded-xl border border-[var(--public-line)] bg-[var(--public-surface)] p-4 text-sm text-[var(--public-muted)]">
+                      <Check className="mt-0.5 h-4 w-4 shrink-0 text-[var(--public-accent)]" aria-hidden="true" />
                       {feature}
                     </li>
                   ))}
@@ -139,7 +133,7 @@ export default async function ServiceDetailPage({
             {deliverables.length > 0 && (
               <div className="mt-10">
                 <h2 className="text-xl font-semibold">Deliverables</h2>
-                <ul className="mt-4 grid gap-2 text-sm text-zinc-400">
+                <ul className="mt-4 grid gap-2 text-sm text-[var(--public-muted)]">
                   {deliverables.map((deliverable) => <li key={deliverable}>• {deliverable}</li>)}
                 </ul>
               </div>
@@ -148,60 +142,62 @@ export default async function ServiceDetailPage({
             {service.requirements && (
               <div className="mt-10">
                 <h2 className="text-xl font-semibold">Requirements</h2>
-                <p className="mt-3 whitespace-pre-wrap leading-7 text-zinc-400">{service.requirements}</p>
+                <p className="mt-3 whitespace-pre-wrap leading-7 text-[var(--public-muted)]">{service.requirements}</p>
               </div>
             )}
 
             {service.customer_instructions && (
               <div className="mt-10">
                 <h2 className="text-xl font-semibold">Before you order</h2>
-                <p className="mt-3 whitespace-pre-wrap leading-7 text-zinc-400">{service.customer_instructions}</p>
+                <p className="mt-3 whitespace-pre-wrap leading-7 text-[var(--public-muted)]">{service.customer_instructions}</p>
               </div>
             )}
 
             {samples.length > 0 && (
               <div className="mt-10">
                 <h2 className="text-xl font-semibold">Previous work samples</h2>
-                <ul className="mt-4 grid gap-2 text-sm text-zinc-400">
+                <ul className="mt-4 grid gap-2 text-sm text-[var(--public-muted)]">
                   {samples.map((sample) => <li key={sample}>{sample}</li>)}
                 </ul>
               </div>
             )}
           </div>
 
-          <aside className="h-fit rounded-2xl border border-white/10 bg-[#111111] p-6 lg:sticky lg:top-6">
-            <p className="text-xs uppercase tracking-[0.15em] text-zinc-500">Starting price</p>
+          <aside className="h-fit rounded-2xl border border-[var(--public-line)] bg-[var(--public-surface)] p-6 lg:sticky lg:top-6">
+            <p className="text-xs uppercase tracking-[0.15em] text-[var(--public-muted)]">Starting price</p>
             <p className="mt-2 text-3xl font-semibold">{formatPrice(service.price_cents)}</p>
             {service.delivery_days && (
-              <p className="mt-2 text-sm text-zinc-400">Configured delivery: {service.delivery_days} days</p>
+              <p className="mt-2 text-sm text-[var(--public-muted)]">Configured delivery: {service.delivery_days} days</p>
             )}
 
             {packages.length > 0 ? (
               <div className="mt-6 grid gap-3">
                 {packages.map((item) => (
-                  <article key={item.id} className="rounded-xl border border-white/10 p-4">
+                  <article key={item.id} className="rounded-xl border border-[var(--public-line)] p-4">
                     <div className="flex items-start justify-between gap-3">
                       <h3 className="font-semibold">{item.name}</h3>
                       <strong>{formatPrice(item.price_cents)}</strong>
                     </div>
-                    {item.description && <p className="mt-2 text-sm leading-6 text-zinc-400">{item.description}</p>}
-                    {item.delivery_days && <p className="mt-2 text-xs text-zinc-500">{item.delivery_days} days</p>}
+                    {item.description && <p className="mt-2 text-sm leading-6 text-[var(--public-muted)]">{item.description}</p>}
+                    {item.delivery_days && <p className="mt-2 text-xs text-[var(--public-muted)]">{item.delivery_days} days</p>}
                   </article>
                 ))}
               </div>
             ) : (
-              <p className="mt-6 text-sm text-zinc-500">No additional packages are configured.</p>
+              <p className="mt-6 text-sm text-[var(--public-muted)]">No additional packages are configured.</p>
             )}
 
-            <Link href={`/customer/register?service=${encodeURIComponent(service.slug)}`} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-zinc-200">
+            <Link href={`/customer/register?service=${encodeURIComponent(service.slug)}`} className="mt-6 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-lg bg-[var(--public-fill)] px-4 text-sm font-semibold text-white hover:bg-[var(--public-accent)]">
               Get Started <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="/#contact" className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-white/10 text-sm text-zinc-300 hover:border-white/25">
-              Ask a question
-            </Link>
+            <PublicSupportButton
+              className="mt-3 inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-[var(--public-line)] text-sm text-[var(--public-muted)] hover:border-[var(--public-accent)]"
+              label="Ask a question"
+            />
           </aside>
         </div>
       </section>
-    </main>
+      </main>
+    </PublicSiteShell>
   );
 }

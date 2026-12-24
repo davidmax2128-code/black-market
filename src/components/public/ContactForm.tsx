@@ -6,7 +6,13 @@ import { Button, Input } from "@/components/ui";
 
 type FormStatus = { kind: "success" | "error"; message: string } | null;
 
-export function ContactForm() {
+export function ContactForm({
+  initialSubject = "",
+  subjectLabel = "What would you like to build?",
+}: {
+  initialSubject?: string;
+  subjectLabel?: string;
+}) {
   const [status, setStatus] = useState<FormStatus>(null);
   const [submitting, setSubmitting] = useState(false);
   const [retryUntil, setRetryUntil] = useState<number | null>(null);
@@ -119,8 +125,14 @@ export function ContactForm() {
         </label>
       </div>
       <label className="grid gap-2 text-sm text-slate-300">
-        What would you like to build?
-        <Input name="subject" required minLength={3} maxLength={120} />
+        {subjectLabel}
+        <Input
+          name="subject"
+          defaultValue={initialSubject}
+          required
+          minLength={3}
+          maxLength={120}
+        />
       </label>
       <label className="grid gap-2 text-sm text-slate-300">
         Project details

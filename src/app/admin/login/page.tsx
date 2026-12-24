@@ -1,19 +1,5 @@
-import { PortalLoginForm } from "@/components/auth/PortalLoginView";
+import { redirect } from "next/navigation";
 
-export default async function AdminLoginPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ reason?: string | string[]; invite?: string | string[] }>;
-}) {
-  const params = await searchParams;
-  const reasonKey = Array.isArray(params.reason) ? params.reason[0] ?? "" : params.reason ?? "";
-  const invite = Array.isArray(params.invite) ? params.invite[0] ?? "" : params.invite ?? "";
-  return (
-    <PortalLoginForm
-      portal="ADMIN"
-      themeVariant="command"
-      reasonKey={reasonKey}
-      inviteToken={invite || undefined}
-    />
-  );
+export default function AdminLoginPage() {
+  redirect("/super-admin/login");
 }

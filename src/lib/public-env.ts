@@ -17,7 +17,6 @@ const publicEnvSchema = z
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: optionalNonEmptyString,
     NEXT_PUBLIC_APP_URL: optionalUrl,
     NEXT_PUBLIC_SITE_URL: optionalUrl,
-    NEXT_PUBLIC_UPI_ID: optionalNonEmptyString,
     NEXT_PUBLIC_ENABLE_3D: z.preprocess(
       (value) => {
         if (typeof value !== "string" || value.trim() === "") return "true";
@@ -68,7 +67,6 @@ export function getPublicEnv() {
       process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,
     NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
     NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
-    NEXT_PUBLIC_UPI_ID: process.env.NEXT_PUBLIC_UPI_ID,
     NEXT_PUBLIC_ENABLE_3D: process.env.NEXT_PUBLIC_ENABLE_3D,
   });
 

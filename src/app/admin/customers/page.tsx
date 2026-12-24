@@ -5,10 +5,10 @@ import { requirePortalPageAccess } from "@/lib/auth/guards";
 export const dynamic = "force-dynamic";
 
 export default async function AdminCustomersPage() {
-  const context = await requirePortalPageAccess("ADMIN", "portal:security");
+  const context = await requirePortalPageAccess("SUPER_ADMIN", "portal:security");
   return (
     <PortalShell
-      portal="ADMIN"
+      portal="SUPER_ADMIN"
       portalTitle="Super Admin · Customer directory"
       email={context.email}
       fullName={context.profile.full_name}

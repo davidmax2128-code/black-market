@@ -69,7 +69,7 @@ export function Dashboard({
           </div>
         </div>
         <div className="customer-ambient-scene">
-          <CustomerPortalScene />
+          <CustomerPortalScene stage={activeStage} />
           <div className="customer-ambient-label">
             <span>Live workspace</span>
             <strong>Protected</strong>
@@ -159,13 +159,32 @@ export function Dashboard({
                     type="button"
                     onClick={() => onOpenOrder(String(order.id))}
                   >
-                    <span><Package aria-hidden="true" /></span>
-                    <span>
-                      <strong>{text(order.service_type, "Service order")}</strong>
-                      <small>{shortId(order.id)} · {date(order.created_at)}</small>
+                    <span className="customer-dashboard-record-icon">
+                      <Package aria-hidden="true" />
                     </span>
-                    <span>
-                      <strong>{money(Number(order.amount_cents ?? 0))}</strong>
+                    <span className="customer-dashboard-record-copy">
+                      <strong className="customer-dashboard-record-title">
+                        {text(order.service_type, "Service order")}
+                      </strong>
+                      <small className="customer-dashboard-record-subtitle">
+                        <span className="customer-dashboard-record-number">
+                          #{shortId(order.id)}
+                        </span>
+                        <span
+                          className="customer-dashboard-record-separator"
+                          aria-hidden="true"
+                        >
+                          ·
+                        </span>
+                        <span className="customer-dashboard-record-date">
+                          {date(order.created_at)}
+                        </span>
+                      </small>
+                    </span>
+                    <span className="customer-dashboard-record-meta">
+                      <strong className="customer-dashboard-record-amount">
+                        {money(Number(order.amount_cents ?? 0))}
+                      </strong>
                       <StatusBadge status={getCustomerOrderStatus(order)} />
                     </span>
                     <ChevronRight aria-hidden="true" />
@@ -192,16 +211,24 @@ export function Dashboard({
             <ul>
               {data.invoices.slice(0, 3).map((invoice) => (
                 <li key={String(invoice.id)} className="customer-dashboard-invoice-row">
-                  <span><FileText aria-hidden="true" /></span>
-                  <span>
-                    <strong>{text(invoice.invoice_number, shortId(invoice.id))}</strong>
-                    <small>{date(invoice.issued_at)}</small>
+                  <span className="customer-dashboard-record-icon">
+                    <FileText aria-hidden="true" />
                   </span>
-                  <span>
-                    <strong>{money(Number(invoice.amount_cents ?? 0))}</strong>
+                  <span className="customer-dashboard-record-copy">
+                    <strong className="customer-dashboard-record-title">
+                      {text(invoice.invoice_number, shortId(invoice.id))}
+                    </strong>
+                    <small className="customer-dashboard-record-date">
+                      {date(invoice.issued_at)}
+                    </small>
+                  </span>
+                  <span className="customer-dashboard-record-meta">
+                    <strong className="customer-dashboard-record-amount">
+                      {money(Number(invoice.amount_cents ?? 0))}
+                    </strong>
                     <StatusBadge status={getCustomerInvoiceStatus(invoice)} />
                     {getCustomerInvoiceStatus(invoice) === "REFUNDED" && (
-                      <small>
+                      <small className="customer-dashboard-record-refund">
                         Refunded{" "}
                         {money(Number(invoice.refund_amount_cents ?? invoice.amount_cents))}
                         {" · "}

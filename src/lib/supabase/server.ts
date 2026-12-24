@@ -32,6 +32,9 @@ export async function createSupabaseServerClient(clientOptions?: {
     (rememberCookie ? rememberCookie.value === "1" : undefined);
 
   return createServerClient(url, anonKey, {
+    auth: {
+      flowType: "pkce",
+    },
     cookies: {
       getAll() {
         return cookieStore.getAll();

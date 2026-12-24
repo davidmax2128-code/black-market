@@ -2,12 +2,14 @@
 
 ## Policy Summary
 
-TOTP is mandatory for `SUPER_ADMIN`, `ADMIN`, and `HR` staff accounts. Finance
+TOTP is mandatory for `SUPER_ADMIN` and `HR` staff accounts. Legacy `ADMIN`
+accounts retain staff MFA requirements but have no portal permissions. Finance
 accounts use a required WebAuthn passkey with device user verification.
 Workers do not require TOTP, and customer MFA is optional.
 
 - Staff access is enforced by Next.js middleware and server-side guards.
 - No staff role has a "Skip MFA" option.
+- Staff invitations require an active Super Admin AAL2 session. Issuing an invitation does not require an additional recent-MFA step-up; all other security actions continue to require recent MFA verification.
 - Employees cannot silently unenroll their own MFA factor; resets require Super Admin authorization at `/admin/security`.
 - Adding another TOTP factor requires recent verification with an existing
   factor. If the existing factor is unavailable, request an authorized reset.

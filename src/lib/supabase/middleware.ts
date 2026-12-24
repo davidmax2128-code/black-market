@@ -17,7 +17,7 @@ const NEXORA_SESSION_COOKIE = "nexora_sid";
 
 const PORTAL_PREFIXES: Array<{ prefix: string; portal: PortalType }> = [
   { prefix: "/super-admin", portal: "SUPER_ADMIN" },
-  { prefix: "/admin", portal: "ADMIN" },
+  { prefix: "/admin", portal: "SUPER_ADMIN" },
   { prefix: "/finance", portal: "FINANCE" },
   { prefix: "/worker", portal: "WORKER" },
   { prefix: "/customer", portal: "CUSTOMER" },
@@ -183,7 +183,7 @@ export async function updateSessionAndEnforcePortals(request: NextRequest) {
     return NextResponse.redirect(deniedUrl);
   }
 
-  if (accountStatus === "SUSPENDED" || accountStatus === "DEACTIVATED") {
+  if (accountStatus === "DEACTIVATED") {
     const loginPath = portal ? PORTAL_CONFIG[portal].loginPath : "/customer/login";
     const suspendedUrl = new URL(loginPath, request.url);
     suspendedUrl.searchParams.set("reason", "account_suspended");

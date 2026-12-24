@@ -11,9 +11,7 @@ export const customerWorkspaceTabs = [
   "feedback",
 ] as const;
 
-export type CustomerWorkspaceTab =
-  | (typeof customerWorkspaceTabs)[number]
-  | "wallet";
+export type CustomerWorkspaceTab = (typeof customerWorkspaceTabs)[number];
 
 export function isCustomerWorkspaceTab(
   value: string | undefined
@@ -30,7 +28,7 @@ export function resolveCustomerWorkspaceTab(
 
 export function getCustomerTabNavigationHref(
   pathname: string,
-  tab: CustomerWorkspaceTab
+  tab: CustomerWorkspaceTab | "wallet"
 ): string | null {
   if (pathname === "/customer") return null;
   return `/customer?tab=${tab === "wallet" ? "new-order" : tab}`;

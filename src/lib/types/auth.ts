@@ -1,8 +1,6 @@
 export type AppRole =
   | "SUPER_ADMIN"
-  | "ADMIN"
   | "FINANCE"
-  | "HR"
   | "WORKER"
   | "CUSTOMER";
 
@@ -10,7 +8,6 @@ export type StaffRole = Exclude<AppRole, "CUSTOMER">;
 
 export type PortalType =
   | "SUPER_ADMIN"
-  | "ADMIN"
   | "FINANCE"
   | "WORKER"
   | "CUSTOMER";
@@ -27,7 +24,6 @@ export type Permission =
   | "portal:admin"
   | "portal:security"
   | "portal:finance"
-  | "portal:hr"
   | "portal:worker"
   | "portal:customer"
   | "users:invite_staff"
@@ -53,14 +49,9 @@ export type Permission =
   | "finance:review_refunds"
   | "finance:prepare_payouts"
   | "finance:approve_payout"
-  | "hr:manage_employees"
-  | "hr:manage_attendance"
-  | "hr:manage_leave"
-  | "hr:manage_docs"
-  | "hr:calculate_payroll"
-  | "hr:approve_payroll"
-  | "hr:performance"
+  | "directories:manage"
   | "worker:view_assigned_projects"
+  | "worker:claim_projects"
   | "worker:update_progress"
   | "worker:upload_deliverable"
   | "customer:profile"

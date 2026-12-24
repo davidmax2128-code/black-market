@@ -127,23 +127,25 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
     expect(d1).toMatchObject({ allowed: true });
 
     const adminAtAal1 = buildAuthContext({
-      role: "ADMIN",
+      email: SUPER_ADMIN_EMAIL,
+      role: "SUPER_ADMIN",
       aal: "aal1",
       hasVerifiedTotpFactor: false,
       requireMfaReset: true,
     });
-    expect(evaluateAuthorization(adminAtAal1, { portal: "ADMIN" })).toMatchObject({
+    expect(evaluateAuthorization(adminAtAal1, { portal: "SUPER_ADMIN" })).toMatchObject({
       allowed: false,
       code: "MFA_ENROLLMENT_REQUIRED",
     });
 
     const adminWithMfaAtAal1 = buildAuthContext({
-      role: "ADMIN",
+      email: SUPER_ADMIN_EMAIL,
+      role: "SUPER_ADMIN",
       aal: "aal1",
       hasVerifiedTotpFactor: true,
     });
     expect(
-      evaluateAuthorization(adminWithMfaAtAal1, { portal: "ADMIN" })
+      evaluateAuthorization(adminWithMfaAtAal1, { portal: "SUPER_ADMIN" })
     ).toMatchObject({ allowed: false, code: "MFA_VERIFICATION_REQUIRED" });
 
     const superAdminWithoutMfa = buildAuthContext({
@@ -203,7 +205,7 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
 
     mfaState.authContext = buildAuthContext({
       userId: "admin-1",
-      role: "ADMIN",
+      role: "SUPER_ADMIN",
       aal: "aal1",
       hasVerifiedTotpFactor: false,
     });
@@ -292,7 +294,7 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
 
   it("requires recent AAL2 verification before adding another verified TOTP factor", async () => {
     mfaState.authContext = buildAuthContext({
-      role: "ADMIN",
+      role: "SUPER_ADMIN",
       aal: "aal1",
       hasVerifiedTotpFactor: true,
     });
@@ -312,7 +314,7 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
     expect(mfaState.enrollmentFriendlyNames).toHaveLength(0);
 
     mfaState.authContext = buildAuthContext({
-      role: "ADMIN",
+      role: "SUPER_ADMIN",
       aal: "aal2",
       hasVerifiedTotpFactor: true,
       mfaVerifiedAt: new Date().toISOString(),
@@ -348,7 +350,7 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
 
   it("does not verify a pending factor from an AAL1 session that already has MFA", async () => {
     mfaState.authContext = buildAuthContext({
-      role: "ADMIN",
+      role: "SUPER_ADMIN",
       aal: "aal1",
       hasVerifiedTotpFactor: true,
     });
@@ -472,7 +474,7 @@ describe("MODULE 12 — SUPER ADMIN TOTP & SESSION SECURITY", () => {
       actorId: "sa-1",
     });
     expect(
-      evaluateAuthorization(null, { portal: "ADMIN" }, "SESSION_REVOKED")
+      evaluateAuthorization(null, { portal: "SUPER_ADMIN" }, "SESSION_REVOKED")
     ).toMatchObject({ allowed: false, status: 401, code: "SESSION_REVOKED" });
     expect(typeof validateAndTouchSession).toBe("function");
   });

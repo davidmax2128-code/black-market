@@ -10,8 +10,11 @@ describe("customer workspace sidebar navigation", () => {
     expect(getCustomerTabNavigationHref("/customer", "profile")).toBeNull();
   });
 
-  it("removes the wallet tab and redirects legacy wallet links to new orders", () => {
+  it("no longer exposes a wallet workspace tab", () => {
     expect(customerWorkspaceTabs).not.toContain("wallet");
+  });
+
+  it("routes legacy wallet links into direct order payments", () => {
     expect(resolveCustomerWorkspaceTab("wallet")).toBe("new-order");
     expect(
       getCustomerTabNavigationHref("/customer/profile", "wallet")

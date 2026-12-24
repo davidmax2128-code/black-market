@@ -314,6 +314,7 @@ export async function POST(request: Request) {
     .select("id, status, created_at")
     .eq("id", projectId)
     .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/worker/completions", 500);

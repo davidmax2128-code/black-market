@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  getDeliveryPreference,
+  getOrderPriority,
+} from "@/lib/orders/delivery-preference";
 
 const assignmentSchema = z.object({
   orderId: z.string().uuid(),
@@ -24,7 +28,7 @@ const reassignmentSchema = z.object({
 
 async function authorizeProjectAdmin() {
   return requireApiAuth({
-    portal: "ADMIN",
+    portal: "SUPER_ADMIN",
     requiredPermission: "projects:assign",
   });
 }
@@ -52,7 +56,7 @@ export async function GET() {
     supabase.from("user_roles").select("user_id").eq("role", "WORKER"),
     supabase
       .from("worker_projects")
-      .select("id, order_id, customer_id, assigned_worker_id, title, service_name, priority, progress_percent, status, customer_visible_progress, customer_visible_status, deadline, created_at")
+      .select("id, order_id, customer_id, assigned_worker_id, title, service_name, priority, progress_percent, status, customer_visible_progress, customer_visible_status, deadline, created_at, archived_at")
       .order("created_at", { ascending: false })
       .limit(100),
   ]);
@@ -121,16 +125,33 @@ export async function GET() {
   if (employeeError) {
     return apiErrorResponse(employeeError, "api/admin/projects", 500);
   }
-  const { data: projectMessages, error: projectMessagesError } = projectIds.length
-    ? await supabase
-        .from("project_messages")
-        .select("id, project_id, sender_id, message_type, body, created_at")
-        .in("project_id", projectIds)
-        .order("created_at", { ascending: false })
-        .limit(500)
-    : { data: [], error: null };
+  const [projectMessagesResult, compensationRulesResult] = projectIds.length
+    ? await Promise.all([
+        supabase
+          .from("project_messages")
+          .select("id, project_id, sender_id, message_type, body, created_at")
+          .in("project_id", projectIds)
+          .order("created_at", { ascending: false })
+          .limit(500),
+        supabase
+          .from("worker_compensation_rules")
+          .select("project_id, worker_id, compensation_model, amount_cents, currency, terms, approved_by")
+          .in("project_id", projectIds)
+          .eq("active", true),
+      ])
+    : [
+        { data: [], error: null },
+        { data: [], error: null },
+      ];
+  const { data: projectMessages, error: projectMessagesError } =
+    projectMessagesResult;
+  const { data: compensationRules, error: compensationRulesError } =
+    compensationRulesResult;
   if (projectMessagesError) {
     return apiErrorResponse(projectMessagesError, "api/admin/projects", 500);
+  }
+  if (compensationRulesError) {
+    return apiErrorResponse(compensationRulesError, "api/admin/projects", 500);
   }
   const senderIds = [...new Set((projectMessages ?? []).map((row) => row.sender_id))];
   const { data: senders, error: sendersError } = senderIds.length
@@ -168,19 +189,35 @@ export async function GET() {
     ]);
   }
 
-  return NextResponse.json({
-    queue: (queue ?? []).map((item) => ({
+  const queueWithPriority = (queue ?? []).map((item) => {
+    const order = orders.get(item.order_id) ?? null;
+    const deliveryPreference = getDeliveryPreference(order?.service_details);
+    return {
       ...item,
-      order: orders.get(item.order_id) ?? null,
+      order,
       product: products.get(item.product_id) ?? null,
       customer: customers.get(item.customer_id) ?? null,
       customerAttachments: attachmentsByOrder.get(item.order_id) ?? [],
-    })),
+      deliveryPreference,
+      priority: getOrderPriority(deliveryPreference),
+    };
+  });
+  queueWithPriority.sort((left, right) => {
+    if (left.priority !== right.priority) {
+      return left.priority === "URGENT" ? -1 : 1;
+    }
+    return left.created_at.localeCompare(right.created_at);
+  });
+
+  return NextResponse.json({
+    queue: queueWithPriority,
     workers,
     projects: (projects ?? []).map((project) => ({
       ...project,
       worker: workers.find((worker) => worker.id === project.assigned_worker_id) ?? null,
       messages: (messagesByProject.get(project.id) ?? []).reverse(),
+      compensation:
+        compensationRules?.find((rule) => rule.project_id === project.id) ?? null,
     })),
   });
 }
@@ -198,7 +235,7 @@ export async function POST(request: Request) {
   }
   if (decision.context.role !== "SUPER_ADMIN") {
     return NextResponse.json(
-      { error: "Only Super Admin can set worker compensation during project assignment." },
+      { error: "Only Super Admin can assign workers or set worker compensation." },
       { status: 403 }
     );
   }

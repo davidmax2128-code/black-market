@@ -91,7 +91,6 @@ export async function GET() {
     reviewsResult,
     historyResult,
     invoicesResult,
-    walletPaymentsResult,
   ] = await Promise.all([
     supabase
       .from("worker_projects")
@@ -127,12 +126,6 @@ export async function GET() {
       .in("submission_id", submissionIds)
       .order("created_at", { ascending: false }),
     supabase.from("invoices").select("order_id, status").in("order_id", orderIds),
-    supabase
-      .from("wallet_transactions")
-      .select("order_id, transaction_type, status")
-      .in("order_id", orderIds)
-      .eq("transaction_type", "ORDER_PAYMENT")
-      .eq("status", "COMPLETED"),
   ]);
   const failed = [
     projectsResult,
@@ -145,7 +138,6 @@ export async function GET() {
     reviewsResult,
     historyResult,
     invoicesResult,
-    walletPaymentsResult,
   ].find((result) => result.error);
   if (failed?.error) {
     return apiErrorResponse(failed.error, "api/admin/completed-work");
@@ -202,7 +194,6 @@ export async function GET() {
       .filter((item) => item.status === "PAID")
       .map((item) => item.order_id)
   );
-  const walletPaid = new Set((walletPaymentsResult.data ?? []).map((item) => item.order_id));
   const reviewsBySubmission = new Map<string, typeof reviewsResult.data>();
   const historyBySubmission = new Map<string, typeof historyResult.data>();
   for (const review of reviewsResult.data ?? []) {
@@ -233,10 +224,7 @@ export async function GET() {
         compensation: ruleByProject.get(item.project_id) ?? null,
         claim,
         payout: claim ? payoutByClaim.get(claim.id) ?? null : null,
-        paymentStatus:
-          invoicePaid.has(item.order_id) && walletPaid.has(item.order_id)
-            ? "VERIFIED"
-            : "NOT_VERIFIED",
+        paymentStatus: invoicePaid.has(item.order_id) ? "VERIFIED" : "NOT_VERIFIED",
         deliverables: linksBySubmission.get(item.id) ?? [],
         reviews: reviewsBySubmission.get(item.id) ?? [],
         history: historyBySubmission.get(item.id) ?? [],

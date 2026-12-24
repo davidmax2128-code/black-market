@@ -36,21 +36,21 @@ function InviteAcceptanceContent() {
   const [googleLoading, setGoogleLoading] = useState(false);
 
   function getRedemptionError(code: string | null, description: string | null) {
-    if (description) return description;
-
     switch (code) {
       case "EMAIL_IDENTITY_MISMATCH":
         return "The signed-in Google account does not match the email address on this invitation. Sign out or choose the invited account when Google asks you to select an account.";
       case "EMAIL_NOT_VERIFIED":
         return "The selected Google identity does not have a verified email address.";
       case "INVITATION_REUSED":
-        return "This invitation has already been redeemed. If you are the invited account holder, return to the login page and sign in to open your workspace.";
+        return "This invitation has already been used. If you have not reached your portal, sign in with the invited account or ask a Super Admin to send a replacement link.";
       case "INVITATION_REVOKED":
-        return "This invitation has been revoked by an administrator.";
+        return "This invitation is no longer active. Ask a Super Admin to send a replacement link.";
       case "INVITATION_EXPIRED":
         return "This invitation has expired. Ask an administrator to issue a new one.";
+      case "INVITATION_REDEMPTION_FAILED":
+        return "The invitation is still active, but sign-in could not finish. Try again with the invited account. If it keeps failing, ask a Super Admin to send a replacement link.";
       default:
-        return "The invitation could not be redeemed.";
+        return description ?? "The invitation could not be redeemed.";
     }
   }
 
@@ -99,10 +99,7 @@ function InviteAcceptanceContent() {
     if (!invite) return;
     setError(null);
     setGoogleLoading(true);
-    const portal =
-      invite.assignedRole === "SUPER_ADMIN"
-        ? "ADMIN"
-        : ROLE_TO_DEFAULT_PORTAL[invite.assignedRole];
+    const portal = ROLE_TO_DEFAULT_PORTAL[invite.assignedRole];
 
     try {
       const res = await fetch("/api/auth/oauth", {

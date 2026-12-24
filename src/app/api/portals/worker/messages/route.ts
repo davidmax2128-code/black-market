@@ -36,7 +36,8 @@ export async function GET(request: Request) {
   const { data: projects, error: projectsError } = await supabase
     .from("worker_projects")
     .select("id, title, customer_id, status, customer_visible_status, customer_visible_progress")
-    .eq("assigned_worker_id", decision.context.userId);
+    .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null);
   if (projectsError) {
     return apiErrorResponse(projectsError, "api/portals/worker/messages", 500);
   }
@@ -135,6 +136,7 @@ export async function POST(request: Request) {
     .select("id, title, customer_id")
     .eq("id", parsed.data.projectId)
     .eq("assigned_worker_id", decision.context.userId)
+    .is("archived_at", null)
     .maybeSingle();
   if (projectError) {
     return apiErrorResponse(projectError, "api/portals/worker/messages", 500);
@@ -202,7 +204,7 @@ export async function POST(request: Request) {
   const { data: admins, error: adminsError } = await supabase
     .from("user_roles")
     .select("user_id")
-    .in("role", ["ADMIN", "SUPER_ADMIN"]);
+    .in("role", ["SUPER_ADMIN"]);
   if (adminsError) {
     return apiErrorResponse(adminsError, "api/portals/worker/messages", 500);
   }

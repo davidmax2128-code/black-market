@@ -5,14 +5,8 @@ import {
 } from "@/lib/realtime/customerFinancialRealtime";
 
 describe("customer financial realtime", () => {
-  it("filters wallet and order changes to the authenticated customer", () => {
+  it("filters order changes to the authenticated customer", () => {
     expect(buildCustomerFinancialRealtimeFilters("customer-123")).toEqual({
-      walletBalance: {
-        event: "UPDATE",
-        schema: "public",
-        table: "wallet_accounts",
-        filter: "user_id=eq.customer-123",
-      },
       orderStatus: {
         event: "UPDATE",
         schema: "public",

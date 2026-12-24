@@ -25,7 +25,7 @@ export default async function WorkerPortalPage() {
             STUDIO DELIVERY
           </p>
           <h1 className="text-2xl sm:text-3xl font-bold text-[#F8FAFC] mt-1">
-            Your Assigned Projects and Tasks
+            Available Work and Your Projects
           </h1>
         </div>
 
@@ -34,10 +34,11 @@ export default async function WorkerPortalPage() {
             <span className="text-xs font-bold uppercase tracking-wider text-[#22D3EE]">
               PROJECT ACCESS
             </span>
-            <h2 className="font-bold text-[#F8FAFC]">Assigned Briefs Only</h2>
+            <h2 className="font-bold text-[#F8FAFC]">Verified Work Pool</h2>
             <p className="text-xs text-[#F8FAFC]/70">
-              Row Level Security limits visibility exclusively to projects where{" "}
-              <code>assigned_worker_id</code> matches your verified user ID.
+              {context.role === "WORKER"
+                ? "Browse development work only after payment is verified, then claim it to assign it to yourself."
+                : "Browse verified development work and assign it to an active Worker."}
             </p>
           </div>
           <div className="nexora-card nexora-card-hover rounded-2xl p-6 space-y-3">
@@ -75,7 +76,10 @@ export default async function WorkerPortalPage() {
           <WorkerDashboardSummary />
         </section>
 
-        <WorkerProjectsClient />
+        <WorkerProjectsClient
+          canClaim={context.role === "WORKER"}
+          canAssign={context.role === "SUPER_ADMIN"}
+        />
 
         <section className="nexora-card rounded-2xl p-6">
           <h2 className="text-sm font-bold uppercase tracking-wider text-[#F8FAFC]/80 mb-3">

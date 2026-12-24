@@ -14,7 +14,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 const forgotSchema = z.object({
   email: z.string().email(),
   portal: z
-    .enum(["SUPER_ADMIN", "ADMIN", "FINANCE", "WORKER", "CUSTOMER"])
+    .enum(["SUPER_ADMIN", "FINANCE", "WORKER", "CUSTOMER"])
     .optional(),
 });
 

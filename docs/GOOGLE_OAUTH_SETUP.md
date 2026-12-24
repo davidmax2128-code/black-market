@@ -14,9 +14,10 @@ Google authentication uses **Supabase Auth Google Provider** with **OAuth 2.0 Au
 3. Create an **OAuth 2.0 Client ID** of type **Web application**.
 4. Add **Authorized JavaScript origins**:
    - Development: `http://localhost:3000`
-   - Production: `https://app.YOUR_DOMAIN.com`
+   - Production: `https://nexora-digital-studio-five.vercel.app`
 5. Add **Authorized redirect URIs** (pointing to Supabase Auth callback):
-   - `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`
+   - Production: `https://lngcatvolfyaaucqyqph.supabase.co/auth/v1/callback`
+   - Development: `https://YOUR_PROJECT_REF.supabase.co/auth/v1/callback`
 6. Copy the **Client ID** and **Client Secret** (keep secret out of git).
 
 ## 2. Supabase Google Provider Configuration
@@ -30,12 +31,13 @@ Google authentication uses **Supabase Auth Google Provider** with **OAuth 2.0 Au
 
 Under **Supabase Dashboard → Authentication → URL Configuration**:
 
-- **Site URL:** `https://app.YOUR_DOMAIN.com` (or `http://localhost:3000` in local dev)
+- **Site URL:** `https://nexora-digital-studio-five.vercel.app` (or `http://localhost:3000` in local dev)
 - **Redirect URLs allowlist:**
   - `http://localhost:3000/auth/callback`
   - `http://localhost:3000/auth/reset-password`
-  - `https://app.YOUR_DOMAIN.com/auth/callback`
-  - `https://app.YOUR_DOMAIN.com/auth/reset-password`
+  - `https://nexora-digital-studio-five.vercel.app/auth/callback`
+  - `https://nexora-digital-studio-five.vercel.app/customer/auth/callback`
+  - `https://nexora-digital-studio-five.vercel.app/auth/reset-password`
 
 ## 4. Open-Redirect & Domain-Spoofing Safeguards
 

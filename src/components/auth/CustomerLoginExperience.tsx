@@ -4,7 +4,6 @@ import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { motion } from "framer-motion";
 import {
   ArrowRight,
   Check,
@@ -13,11 +12,12 @@ import {
   Fingerprint,
   Loader2,
   LockKeyhole,
+  Mail,
+  MessageCircle,
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
 import { getPasswordStrength } from "@/lib/auth/password-strength";
-import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { SceneStaticFallback } from "@/components/three/SceneStaticFallback";
 import { use3DCapability } from "@/components/three/use3DCapability";
@@ -32,6 +32,8 @@ const CinematicScene = dynamic(
 
 const REASON_MESSAGES: Record<string, string> = {
   auth_required: "Secure authentication is required to access your workspace.",
+  session_expired: "Your session expired. Sign in again to continue to your workspace.",
+  session_revoked: "Your session was revoked. Sign in again to continue to your workspace.",
   account_suspended: "This account is suspended. Contact Black Market support.",
   forbidden_portal: "Your account is not authorized for the Customer Portal.",
   invalid_oauth_callback: "Google authentication could not be verified. Please try again.",
@@ -51,9 +53,10 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
   const [desktopSceneAllowed, setDesktopSceneAllowed] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [passwordDraft, setPasswordDraft] = useState("");
-  const [rememberMe, setRememberMe] = useState(false);
+  const [rememberMe, setRememberMe] = useState(true);
   const [loading, setLoading] = useState<"email" | "google" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sceneReady, setSceneReady] = useState(false);
 
   useEffect(() => {
     const desktopQuery = window.matchMedia("(min-width: 768px)");
@@ -66,30 +69,27 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
   }, []);
 
   useEffect(() => {
-    if (!rootRef.current || reducedMotion) return;
-    let active = true;
-    let revert: (() => void) | undefined;
-    void import("gsap").then(({ default: gsap }) => {
-      if (!active || !rootRef.current) return;
-      const matchMedia = gsap.matchMedia(rootRef.current);
-      matchMedia.add("(prefers-reduced-motion: no-preference)", () => {
-        gsap.from(".customer-login-reveal", {
-          y: 26,
-          opacity: 0,
-          duration: MOTION_TOKENS.duration.gsapReveal,
-          stagger: MOTION_TOKENS.stagger.relaxed,
-          ease: MOTION_TOKENS.gsap.ease,
-        });
-      });
-      revert = () => matchMedia.revert();
-    }).catch((error: unknown) => {
-      if (active) console.error("Unable to load customer login animations.", error);
-    });
-    return () => {
-      active = false;
-      revert?.();
+    if (!desktopSceneAllowed || capability === "none" || reducedMotion) {
+      setSceneReady(false);
+      return;
+    }
+    const idleWindow = window as Window & {
+      requestIdleCallback?: (
+        callback: IdleRequestCallback,
+        options?: IdleRequestOptions
+      ) => number;
+      cancelIdleCallback?: (handle: number) => void;
     };
-  }, [reducedMotion]);
+    if (idleWindow.requestIdleCallback && idleWindow.cancelIdleCallback) {
+      const idleId = idleWindow.requestIdleCallback(
+        () => setSceneReady(true),
+        { timeout: 1400 }
+      );
+      return () => idleWindow.cancelIdleCallback?.(idleId);
+    }
+    const timeoutId = setTimeout(() => setSceneReady(true), 1400);
+    return () => clearTimeout(timeoutId);
+  }, [capability, desktopSceneAllowed, reducedMotion]);
 
   async function handleGoogle() {
     setError(null);
@@ -174,7 +174,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
       <div className="customer-login-glow" />
 
       <header className="relative z-20 mx-auto flex max-w-[1480px] items-center justify-between px-5 py-5 sm:px-8 lg:px-12 lg:py-7">
-        <Link href="/" className="customer-login-reveal flex items-center gap-3">
+        <Link href="/" prefetch={false} className="customer-login-reveal flex items-center gap-3">
           <span className="customer-login-brand-mark flex h-11 w-11 items-center justify-center rounded-2xl shadow-[0_0_35px_rgba(22,119,255,0.2)]">
             <Sparkles className="customer-login-accent-violet h-5 w-5" />
           </span>
@@ -194,24 +194,14 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
 
       <section className="relative z-10 mx-auto grid min-h-[calc(100vh-92px)] max-w-[1480px] items-center gap-8 px-5 pb-10 sm:px-8 lg:grid-cols-[1.12fr_0.88fr] lg:px-12 lg:pb-14">
         <div className="customer-login-visual-panel customer-login-reveal order-2 relative min-h-[390px] overflow-hidden rounded-[2rem] border shadow-[0_40px_120px_rgba(0,0,0,0.32)] sm:min-h-[500px] lg:order-1 lg:min-h-[680px]">
-          {!desktopSceneAllowed || capability === "none" ? (
+          {!desktopSceneAllowed || !sceneReady || capability === "none" ? (
             <SceneStaticFallback />
           ) : (
             <CinematicScene capability={capability} />
           )}
           <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_25%,rgba(7,11,20,0.2)_62%,rgba(7,11,20,0.92)_100%)]" />
           <div className="absolute inset-x-0 bottom-0 p-6 sm:p-9 lg:p-12">
-            <motion.div
-              initial={reducedMotion ? false : { opacity: 0, y: 24 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{
-                delay: MOTION_TOKENS.duration.fast * 2,
-                duration: reducedMotion
-                  ? MOTION_TOKENS.duration.instant
-                  : MOTION_TOKENS.duration.cinematic,
-                ease: MOTION_TOKENS.easing.standard,
-              }}
-            >
+            <div>
               <p className="customer-login-kicker mb-4 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[10px] font-bold uppercase tracking-[0.22em]">
                 <span className="customer-login-kicker-dot h-1.5 w-1.5 animate-pulse rounded-full" />
                 Your digital workspace
@@ -223,7 +213,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
                 </span>
               </h1>
               <p className="mt-5 max-w-xl text-sm leading-7 text-slate-300 sm:text-base">
-                Manage orders, wallet payments, invoices, project updates, and support from a workspace built around you.
+                Manage orders, direct payments, invoices, project updates, and support from a workspace built around you.
               </p>
               <div className="mt-7 flex flex-wrap gap-x-6 gap-y-3 text-xs text-slate-400">
                 {["Private account isolation", "Verified payments", "Real-time project access"].map((item) => (
@@ -233,7 +223,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
                   </span>
                 ))}
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
 
@@ -308,7 +298,7 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
             <div className="block">
               <div className="mb-2 flex items-center justify-between text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
                 <label htmlFor="customer-login-password">Password</label>
-                <Link href="/customer/forgot-password" className="customer-login-link normal-case tracking-normal">
+                <Link href="/customer/forgot-password" prefetch={false} className="customer-login-link normal-case tracking-normal">
                   Forgot password?
                 </Link>
               </div>
@@ -366,10 +356,34 @@ export function CustomerLoginExperience({ reason }: { reason: string | null }) {
 
           <p className="mt-7 text-center text-sm text-slate-500">
             New to Black Market?{" "}
-            <Link href="/customer/register" className="customer-login-link font-semibold">
+            <Link href="/customer/register" prefetch={false} className="customer-login-link font-semibold">
               Create Account
             </Link>
           </p>
+
+          <div className="mt-7 border-t border-white/[0.07] pt-5">
+            <p className="text-center text-xs font-semibold uppercase tracking-[0.14em] text-slate-400">
+              Customer support
+            </p>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              <a
+                href="https://chat.whatsapp.com/IT1ONiZh6RzFWCZo16HFwA"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-3 text-xs font-medium text-slate-300 transition hover:border-emerald-300/30 hover:text-white"
+              >
+                <MessageCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+                WhatsApp support group
+              </a>
+              <a
+                href="mailto:noreply.blackmarket.support@gmail.com"
+                className="inline-flex min-w-0 items-center justify-center gap-2 rounded-xl border border-white/10 bg-white/[0.035] px-3 py-3 text-xs font-medium text-slate-300 transition hover:border-cyan-300/30 hover:text-white"
+              >
+                <Mail className="h-4 w-4 shrink-0" aria-hidden="true" />
+                Gmail support
+              </a>
+            </div>
+          </div>
 
           <div className="mt-7 flex items-center justify-center gap-2 border-t border-white/[0.07] pt-6 text-[11px] text-slate-600">
             <ShieldCheck className="customer-login-accent-blue h-3.5 w-3.5" />

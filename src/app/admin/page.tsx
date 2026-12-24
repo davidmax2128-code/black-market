@@ -16,12 +16,12 @@ import { SuperAdminCommandCenter } from "@/components/admin/SuperAdminCommandCen
 export const dynamic = "force-dynamic";
 
 export default async function AdminPortalPage() {
-  const context = await requirePortalPageAccess("ADMIN", "portal:admin");
+  const context = await requirePortalPageAccess("SUPER_ADMIN", "portal:admin");
 
   return (
     <PortalShell
-      portal="ADMIN"
-      portalTitle="Admin Portal"
+      portal="SUPER_ADMIN"
+      portalTitle="Super Admin Portal"
       email={context.email}
       fullName={context.profile.full_name}
       role={context.role}
@@ -32,7 +32,7 @@ export default async function AdminPortalPage() {
           <div>
             <p className="admin-overview-kicker">
               <span />
-              Executive control
+              Super Admin command
               <span className="admin-overview-kicker-divider">/</span>
               Operations overview
             </p>
@@ -138,6 +138,25 @@ export default async function AdminPortalPage() {
               </p>
               <span className="admin-overview-module-foot">Review project queue and assignments <ArrowUpRight className="h-3.5 w-3.5" /></span>
             </Link>
+            <Link
+              href="/admin/completed-work"
+              className="admin-overview-module admin-overview-module-link"
+              aria-label="Review completed work approvals"
+            >
+              <span className="admin-overview-module-icon admin-overview-module-icon-green">
+                <BadgeCheck className="h-5 w-5" />
+              </span>
+              <p className="admin-overview-module-label">Delivery governance</p>
+              <h3>Completed work approvals</h3>
+              <p className="admin-overview-module-description">
+                Review submitted work, approve deliverables and compensation
+                terms, or request revisions.
+              </p>
+              <span className="admin-overview-module-foot">
+                Open approval queue
+                <ArrowUpRight className="h-3.5 w-3.5" />
+              </span>
+            </Link>
             <article className="admin-overview-module">
               <span className="admin-overview-module-icon admin-overview-module-icon-green">
                 <Users className="h-5 w-5" />
@@ -145,9 +164,8 @@ export default async function AdminPortalPage() {
               <p className="admin-overview-module-label">Governance</p>
               <h3>Access boundaries</h3>
               <p className="admin-overview-module-description">
-                {context.role === "SUPER_ADMIN"
-                  ? "Super Admin has governance access across portals and the security command."
-                  : "Admin access is separated from Super Admin privileges, merchant secrets, and full payroll runs."}
+                Super Admin has governance access across portals and the security
+                command.
               </p>
               <span className="admin-overview-module-foot">Role-scoped access</span>
             </article>

@@ -8,9 +8,13 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("VERIFY_COMPENSATION"), claimId: z.string().uuid() }),
   z.object({ action: z.literal("PREPARE_PAYOUT"), claimId: z.string().uuid() }),
+  z.object({ action: z.literal("RECORD_PAYOUT_PAID"), payoutId: z.string().uuid(), providerReference: z.string().trim().min(3).max(200) }),
+  z.object({ action: z.literal("ARCHIVE_SUBMISSION"), submissionId: z.string().uuid() }),
+  z.object({ action: z.literal("ARCHIVE_ALL_SUBMISSIONS") }),
+  z.object({ action: z.literal("RESTORE_SUBMISSION"), submissionId: z.string().uuid() }),
 ]);
 
-export async function GET() {
+export async function GET(request: Request) {
   const decision = await requireApiAuth({
     portal: "FINANCE",
     requiredPermission: "finance:reports",
@@ -23,11 +27,16 @@ export async function GET() {
   }
 
   const supabase = createSupabaseAdminClient();
-  const { data: submissions, error: submissionError } = await supabase
+  const includeArchived = new URL(request.url).searchParams.get("archived") === "true";
+  let submissionsQuery = supabase
     .from("project_completion_submissions")
     .select(
-      "id, project_id, order_id, customer_id, worker_id, product_id, project_title_snapshot, service_name_snapshot, completion_date, completion_description, tasks_completed, status, attempt_number, submitted_at, reviewed_at, delivered_at"
-    )
+      "id, project_id, order_id, customer_id, worker_id, product_id, project_title_snapshot, service_name_snapshot, completion_date, completion_description, tasks_completed, status, attempt_number, submitted_at, reviewed_at, delivered_at, archived_at"
+    );
+  submissionsQuery = includeArchived
+    ? submissionsQuery.not("archived_at", "is", null)
+    : submissionsQuery.is("archived_at", null);
+  const { data: submissions, error: submissionError } = await submissionsQuery
     .order("submitted_at", { ascending: false })
     .limit(1000);
   if (submissionError) {
@@ -56,14 +65,16 @@ export async function GET() {
     claimsResult,
     linksResult,
     invoicesResult,
-    walletPaymentsResult,
   ] = await Promise.all([
     supabase
       .from("worker_projects")
       .select("id, title, service_name, order_id, status")
       .in("id", projectIds),
     supabase.from("orders").select("id, amount_cents, currency, status").in("id", orderIds),
-    supabase.from("products").select("id, name, slug").in("id", productIds),
+    supabase
+      .from("products")
+      .select("id, name, slug, description, short_description, price_cents")
+      .in("id", productIds),
     supabase.from("profiles").select("id, full_name, email").in("id", accountIds),
     supabase
       .from("worker_compensation_rules")
@@ -79,12 +90,6 @@ export async function GET() {
       .select("submission_id, deliverable_id")
       .in("submission_id", submissionIds),
     supabase.from("invoices").select("order_id, status").in("order_id", orderIds),
-    supabase
-      .from("wallet_transactions")
-      .select("order_id")
-      .in("order_id", orderIds)
-      .eq("transaction_type", "ORDER_PAYMENT")
-      .eq("status", "COMPLETED"),
   ]);
   const failed = [
     projectsResult,
@@ -95,7 +100,6 @@ export async function GET() {
     claimsResult,
     linksResult,
     invoicesResult,
-    walletPaymentsResult,
   ].find((result) => result.error);
   if (failed?.error) {
     return apiErrorResponse(failed.error, "api/portals/finance/completed-work");
@@ -107,7 +111,7 @@ export async function GET() {
     claimIds.length
       ? supabase
           .from("worker_payouts")
-          .select("id, compensation_claim_id, worker_id, amount_cents, currency, status, prepared_by, approved_at, paid_at, created_at")
+          .select("id, compensation_claim_id, worker_id, amount_cents, currency, status, prepared_by, provider_reference, approved_at, paid_at, created_at")
           .in("compensation_claim_id", claimIds)
       : Promise.resolve({ data: [], error: null }),
     deliverableIds.length
@@ -159,8 +163,6 @@ export async function GET() {
       .filter((item) => item.status === "PAID")
       .map((item) => item.order_id)
   );
-  const paidWalletOrders = new Set((walletPaymentsResult.data ?? []).map((item) => item.order_id));
-
   return NextResponse.json({
     submissions: submissions.map((item) => {
       const claim = claimBySubmission.get(item.id) ?? null;
@@ -174,10 +176,7 @@ export async function GET() {
         compensation: ruleByProject.get(item.project_id) ?? null,
         claim,
         payout: claim ? payoutByClaim.get(claim.id) ?? null : null,
-        paymentStatus:
-          paidInvoices.has(item.order_id) && paidWalletOrders.has(item.order_id)
-            ? "VERIFIED"
-            : "NOT_VERIFIED",
+        paymentStatus: paidInvoices.has(item.order_id) ? "VERIFIED" : "NOT_VERIFIED",
         deliverables: filesBySubmission.get(item.id) ?? [],
       };
     }),
@@ -188,16 +187,6 @@ export async function PATCH(request: Request) {
   if (!isAllowedOrigin(request)) {
     return NextResponse.json({ error: "Cross-origin rejected." }, { status: 403 });
   }
-  const decision = await requireApiAuth({
-    portal: "FINANCE",
-    requiredPermission: "finance:reports",
-  });
-  if (!decision.allowed) {
-    return NextResponse.json(
-      { error: decision.message, code: decision.code },
-      { status: decision.status }
-    );
-  }
   const body = await request.json().catch(() => null);
   const parsed = actionSchema.safeParse(body);
   if (!parsed.success) {
@@ -206,22 +195,56 @@ export async function PATCH(request: Request) {
       { status: 400 }
     );
   }
+  const decision = await requireApiAuth({
+    portal: "FINANCE",
+    requiredPermission: "finance:reports",
+    requireRecentMfa: [
+      "RECORD_PAYOUT_PAID",
+      "ARCHIVE_SUBMISSION",
+      "ARCHIVE_ALL_SUBMISSIONS",
+      "RESTORE_SUBMISSION",
+    ].includes(parsed.data.action),
+  });
+  if (!decision.allowed) {
+    return NextResponse.json(
+      { error: decision.message, code: decision.code },
+      { status: decision.status }
+    );
+  }
 
   const supabase = createSupabaseAdminClient();
-  const rpcName =
-    parsed.data.action === "VERIFY_COMPENSATION"
-      ? "verify_worker_compensation_claim"
-      : "prepare_worker_payout";
-  const { data, error } = await supabase.rpc(rpcName, {
-    p_claim_id: parsed.data.claimId,
-    p_actor_id: decision.context.userId,
-  });
-  if (error) {
-    return apiErrorResponse(error, "api/portals/finance/completed-work", 409);
+  const action = parsed.data;
+  const result =
+    action.action === "VERIFY_COMPENSATION"
+      ? await supabase.rpc("verify_worker_compensation_claim", {
+          p_claim_id: action.claimId,
+          p_actor_id: decision.context.userId,
+        })
+      : action.action === "PREPARE_PAYOUT"
+        ? await supabase.rpc("prepare_worker_payout", {
+            p_claim_id: action.claimId,
+            p_actor_id: decision.context.userId,
+          })
+        : action.action === "RECORD_PAYOUT_PAID"
+          ? await supabase.rpc("record_worker_payout_paid", {
+              p_payout_id: action.payoutId,
+              p_actor_id: decision.context.userId,
+              p_provider_reference: action.providerReference,
+            })
+          : await supabase.rpc("archive_finance_completion_submissions", {
+              p_submission_ids:
+                action.action === "ARCHIVE_SUBMISSION" || action.action === "RESTORE_SUBMISSION"
+                  ? [action.submissionId]
+                  : null,
+              p_archived: action.action !== "RESTORE_SUBMISSION",
+              p_actor_id: decision.context.userId,
+            });
+  if (result.error) {
+    return apiErrorResponse(result.error, "api/portals/finance/completed-work", 409);
   }
   return NextResponse.json({
     ok: true,
-    recordId: data,
-    execution: "disabled",
+    recordId: result.data,
+    archivedCount: action.action.startsWith("ARCHIVE_") ? result.data : undefined,
   });
 }

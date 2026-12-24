@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { Bookmark, Search } from "lucide-react";
 
 interface WorkerTask {
   id: string;
@@ -32,7 +33,27 @@ interface WorkerProject {
   milestones: WorkerMilestone[];
 }
 
-function parseProjects(payload: unknown): WorkerProject[] {
+interface AvailableWorkerProject {
+  order_id: string;
+  title: string;
+  service_name: string;
+  amount_cents: number;
+  customer_requirements: string;
+  payment_verified_at: string;
+  deliveryPreference: "STANDARD" | "EXPRESS";
+  priority: string;
+}
+
+interface AvailableWorker {
+  id: string;
+  full_name: string;
+  employee_code: string;
+}
+
+function parseProjects(payload: unknown): {
+  projects: WorkerProject[];
+  availableProjects: AvailableWorkerProject[];
+} {
   if (
     !payload ||
     typeof payload !== "object" ||
@@ -40,52 +61,209 @@ function parseProjects(payload: unknown): WorkerProject[] {
   ) {
     throw new Error("The project list response was invalid.");
   }
-  return (payload as { projects: WorkerProject[] }).projects;
+  const availableProjects = (payload as { availableProjects?: unknown })
+    .availableProjects;
+  if (availableProjects !== undefined && !Array.isArray(availableProjects)) {
+    throw new Error("The available project list response was invalid.");
+  }
+  return {
+    projects: (payload as { projects: WorkerProject[] }).projects,
+    availableProjects:
+      (availableProjects as AvailableWorkerProject[] | undefined) ?? [],
+  };
 }
 
-export function WorkerProjectsClient() {
+export function WorkerProjectsClient({
+  canClaim,
+  canAssign,
+}: {
+  canClaim: boolean;
+  canAssign: boolean;
+}) {
   const [projects, setProjects] = useState<WorkerProject[]>([]);
+  const [availableProjects, setAvailableProjects] = useState<
+    AvailableWorkerProject[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [loadingError, setLoadingError] = useState<string | null>(null);
+  const [workers, setWorkers] = useState<AvailableWorker[]>([]);
+  const [selectedWorkers, setSelectedWorkers] = useState<Record<string, string>>({});
+  const [workersLoading, setWorkersLoading] = useState(false);
+  const [workersError, setWorkersError] = useState<string | null>(null);
+  const [processingOrderId, setProcessingOrderId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const [savedOrderIds, setSavedOrderIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
+    try {
+      const stored = JSON.parse(
+        window.localStorage.getItem("nexora_worker_saved_work") ?? "[]"
+      );
+      if (Array.isArray(stored)) {
+        setSavedOrderIds(
+          new Set(stored.filter((value): value is string => typeof value === "string"))
+        );
+      }
+    } catch {
+      setSavedOrderIds(new Set());
+    }
+  }, []);
+
+  const visibleAvailableProjects = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return availableProjects.filter((project) => {
+      if (savedOnly && !savedOrderIds.has(project.order_id)) return false;
+      if (!query) return true;
+      return [
+        project.title,
+        project.service_name,
+        project.customer_requirements,
+        project.order_id,
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query);
+    });
+  }, [availableProjects, savedOnly, savedOrderIds, searchQuery]);
+
+  function toggleSaved(orderId: string) {
+    setSavedOrderIds((current) => {
+      const next = new Set(current);
+      if (next.has(orderId)) next.delete(orderId);
+      else next.add(orderId);
+      window.localStorage.setItem(
+        "nexora_worker_saved_work",
+        JSON.stringify(Array.from(next))
+      );
+      return next;
+    });
+  }
+
+  const loadProjects = useCallback(async () => {
+    try {
+      const response = await fetch("/api/portals/worker/projects");
+      const payload: unknown = await response.json();
+      if (!response.ok) {
+        const message =
+          payload &&
+          typeof payload === "object" &&
+          "error" in payload &&
+          typeof payload.error === "string"
+            ? payload.error
+            : "Unable to load projects.";
+        throw new Error(message);
+      }
+      const result = parseProjects(payload);
+      setProjects(result.projects);
+      setAvailableProjects(result.availableProjects);
+      setLoadingError(null);
+    } catch (error) {
+      setLoadingError(
+        error instanceof Error ? error.message : "Unable to load projects."
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadProjects();
+  }, [loadProjects]);
+
+  useEffect(() => {
+    if (!canAssign) return;
     let active = true;
-    async function loadProjects() {
-      try {
-        const response = await fetch("/api/portals/worker/projects");
-        const payload: unknown = await response.json();
+    setWorkersLoading(true);
+    fetch("/api/admin/projects/assign", { cache: "no-store" })
+      .then(async (response) => {
+        const payload = (await response.json()) as {
+          workers?: AvailableWorker[];
+          error?: string;
+        };
         if (!response.ok) {
-          const message =
-            payload &&
-            typeof payload === "object" &&
-            "error" in payload &&
-            typeof payload.error === "string"
-              ? payload.error
-              : "Unable to load assigned projects.";
-          throw new Error(message);
+          throw new Error(payload.error ?? "Could not load active Workers.");
         }
-        const assignedProjects = parseProjects(payload);
-        if (active) setProjects(assignedProjects);
-      } catch (error) {
+        if (!Array.isArray(payload.workers)) {
+          throw new Error("The active Worker list response was invalid.");
+        }
         if (active) {
-          setLoadingError(
-            error instanceof Error ? error.message : "Unable to load assigned projects."
+          setWorkers(payload.workers);
+          setWorkersError(null);
+        }
+      })
+      .catch((error) => {
+        if (active) {
+          setWorkersError(
+            error instanceof Error ? error.message : "Could not load active Workers."
           );
         }
-      } finally {
-        if (active) setLoading(false);
-      }
-    }
-    void loadProjects();
+      })
+      .finally(() => {
+        if (active) setWorkersLoading(false);
+      });
     return () => {
       active = false;
     };
-  }, []);
+  }, [canAssign]);
+
+  async function processAvailableWork(
+    orderId: string,
+    endpoint: string,
+    body: Record<string, string>,
+    notice: string
+  ) {
+    setProcessingOrderId(orderId);
+    setActionError(null);
+    setActionNotice(null);
+    try {
+      const response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const payload = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Unable to process this work.");
+      }
+      setActionNotice(notice);
+      await loadProjects();
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : "Unable to process this work."
+      );
+      await loadProjects();
+    } finally {
+      setProcessingOrderId(null);
+    }
+  }
+
+  async function claimProject(orderId: string) {
+    await processAvailableWork(
+      orderId,
+      "/api/portals/worker/projects/claim",
+      { orderId },
+      "Work claimed and assigned to you."
+    );
+  }
+
+  async function assignProject(orderId: string) {
+    const workerId = selectedWorkers[orderId];
+    if (!workerId) return;
+    await processAvailableWork(
+      orderId,
+      "/api/admin/projects/assign",
+      { orderId, workerId },
+      "Work assigned to the selected Worker."
+    );
+  }
 
   if (loading) {
     return (
       <section className="nexora-card rounded-2xl p-6 text-sm text-[#F8FAFC]/70" aria-live="polite">
-        Loading your assigned projects…
+        Loading your work…
       </section>
     );
   }
@@ -97,16 +275,159 @@ export function WorkerProjectsClient() {
       </section>
     );
   }
-  if (!projects.length) {
-    return (
-      <section className="nexora-card rounded-2xl p-6 text-sm text-[#F8FAFC]/70">
-        No projects have been assigned to you yet.
-      </section>
-    );
-  }
-
   return (
     <section className="space-y-4">
+      <div>
+        <h2 className="text-lg font-bold text-[#F8FAFC]">
+          {canClaim ? "Claim work" : "Available work"}
+        </h2>
+        <p className="mt-1 text-sm text-[#F8FAFC]/60">
+          {canClaim
+            ? "Claim verified development work to assign it to yourself."
+            : canAssign
+              ? "Assign verified development work to an active Worker."
+              : "Available work is shown for oversight."}
+        </p>
+      </div>
+      {(actionError || workersError) && (
+        <p className="rounded-xl border border-rose-300/20 bg-rose-300/5 p-3 text-sm text-rose-200" role="alert">
+          {actionError ?? workersError}
+        </p>
+      )}
+      {actionNotice && (
+        <p className="rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-3 text-sm text-emerald-100" role="status">
+          {actionNotice}
+        </p>
+      )}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <label className="relative block min-w-0 flex-1">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
+          <input
+            value={searchQuery}
+            onChange={(event) => setSearchQuery(event.target.value)}
+            placeholder="Search available work"
+            className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50"
+          />
+        </label>
+        <button
+          type="button"
+          onClick={() => setSavedOnly((current) => !current)}
+          className={`inline-flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm ${
+            savedOnly
+              ? "border-cyan-300/40 bg-cyan-300/10 text-cyan-100"
+              : "border-white/10 text-white/70"
+          }`}
+        >
+          <Bookmark className="h-4 w-4" />
+          Saved
+        </button>
+      </div>
+      {visibleAvailableProjects.length ? (
+        <div className="grid gap-4">
+          {visibleAvailableProjects.map((project) => (
+            <article key={project.order_id} className="nexora-card rounded-2xl p-5 sm:p-6">
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
+                  {project.service_name} · {project.amount_cents === 0 ? "No payment required" : "Payment verified"}
+                </p>
+                {project.deliveryPreference === "EXPRESS" && (
+                  <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 text-[11px] font-bold text-amber-100">
+                    EXPRESS · URGENT PRIORITY
+                  </span>
+                )}
+              </div>
+              <h3 className="mt-1 font-bold text-[#F8FAFC]">{project.title}</h3>
+              {project.customer_requirements && (
+                <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#F8FAFC]/75">
+                  {project.customer_requirements}
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap gap-2">
+                {canClaim && (
+                  <button
+                    type="button"
+                    disabled={processingOrderId !== null}
+                    onClick={() => void claimProject(project.order_id)}
+                    className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                  >
+                    {processingOrderId === project.order_id
+                      ? "Claiming…"
+                      : project.deliveryPreference === "EXPRESS"
+                        ? "Claim express priority work"
+                        : "Claim this work"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => toggleSaved(project.order_id)}
+                  className={`inline-flex items-center gap-2 rounded-lg border px-4 py-2 text-sm font-semibold ${
+                    savedOrderIds.has(project.order_id)
+                      ? "border-cyan-300/40 bg-cyan-300/10 text-cyan-100"
+                      : "border-white/15 text-white/75"
+                  }`}
+                >
+                  <Bookmark className="h-4 w-4" />
+                  {savedOrderIds.has(project.order_id) ? "Saved" : "Save"}
+                </button>
+              </div>
+              {canAssign && (
+                <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+                  <label className="flex-1 text-xs text-[#F8FAFC]/65">
+                    Assign to active Worker
+                    <select
+                      value={selectedWorkers[project.order_id] ?? ""}
+                      onChange={(event) =>
+                        setSelectedWorkers((current) => ({
+                          ...current,
+                          [project.order_id]: event.target.value,
+                        }))
+                      }
+                      disabled={workersLoading || workers.length === 0 || processingOrderId !== null}
+                      className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white disabled:opacity-50"
+                    >
+                      <option value="">
+                        {workersLoading ? "Loading Workers…" : "Choose active Worker"}
+                      </option>
+                      {workers.map((worker) => (
+                        <option key={worker.id} value={worker.id}>
+                          {worker.full_name} · {worker.employee_code}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <button
+                    type="button"
+                    disabled={
+                      processingOrderId !== null ||
+                      !selectedWorkers[project.order_id] ||
+                      workersLoading
+                    }
+                    onClick={() => void assignProject(project.order_id)}
+                    className="self-end rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
+                  >
+                    {processingOrderId === project.order_id ? "Assigning…" : "Assign to Worker"}
+                  </button>
+                  {!workersLoading && workers.length === 0 && (
+                    <p className="self-center text-xs text-amber-200">
+                      No active Workers are available for assignment.
+                    </p>
+                  )}
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p className="nexora-card rounded-2xl p-5 text-sm text-[#F8FAFC]/60">
+          {availableProjects.length
+            ? "No available work matches your search or Saved filter."
+            : "No verified, unassigned development work is available right now."}
+          {availableProjects.length === 0 && canClaim && " Claimable work will appear here after payment is verified."}
+        </p>
+      )}
+
+      {!!projects.length && (
+      <>
       <div>
         <h2 className="text-lg font-bold text-[#F8FAFC]">Assigned projects</h2>
         <p className="mt-1 text-sm text-[#F8FAFC]/60">
@@ -228,6 +549,8 @@ export function WorkerProjectsClient() {
           </article>
         ))}
       </div>
+      </>
+      )}
     </section>
   );
 }

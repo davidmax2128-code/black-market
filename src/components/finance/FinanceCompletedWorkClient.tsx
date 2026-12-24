@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Download, Loader2, RefreshCw } from "lucide-react";
+import { downloadCsv } from "@/lib/csv";
+import {
+  buildCompletedWorkCsvRows,
+  buildCompletedWorkJsonRecords,
+} from "@/lib/finance/completed-work-csv";
 
 interface FinanceCompletion {
   id: string;
@@ -18,9 +24,17 @@ interface FinanceCompletion {
   attempt_number: number;
   submitted_at: string;
   delivered_at: string | null;
+  archived_at: string | null;
   project: { id: string; title: string; service_name: string; status: string } | null;
   order: { id: string; amount_cents: number; currency: string; status: string } | null;
-  product: { id: string; name: string; slug: string } | null;
+  product: {
+    id: string;
+    name: string;
+    slug: string;
+    description: string;
+    short_description: string;
+    price_cents: number;
+  } | null;
   customer: { id: string; full_name: string; email: string } | null;
   worker: { id: string; full_name: string; email: string } | null;
   compensation: {
@@ -44,6 +58,7 @@ interface FinanceCompletion {
     amount_cents: number;
     currency: string;
     status: string;
+    provider_reference: string | null;
     paid_at: string | null;
   } | null;
   paymentStatus: "VERIFIED" | "NOT_VERIFIED";
@@ -62,6 +77,20 @@ function money(amountCents: number, currency: string) {
     currency,
     maximumFractionDigits: 2,
   }).format(amountCents / 100);
+}
+
+function downloadJson(filename: string, value: unknown) {
+  const blob = new Blob([JSON.stringify(value, null, 2)], {
+    type: "application/json;charset=utf-8",
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function moneyByCurrency(
@@ -83,6 +112,7 @@ function moneyByCurrency(
 }
 
 export function FinanceCompletedWorkClient() {
+  const router = useRouter();
   const [records, setRecords] = useState<FinanceCompletion[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
@@ -92,23 +122,33 @@ export function FinanceCompletedWorkClient() {
   const [status, setStatus] = useState("ALL");
   const [paymentStatus, setPaymentStatus] = useState("ALL");
   const [payoutStatus, setPayoutStatus] = useState("ALL");
+  const [showArchived, setShowArchived] = useState(false);
+  const [payoutReferences, setPayoutReferences] = useState<Record<string, string>>({});
+  const loadRequestId = useRef(0);
 
   const load = useCallback(async () => {
+    const requestId = ++loadRequestId.current;
     setLoading(true);
     setError(null);
     try {
-      const response = await fetch("/api/portals/finance/completed-work");
+      const response = await fetch(
+        `/api/portals/finance/completed-work${showArchived ? "?archived=true" : ""}`
+      );
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(payload.error ?? "Could not load completion records.");
       }
-      setRecords(payload.submissions ?? []);
+      if (requestId === loadRequestId.current) {
+        setRecords(payload.submissions ?? []);
+      }
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not load completion records.");
+      if (requestId === loadRequestId.current) {
+        setError(cause instanceof Error ? cause.message : "Could not load completion records.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === loadRequestId.current) setLoading(false);
     }
-  }, []);
+  }, [showArchived]);
 
   useEffect(() => {
     void load();
@@ -142,6 +182,14 @@ export function FinanceCompletedWorkClient() {
       );
     });
   }, [records, search, status, paymentStatus, payoutStatus]);
+  const completedWorkCsvRows = useMemo(
+    () => buildCompletedWorkCsvRows(visibleRecords),
+    [visibleRecords]
+  );
+  const completedWorkJsonRecords = useMemo(
+    () => buildCompletedWorkJsonRecords(visibleRecords),
+    [visibleRecords]
+  );
 
   async function act(action: "VERIFY_COMPENSATION" | "PREPARE_PAYOUT", claimId: string) {
     const key = `${action}-${claimId}`;
@@ -166,6 +214,105 @@ export function FinanceCompletedWorkClient() {
       await load();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Finance action failed.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function archive(
+    action: "ARCHIVE_SUBMISSION" | "ARCHIVE_ALL_SUBMISSIONS" | "RESTORE_SUBMISSION",
+    submissionId?: string
+  ) {
+    if (
+      action === "ARCHIVE_SUBMISSION" &&
+      !window.confirm(
+        "Delete this completion record from the active list? It will be archived and can be restored."
+      )
+    ) {
+      return;
+    }
+    if (
+      action === "ARCHIVE_ALL_SUBMISSIONS" &&
+      !window.confirm(
+        "Delete all active Finance completion records from this list? They will be archived, not permanently erased, and can be restored from Archived records."
+      )
+    ) {
+      return;
+    }
+
+    const key = action === "ARCHIVE_ALL_SUBMISSIONS" ? action : `${action}-${submissionId}`;
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/portals/finance/completed-work", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, ...(submissionId ? { submissionId } : {}) }),
+      });
+      const payload = await response.json();
+      if (payload.code === "MFA_STEPUP_REQUIRED") {
+        router.push(
+          `/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`
+        );
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Could not update completion records.");
+      }
+      setNotice(
+        action === "RESTORE_SUBMISSION"
+          ? "Completion record restored."
+          : action === "ARCHIVE_ALL_SUBMISSIONS"
+            ? `Archived ${payload.archivedCount} completion record(s).`
+            : "Completion record archived. Restore it from Archived records."
+      );
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not update completion records.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function recordPayoutAsPaid(payoutId: string) {
+    const providerReference = payoutReferences[payoutId]?.trim() ?? "";
+    if (providerReference.length < 3) {
+      setError("Enter the bank or payment transfer reference first.");
+      return;
+    }
+    if (
+      !window.confirm(
+        "Confirm that this transfer has already been completed outside this app. This action only records the payment; it does not send money."
+      )
+    ) {
+      return;
+    }
+
+    const key = `RECORD_PAYOUT_PAID-${payoutId}`;
+    setBusy(key);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/portals/finance/completed-work", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "RECORD_PAYOUT_PAID", payoutId, providerReference }),
+      });
+      const payload = await response.json();
+      if (payload.code === "MFA_STEPUP_REQUIRED") {
+        router.push(
+          `/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`
+        );
+        return;
+      }
+      if (!response.ok) {
+        throw new Error(payload.error ?? "Could not record the payout.");
+      }
+      setNotice("Payout marked paid with the provided transfer reference.");
+      await load();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not record the payout.");
     } finally {
       setBusy(null);
     }
@@ -274,8 +421,65 @@ export function FinanceCompletedWorkClient() {
         </button>
       </section>
 
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] p-3">
+        <p className="text-xs text-white/55">
+          Delete archives records so they can be restored; it does not erase financial history.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              downloadCsv(
+                `finance-completed-work-${new Date().toISOString().slice(0, 10)}.csv`,
+                completedWorkCsvRows
+              )
+            }
+            disabled={loading || completedWorkCsvRows.length <= 1}
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg bg-cyan-300/15 px-3 text-xs font-semibold text-cyan-100 disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download CSV
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              downloadJson(
+                `finance-completed-work-${new Date().toISOString().slice(0, 10)}.json`,
+                completedWorkJsonRecords
+              )
+            }
+            disabled={loading || completedWorkJsonRecords.length === 0}
+            className="inline-flex min-h-9 items-center justify-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-white disabled:opacity-50"
+          >
+            <Download className="h-3.5 w-3.5" />
+            Download JSON
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              loadRequestId.current += 1;
+              setRecords([]);
+              setShowArchived((value) => !value);
+            }}
+            className="rounded-lg border border-white/15 px-3 py-2 text-xs font-semibold text-white"
+          >
+            {showArchived ? "View active records" : "View archived records"}
+          </button>
+          {!showArchived && (
+            <button
+              type="button"
+              onClick={() => void archive("ARCHIVE_ALL_SUBMISSIONS")}
+              disabled={loading || records.length === 0 || busy !== null}
+              className="rounded-lg border border-rose-300/30 px-3 py-2 text-xs font-semibold text-rose-100 disabled:opacity-50"
+            >
+              Delete all active
+            </button>
+          )}
+        </div>
+      </section>
+
       <p className="rounded-lg border border-amber-300/20 bg-amber-300/5 p-3 text-xs text-amber-100/80">
-        Work, customer payment, worker compensation, and payout are separate states. This portal can verify claims and prepare approval records, but payout execution is disabled.
+        Payouts require independent Super Admin approval. Finance can record a bank or payment transfer after it has been completed outside this app; recording a reference does not send money.
       </p>
 
       {loading && !records.length ? (
@@ -301,6 +505,25 @@ export function FinanceCompletedWorkClient() {
               <span className="rounded-full border border-cyan-300/25 bg-cyan-300/10 px-3 py-1 text-xs font-semibold text-cyan-100">
                 Work: {record.status.replace(/_/g, " ")}
               </span>
+              <button
+                type="button"
+                onClick={() =>
+                  void archive(
+                    showArchived ? "RESTORE_SUBMISSION" : "ARCHIVE_SUBMISSION",
+                    record.id
+                  )
+                }
+                disabled={busy !== null}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold disabled:opacity-50 ${
+                  showArchived
+                    ? "border-emerald-300/30 text-emerald-100"
+                    : "border-rose-300/30 text-rose-100"
+                }`}
+              >
+                {busy === `${showArchived ? "RESTORE_SUBMISSION" : "ARCHIVE_SUBMISSION"}-${record.id}`
+                  ? showArchived ? "Restoring…" : "Deleting…"
+                  : showArchived ? "Restore" : "Delete"}
+              </button>
             </header>
 
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -347,9 +570,16 @@ export function FinanceCompletedWorkClient() {
                   {record.payout?.status.replace(/_/g, " ") ?? "Not prepared"}
                 </p>
                 {record.payout && (
-                  <p className="mt-1 text-xs text-white/55">
-                    {money(record.payout.amount_cents, record.payout.currency)}
-                  </p>
+                  <>
+                    <p className="mt-1 text-xs text-white/55">
+                      {money(record.payout.amount_cents, record.payout.currency)}
+                    </p>
+                    {record.payout.provider_reference && (
+                      <p className="mt-1 break-all text-xs text-white/45">
+                        Transfer ref: {record.payout.provider_reference}
+                      </p>
+                    )}
+                  </>
                 )}
                 <p className="mt-2 text-xs text-amber-200/75">
                   Payout record states are not proof of transfer.
@@ -401,6 +631,40 @@ export function FinanceCompletedWorkClient() {
                 >
                   {busy === `PREPARE_PAYOUT-${record.claim.id}` ? "Preparing…" : "Prepare payout for approval"}
                 </button>
+              )}
+              {record.payout?.status === "APPROVED" && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className="sr-only" htmlFor={`payout-reference-${record.payout.id}`}>
+                    Transfer reference
+                  </label>
+                  <input
+                    id={`payout-reference-${record.payout.id}`}
+                    type="text"
+                    value={payoutReferences[record.payout.id] ?? ""}
+                    onChange={(event) =>
+                      setPayoutReferences((current) => ({
+                        ...current,
+                        [record.payout!.id]: event.target.value,
+                      }))
+                    }
+                    maxLength={200}
+                    placeholder="Bank/payment transfer reference"
+                    className="min-h-9 rounded-lg border border-white/10 bg-[#070B14] px-3 text-xs text-white"
+                  />
+                  <button
+                    type="button"
+                    disabled={
+                      busy === `RECORD_PAYOUT_PAID-${record.payout.id}` ||
+                      (payoutReferences[record.payout.id]?.trim().length ?? 0) < 3
+                    }
+                    onClick={() => void recordPayoutAsPaid(record.payout!.id)}
+                    className="rounded-lg border border-emerald-300/30 px-3 py-2 text-xs font-semibold text-emerald-100 disabled:opacity-50"
+                  >
+                    {busy === `RECORD_PAYOUT_PAID-${record.payout.id}`
+                      ? "Recording…"
+                      : "Record payout paid"}
+                  </button>
+                </div>
               )}
             </div>
           </article>

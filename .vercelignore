@@ -1,3 +1,6 @@
 .env*
 .vscode/
 supabase/.temp/
+.kilo/
+.worktrees/
+AGENTS.md

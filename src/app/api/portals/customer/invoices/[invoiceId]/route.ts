@@ -78,7 +78,7 @@ export async function GET(
     ["Service", invoice.service_name ?? "N/A"],
     ["Service price", formatMoney(invoice.amount_cents + invoice.discount_cents)],
     ["Discount", formatMoney(invoice.discount_cents)],
-    ["Amount paid from wallet", formatMoney(invoice.amount_cents)],
+    ["Amount paid for this order", formatMoney(invoice.amount_cents)],
   ];
 
   let y = 98;
@@ -98,7 +98,7 @@ export async function GET(
   document.setFont("helvetica", "normal");
   document.setFontSize(9);
   document.setTextColor(71, 85, 105);
-  document.text("Payment source: Customer wallet", 18, 276);
+  document.text("Payment source: Order payment record", 18, 276);
   document.text("Black Market Digital Studio • Secure customer invoice", 18, 283);
 
   const bytes = document.output("arraybuffer");

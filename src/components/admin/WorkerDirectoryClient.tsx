@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Search, UserRound, Users } from "lucide-react";
+import { Download, Search, Trash2, UserRound, UserRoundX, Users } from "lucide-react";
+import { downloadAndScheduleDirectoryCsv } from "@/lib/csv";
 
 type EmploymentStatus = "ACTIVE" | "ON_LEAVE" | "SUSPENDED" | "TERMINATED";
 
@@ -10,6 +11,7 @@ interface WorkerRecord {
   email: string;
   full_name: string;
   account_status: string;
+  avatar_url: string | null;
   created_at: string;
   employee: {
     employee_code: string;
@@ -45,6 +47,7 @@ export function WorkerDirectoryClient() {
   const [workers, setWorkers] = useState<WorkerRecord[]>([]);
   const [search, setSearch] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -88,6 +91,125 @@ export function WorkerDirectoryClient() {
     );
   }, [search, workers]);
 
+  async function exportWorkers() {
+    if (!workers.length) return;
+    if (!window.confirm(
+      "Download all worker records? This permanently deletes each exported worker's account and all linked order, finance, project, work, and audit records within 72 hours. This cannot be undone."
+    )) {
+      return;
+    }
+
+    const rows = [
+      ["Worker ID", "Name", "Email", "Avatar URL", "Phone", "Employee code", "Department", "Job title", "Employment status", "Account status", "Joined", "Projects", "Active projects", "Completed projects", "Tasks", "Completed tasks", "Completion submissions", "Approved completions", "Contact history (JSON)", "Work summary (JSON)"],
+      ...workers.map((worker) => [
+        worker.id,
+        worker.full_name,
+        worker.email,
+        worker.avatar_url,
+        worker.phone.number,
+        worker.employee?.employee_code,
+        worker.employee?.department,
+        worker.employee?.job_title,
+        worker.employee?.employment_status,
+        worker.account_status,
+        worker.employee?.hired_at ?? worker.created_at,
+        worker.work.projectCount,
+        worker.work.activeProjectCount,
+        worker.work.completedProjectCount,
+        worker.work.taskCount,
+        worker.work.completedTaskCount,
+        worker.work.completionSubmissionCount,
+        worker.work.approvedCompletionCount,
+        JSON.stringify(worker.contactHistory),
+        JSON.stringify(worker.work),
+      ]),
+    ];
+    setExporting(true);
+    setError(null);
+    setNotice(null);
+    try {
+      await downloadAndScheduleDirectoryCsv(
+        "WORKER",
+        workers.map((worker) => worker.id),
+        `worker-directory-${new Date().toISOString().slice(0, 10)}.csv`,
+        rows
+      );
+      setNotice("Worker CSV downloaded. All exported worker data is scheduled for permanent deletion within 72 hours.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not export worker records.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  async function removeWorker(worker: WorkerRecord) {
+    const name = worker.full_name || worker.email;
+    if (!window.confirm(
+      `Delete ${name} from the active worker directory and revoke portal access? Existing finance and work history will be retained.`
+    )) {
+      return;
+    }
+
+    setBusy(worker.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/workers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserId: worker.id }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove worker.");
+      }
+      setWorkers((current) => current.filter((item) => item.id !== worker.id));
+      setNotice(`${name} was deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove worker.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function removeAllWorkers() {
+    if (!workers.length) return;
+    if (!window.confirm(
+      `Delete all ${workers.length} workers from the active directory? This revokes their portal access and retains historical finance and work records. This cannot be undone.`
+    )) {
+      return;
+    }
+
+    setBusy("__all__");
+    setError(null);
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/workers", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetUserIds: workers.map((worker) => worker.id) }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        if (payload.code === "MFA_STEPUP_REQUIRED") {
+          window.location.assign(`/auth/mfa/verify?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        throw new Error(payload.error ?? "Could not remove all workers.");
+      }
+      setWorkers([]);
+      setNotice(`${payload.removedCount ?? workers.length} workers were deleted from the active directory. Historical records were retained.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not remove all workers.");
+    } finally {
+      setBusy(null);
+    }
+  }
+
   async function saveWorker(workerId: string, form: HTMLFormElement) {
     const formData = new FormData(form);
     setBusy(workerId);
@@ -130,10 +252,20 @@ export function WorkerDirectoryClient() {
             <h2 className="mt-1 text-xl font-bold text-white">Worker directory</h2>
             <p className="mt-1 text-sm text-white/50">Manage permitted employee details and review work activity.</p>
           </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
           <label className="relative block w-full sm:max-w-sm">
             <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/35" />
             <input className="w-full rounded-xl border border-white/10 bg-[#070B14] py-2.5 pl-9 pr-3 text-sm text-white outline-none focus:border-cyan-300/50" placeholder="Search workers" value={search} onChange={(event) => setSearch(event.target.value)} />
           </label>
+            <button type="button" disabled={busy === "__all__" || !workers.length} onClick={() => void removeAllWorkers()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-rose-300/25 px-3 py-2.5 text-sm text-rose-100 hover:bg-rose-300/10 disabled:opacity-50">
+              <Trash2 className="h-4 w-4" aria-hidden="true" />
+              {busy === "__all__" ? "Deleting…" : "Delete all"}
+            </button>
+            <button type="button" disabled={exporting || !workers.length} onClick={() => void exportWorkers()} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-white/10 px-3 py-2.5 text-sm text-white/75 hover:bg-white/5 disabled:opacity-50">
+              <Download className="h-4 w-4" aria-hidden="true" />
+              {exporting ? "Preparing export…" : "Download CSV"}
+            </button>
+          </div>
         </div>
 
         {error && <p className="mt-4 rounded-lg border border-rose-300/20 bg-rose-300/10 p-3 text-sm text-rose-100" role="alert">{error}</p>}
@@ -207,9 +339,20 @@ export function WorkerDirectoryClient() {
                   </label>
                   <div className="flex items-center justify-between gap-2 text-xs text-white/40 sm:col-span-3">
                     <span>Account: {worker.account_status.replace(/_/g, " ")} · Joined {new Date(worker.employee?.hired_at ?? worker.created_at).toLocaleDateString()}</span>
-                    <button disabled={busy === worker.id} className="rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 font-semibold text-cyan-100 disabled:opacity-50">
-                      {busy === worker.id ? "Saving…" : "Save employee details"}
-                    </button>
+                    <span className="flex flex-wrap justify-end gap-2">
+                      <button disabled={busy === worker.id} className="rounded-lg border border-cyan-300/25 bg-cyan-300/10 px-3 py-2 font-semibold text-cyan-100 disabled:opacity-50">
+                        {busy === worker.id ? "Saving…" : "Save employee details"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={busy === worker.id}
+                        onClick={() => void removeWorker(worker)}
+                        className="inline-flex items-center gap-2 rounded-lg border border-rose-300/20 px-3 py-2 font-semibold text-rose-200 disabled:opacity-50"
+                      >
+                        <UserRoundX className="h-4 w-4" aria-hidden="true" />
+                        Delete worker
+                      </button>
+                    </span>
                   </div>
                 </form>
               </div>

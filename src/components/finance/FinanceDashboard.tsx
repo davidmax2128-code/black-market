@@ -6,13 +6,14 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   BadgeCheck,
+  CreditCard,
   Clock3,
   Download,
   Loader2,
   ReceiptText,
   Search,
-  WalletCards,
 } from "lucide-react";
+import Link from "next/link";
 import { z } from "zod";
 import type { FinanceLedgerTransaction } from "@/lib/payments/finance-dashboard";
 
@@ -22,8 +23,6 @@ interface DashboardSummary {
   reconciledExpensesCents: number;
   approvedPayoutsCents: number;
   pendingApprovalCents: number;
-  completedWalletPaymentsCents: number;
-  completedWalletPaymentCount: number;
   recentTransactions: FinanceLedgerTransaction[];
 }
 
@@ -34,8 +33,6 @@ const dashboardResponseSchema = z.object({
     reconciledExpensesCents: z.number(),
     approvedPayoutsCents: z.number(),
     pendingApprovalCents: z.number(),
-    completedWalletPaymentsCents: z.number(),
-    completedWalletPaymentCount: z.number(),
     recentTransactions: z.array(
       z.object({
         id: z.string(),
@@ -199,14 +196,17 @@ export function FinanceDashboard() {
               Financial overview
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-[#F8FAFC]/65">
-              Figures below are read from existing Finance ledger and completed
-              wallet-payment records. Wallet receipts are shown separately and
-              are not added to reconciled revenue.
+              Figures below are read from the existing Finance ledger.
+              Gateway checkout is not configured; customer payments are submitted
+              and reviewed directly per order.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 self-start rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1.5 text-xs font-medium text-amber-100">
-            <Clock3 className="h-3.5 w-3.5" />
-            Gateway actions awaiting setup
+          <div
+            title="Online gateway checkout is not configured. Manual payment review is available."
+            className="inline-flex items-center gap-2 self-start rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-xs font-medium text-emerald-100"
+          >
+            <BadgeCheck className="h-3.5 w-3.5" />
+            Manual payment review active
           </div>
         </div>
       </section>
@@ -263,18 +263,19 @@ export function FinanceDashboard() {
             </article>
             <article className="rounded-2xl border border-white/10 bg-[#0B1120] p-5">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#F8FAFC]">
-                <WalletCards className="h-4 w-4 text-[#22D3EE]" />
-                Completed wallet purchases
+                <CreditCard className="h-4 w-4 text-[#22D3EE]" />
+                Direct order payments
               </div>
-              <p className="mt-4 text-2xl font-semibold text-[#F8FAFC]">
-                {formatMoney(summary.completedWalletPaymentsCents)}
+              <p className="mt-4 text-sm leading-6 text-[#F8FAFC]/65">
+                Review customer payment references and confirm receipts against
+                each order.
               </p>
-              <p className="mt-2 text-xs leading-5 text-[#F8FAFC]/50">
-                {summary.completedWalletPaymentCount} completed wallet order
-                payment
-                {summary.completedWalletPaymentCount === 1 ? "" : "s"}.
-                These are not gateway settlements.
-              </p>
+              <Link
+                href="/finance/order-payments"
+                className="mt-3 inline-flex text-sm font-semibold text-[#22D3EE] hover:underline"
+              >
+                Review order payments
+              </Link>
             </article>
           </section>
 
