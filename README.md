@@ -22,13 +22,13 @@ Do not commit `.env.local` or real credentials. The Supabase service-role key an
 
 | Variable | Required | Purpose |
 | --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL` | Yes | Supabase project URL |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes* | Public Supabase client key |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes* | Alternative public Supabase key |
+| `NEXT_PUBLIC_SUPABASE_URL` | Yes | https://lngcatvolfyaaucqyqph.supabase.co/rest/v1/ |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Yes* | sb_secret_U-HTsspH6fIHszl0qCfLlw_SRFbXsSW |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Yes* | sb_publishable_U_tL7ZMeHFQvKfXKQ0trxg_cMlSGyAi |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | Server-only privileged Supabase access |
-| `SUPER_ADMIN_EMAIL` | Yes | Server-only email identity allowed to hold the Super Admin role |
-| `NEXT_PUBLIC_APP_URL` | Recommended | Canonical app URL for redirects and origin validation |
-| `NEXT_PUBLIC_SITE_URL` | Optional | Alternate canonical URL used by auth/origin helpers |
+| `SUPER_ADMIN_EMAIL` | Yes | pauldavidson2008year@gmail.com |
+| `NEXT_PUBLIC_APP_URL` | Recommended | https://nexora-digital-studio-five.vercel.app |
+| `NEXT_PUBLIC_SITE_URL` | Optional | https://nexora-digital-studio-five.vercel.app|
 | `ALLOWED_ORIGINS` | Optional | Comma-separated additional trusted origins |
 | `GEMINI_API_KEY` | Optional | Receipt detail extraction; not a settlement signal |
 | `GEMINI_MODEL` | Optional | Gemini model name (defaults to `gemini-2.5-flash`) |

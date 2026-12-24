@@ -28,7 +28,8 @@ export function resolveCustomerWorkspaceTab(
 
 export function getCustomerTabNavigationHref(
   pathname: string,
-  tab: CustomerWorkspaceTab
+  tab: CustomerWorkspaceTab | "wallet"
 ): string | null {
-  return pathname === "/customer" ? null : `/customer?tab=${tab}`;
+  if (pathname === "/customer") return null;
+  return `/customer?tab=${tab === "wallet" ? "new-order" : tab}`;
 }

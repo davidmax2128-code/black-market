@@ -10,7 +10,6 @@ import {
 } from "lucide-react";
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 import {
-  isCustomerWorkspaceTab,
   resolveCustomerWorkspaceTab,
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
@@ -373,7 +372,7 @@ export function CustomerWorkspaceClient({
       setNotificationOpen(true);
     };
     const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
-      isCustomerWorkspaceTab(event.detail) && selectTab(event.detail);
+      selectTab(resolveCustomerWorkspaceTab(event.detail));
     if (initialTab !== "dashboard") {
       void refreshWorkspaceSection(initialTab).catch((error: unknown) => {
         showToast(

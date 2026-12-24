@@ -283,7 +283,7 @@ export function PortalShell({
     if (portal !== "CUSTOMER") return;
     const onTabChange = (event: Event) => {
       const customEvent = event as CustomEvent<CustomerWorkspaceTab>;
-      setActiveCustomerTab(customEvent.detail);
+      setActiveCustomerTab(resolveCustomerWorkspaceTab(customEvent.detail));
       setCustomerOverviewOpen(true);
     };
     const onPopState = () => {

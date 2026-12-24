@@ -16,6 +16,9 @@ describe("customer workspace sidebar navigation", () => {
 
   it("routes legacy wallet links into direct order payments", () => {
     expect(resolveCustomerWorkspaceTab("wallet")).toBe("new-order");
+    expect(
+      getCustomerTabNavigationHref("/customer/profile", "wallet")
+    ).toBe("/customer?tab=new-order");
   });
 
   it("includes the dedicated customer notification tab", () => {
