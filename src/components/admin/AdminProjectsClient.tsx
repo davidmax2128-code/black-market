@@ -16,6 +16,8 @@ interface QueueItem {
   id: string;
   order_id: string;
   payment_verified_at: string;
+  deliveryPreference: "STANDARD" | "EXPRESS";
+  priority: string;
   order: {
     status: string;
     service_type: string;
@@ -402,6 +404,11 @@ export function AdminProjectsClient({
             <div className="flex flex-wrap justify-between gap-3">
               <div>
                 <h3 className="font-bold text-white">{item.product?.name ?? "Development service"}</h3>
+                {item.deliveryPreference === "EXPRESS" && (
+                  <p className="mt-1 inline-flex rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 text-[11px] font-semibold text-amber-100">
+                    EXPRESS · URGENT PRIORITY · +₹70 PER PRODUCT
+                  </p>
+                )}
                 <p className="mt-1 text-sm text-white/65">
                   {item.customer?.full_name ?? "Customer"} · {item.customer?.email ?? "—"}
                 </p>
@@ -455,8 +462,13 @@ export function AdminProjectsClient({
               <label className="text-xs text-white/60">
                 Priority
                 <select
-                  value={priorities[item.order_id] ?? "NORMAL"}
+                  value={
+                    item.deliveryPreference === "EXPRESS"
+                      ? "URGENT"
+                      : priorities[item.order_id] ?? item.priority
+                  }
                   onChange={(event) => setPriorities((current) => ({ ...current, [item.order_id]: event.target.value }))}
+                  disabled={item.deliveryPreference === "EXPRESS"}
                   className="mt-2 block w-full rounded-lg border border-white/10 bg-[#070B14] px-3 py-2 text-sm text-white"
                 >
                   {["LOW", "NORMAL", "HIGH", "URGENT"].map((priority) => <option key={priority}>{priority}</option>)}
@@ -544,7 +556,10 @@ export function AdminProjectsClient({
               onClick={() => void request(item.order_id, "/api/admin/projects", "POST", {
                 orderId: item.order_id,
                 workerId: assignees[item.order_id],
-                priority: priorities[item.order_id] ?? "NORMAL",
+                priority:
+                  item.deliveryPreference === "EXPRESS"
+                    ? "URGENT"
+                    : priorities[item.order_id] ?? item.priority,
                 deadline: dateToIso(deadlines[item.order_id] ?? ""),
                 adminInstructions: instructions[item.order_id] ?? "",
                 compensationModel: compensationModels[item.order_id] ?? "PROJECT",

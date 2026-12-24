@@ -8,6 +8,22 @@ export type Product = {
   slug: string;
 };
 
+export const EXPRESS_ORDER_FEE_CENTS = 7000;
+
+export function calculateOrderTotalCents(
+  unitPriceCents: number,
+  quantity: number | "",
+  deliveryPreference?: string
+) {
+  const count = Math.max(1, Math.min(20, Math.trunc(Number(quantity) || 1)));
+  const unitPrice = Math.max(0, Math.trunc(unitPriceCents));
+  const expressFee =
+    deliveryPreference?.trim().toUpperCase() === "EXPRESS"
+      ? EXPRESS_ORDER_FEE_CENTS
+      : 0;
+  return (unitPrice + expressFee) * count;
+}
+
 export type DashboardSummary = {
   totalOrders: number;
   activeOrders: number;

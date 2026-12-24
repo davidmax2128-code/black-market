@@ -10,6 +10,7 @@ export function Dialog({
   children,
   className = "",
   overlayClassName = "",
+  id,
 }: {
   open: boolean;
   onClose: () => void;
@@ -17,6 +18,7 @@ export function Dialog({
   children: ReactNode;
   className?: string;
   overlayClassName?: string;
+  id?: string;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -74,6 +76,7 @@ export function Dialog({
     >
       <div
         ref={dialogRef}
+        id={id}
         role="dialog"
         aria-modal="true"
         aria-labelledby="nexora-dialog-title"

@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  getDeliveryPreference,
+  getOrderPriority,
+} from "@/lib/orders/delivery-preference";
 
 export async function GET() {
   const decision = await requireApiAuth({
@@ -124,6 +128,39 @@ export async function GET() {
     (productsResult.data ?? []).map((product) => [product.id, product])
   );
 
+  const availableProjects = availableQueue.flatMap((item) => {
+    const order = orderMap.get(item.order_id);
+    const product = productMap.get(item.product_id);
+    if (!order || !product) return [];
+    const details =
+      order.service_details && typeof order.service_details === "object"
+        ? (order.service_details as Record<string, unknown>)
+        : {};
+    const title =
+      [details.websiteName, details.applicationName, details.topic]
+        .find((value) => typeof value === "string" && value.trim()) as string | undefined;
+    const requirements =
+      [details.requirements, details.websitePurpose, details.applicationPurpose, details.topic]
+        .find((value) => typeof value === "string" && value.trim()) as string | undefined;
+    const deliveryPreference = getDeliveryPreference(details);
+    return [{
+      order_id: item.order_id,
+      title: title?.trim() || product.name,
+      service_name: product.name,
+      amount_cents: order.amount_cents,
+      customer_requirements: requirements?.trim() ?? "",
+      payment_verified_at: item.payment_verified_at,
+      deliveryPreference,
+      priority: getOrderPriority(deliveryPreference),
+    }];
+  });
+  availableProjects.sort((left, right) => {
+    if (left.priority !== right.priority) {
+      return left.priority === "URGENT" ? -1 : 1;
+    }
+    return left.payment_verified_at.localeCompare(right.payment_verified_at);
+  });
+
   return NextResponse.json({
     projects: projects.map((project) => ({
       ...project,
@@ -131,29 +168,7 @@ export async function GET() {
       milestones: milestonesByProject.get(project.id) ?? [],
       deliverables: deliverablesByProject.get(project.id) ?? [],
     })),
-    availableProjects: availableQueue.flatMap((item) => {
-      const order = orderMap.get(item.order_id);
-      const product = productMap.get(item.product_id);
-      if (!order || !product) return [];
-      const details =
-        order.service_details && typeof order.service_details === "object"
-          ? (order.service_details as Record<string, unknown>)
-          : {};
-      const title =
-        [details.websiteName, details.applicationName, details.topic]
-          .find((value) => typeof value === "string" && value.trim()) as string | undefined;
-      const requirements =
-        [details.requirements, details.websitePurpose, details.applicationPurpose, details.topic]
-          .find((value) => typeof value === "string" && value.trim()) as string | undefined;
-      return [{
-        order_id: item.order_id,
-        title: title?.trim() || product.name,
-        service_name: product.name,
-        amount_cents: order.amount_cents,
-        customer_requirements: requirements?.trim() ?? "",
-        payment_verified_at: item.payment_verified_at,
-      }];
-    }),
+    availableProjects,
   });
 }
 

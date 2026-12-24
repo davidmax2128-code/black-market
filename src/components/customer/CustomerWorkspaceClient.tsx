@@ -7,7 +7,6 @@ import { useToast } from "@/components/ui/ToastProvider";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
   Bell,
-  X,
 } from "lucide-react";
 import { CustomerProjectsPanel } from "@/components/customer/CustomerProjectsPanel";
 import {
@@ -16,7 +15,10 @@ import {
   type CustomerWorkspaceTab,
 } from "@/lib/customer/navigation";
 import { FormMessage } from "./workspace/FormMessage";
-import { date, formatCustomerName, text } from "./workspace/workspace-model";
+import {
+  calculateOrderTotalCents,
+  formatCustomerName,
+} from "./workspace/workspace-model";
 import type {
   WorkspaceData,
   WorkspaceOrderFilters,
@@ -30,8 +32,9 @@ const Dashboard = dynamic(
   () => import("./workspace/tabs/DashboardTab").then((module) => module.Dashboard),
   { loading: () => <CustomerTabSkeleton /> }
 );
+const loadNewOrderTab = () => import("./workspace/tabs/NewOrderTab");
 const NewOrder = dynamic(
-  () => import("./workspace/tabs/NewOrderTab").then((module) => module.NewOrder),
+  () => loadNewOrderTab().then((module) => module.NewOrder),
   { loading: () => <CustomerTabSkeleton /> }
 );
 const Orders = dynamic(
@@ -65,6 +68,13 @@ const Notifications = dynamic(
     ),
   { loading: () => <CustomerTabSkeleton /> }
 );
+const CustomerNotificationPopover = dynamic(
+  () =>
+    import("./CustomerNotificationPopover").then(
+      (module) => module.CustomerNotificationPopover
+    ),
+  { ssr: false }
+);
 
 function CustomerTabSkeleton() {
   return (
@@ -81,6 +91,7 @@ function CustomerTabSkeleton() {
 
 declare global {
   interface WindowEventMap {
+    "nexora:open-notifications": CustomEvent<HTMLElement>;
     "nexora:open-tab": CustomEvent<CustomerWorkspaceTab>;
     "nexora:active-tab": CustomEvent<CustomerWorkspaceTab>;
   }
@@ -130,6 +141,7 @@ export function CustomerWorkspaceClient({
     serviceName: string;
   } | null>(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
+  const notificationReturnFocusRef = useRef<HTMLElement | null>(null);
   const sectionRequestVersions = useRef({ orders: 0, invoices: 0 });
 
   useCustomerFinancialRealtime(initialData.customerId, {
@@ -341,7 +353,25 @@ export function CustomerWorkspaceClient({
   }, [refreshWorkspaceSection, showToast]);
 
   useEffect(() => {
-    const openNotifications = () => setNotificationOpen(true);
+    if (initialTab === "new-order") return;
+    const timeout = window.setTimeout(() => {
+      void loadNewOrderTab().catch((error: unknown) => {
+        console.error("Could not preload the customer order form.", error);
+      });
+    }, 750);
+    return () => window.clearTimeout(timeout);
+  }, [initialTab]);
+
+  useEffect(() => {
+    const openNotifications = (event: Event) => {
+      if (
+        event instanceof CustomEvent &&
+        event.detail instanceof HTMLElement
+      ) {
+        notificationReturnFocusRef.current = event.detail;
+      }
+      setNotificationOpen(true);
+    };
     const openTab = (event: CustomEvent<CustomerWorkspaceTab>) =>
       isCustomerWorkspaceTab(event.detail) && selectTab(event.detail);
     if (initialTab !== "dashboard") {
@@ -382,14 +412,21 @@ export function CustomerWorkspaceClient({
       data.products.find((product) => product.id === selectedProductId),
     [data.products, selectedProductId]
   );
-  const orderTotal = Math.max(
-    (selectedProduct?.price_cents ?? 0) * Number(quantity || 1),
-    0
+  const orderTotal = calculateOrderTotalCents(
+    selectedProduct?.price_cents ?? 0,
+    quantity,
+    serviceDetails.deliveryPreference
   );
   const unreadNotifications =
     data.dashboardSummary?.unreadNotifications ??
     data.notifications.filter((notification) => !notification.is_read).length;
   const displayName = formatCustomerName(fullName || email.split("@")[0]);
+  const closeNotifications = useCallback(() => {
+    setNotificationOpen(false);
+    window.requestAnimationFrame(() =>
+      notificationReturnFocusRef.current?.focus()
+    );
+  }, []);
   const pageHeaders: Record<
     CustomerWorkspaceTab,
     { title: string; description: string }
@@ -697,7 +734,10 @@ export function CustomerWorkspaceClient({
             <button
               type="button"
               className="customer-notification-trigger"
-              onClick={() => setNotificationOpen((open) => !open)}
+              onClick={(event) => {
+                notificationReturnFocusRef.current = event.currentTarget;
+                setNotificationOpen((open) => !open);
+              }}
               aria-expanded={notificationOpen}
               aria-controls="customer-notification-popover"
               aria-label={`${unreadNotifications} unread notifications`}
@@ -710,100 +750,16 @@ export function CustomerWorkspaceClient({
               )}
             </button>
             <AnimatePresence initial={false}>
-            {notificationOpen && (
-              <motion.div
-                initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={reducedMotion ? undefined : { opacity: 0, y: 8, scale: 0.98 }}
-                transition={{
-                  duration: reducedMotion
-                    ? MOTION_TOKENS.duration.instant
-                    : MOTION_TOKENS.duration.micro,
-                  ease: MOTION_TOKENS.easing.standard,
-                }}
-                className="customer-notification-popover"
-                id="customer-notification-popover"
-                role="region"
-                aria-label="Notifications"
-              >
-                <div className="customer-popover-header">
-                  <div>
-                    <p>Notifications</p>
-                    <span>{unreadNotifications} unread updates</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {unreadNotifications > 0 && (
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() =>
-                          void runAction({ action: "notifications-read-all" })
-                        }
-                      >
-                        Mark all read
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setNotificationOpen(false)}
-                      aria-label="Close notifications"
-                      className="customer-popover-close"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-                <div className="customer-popover-list">
-                  {data.notifications.slice(0, 6).map((notification) => (
-                    <div
-                      key={String(notification.id)}
-                      className={
-                        notification.is_read
-                          ? "customer-notification-item"
-                          : "customer-notification-item is-unread"
-                      }
-                    >
-                      <button
-                        type="button"
-                        disabled={busy}
-                        onClick={() => {
-                          void runAction({
-                            action: "notification-read",
-                            notificationId: notification.id,
-                          });
-                        }}
-                      >
-                        <span className="customer-notification-icon">
-                          <Bell className="h-3.5 w-3.5" />
-                        </span>
-                        <span>
-                          <strong>{text(notification.title)}</strong>
-                          <small>{text(notification.message)}</small>
-                          <em>{date(notification.created_at, true)}</em>
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        aria-label="Delete notification"
-                        className="customer-notification-delete"
-                        disabled={busy}
-                        onClick={() =>
-                          void runAction({
-                            action: "notification-delete",
-                            notificationId: notification.id,
-                          })
-                        }
-                      >
-                        <X />
-                      </button>
-                    </div>
-                  ))}
-                  {!data.notifications.length && (
-                    <p className="customer-empty-copy">No notifications yet.</p>
-                  )}
-                </div>
-              </motion.div>
-            )}
+              {notificationOpen && (
+                <CustomerNotificationPopover
+                  notifications={data.notifications}
+                  unreadCount={unreadNotifications}
+                  busy={busy}
+                  reducedMotion={reducedMotion}
+                  onAction={runAction}
+                  onClose={closeNotifications}
+                />
+              )}
             </AnimatePresence>
           </div>
         </div>

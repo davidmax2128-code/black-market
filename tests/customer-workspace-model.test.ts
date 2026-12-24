@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateOrderTotalCents,
+  EXPRESS_ORDER_FEE_CENTS,
   formatCustomerName,
   getCustomerDashboardMetrics,
   getCustomerInvoiceStatus,
@@ -10,8 +12,25 @@ import {
   money,
   sparklinePoints,
 } from "@/components/customer/workspace/workspace-model";
+import {
+  getDeliveryPreference,
+  getOrderPriority,
+} from "@/lib/orders/delivery-preference";
 
 describe("customer workspace form helpers", () => {
+  it("adds the Express fee per product quantity and keeps standard pricing unchanged", () => {
+    expect(calculateOrderTotalCents(25000, 2, "EXPRESS")).toBe(
+      (25000 + EXPRESS_ORDER_FEE_CENTS) * 2
+    );
+    expect(calculateOrderTotalCents(25000, 2, "STANDARD")).toBe(50000);
+  });
+
+  it("recognizes express orders and assigns them urgent priority", () => {
+    expect(getDeliveryPreference({ deliveryPreference: "express" })).toBe("EXPRESS");
+    expect(getDeliveryPreference({ deliveryPreference: "SCHEDULED" })).toBe("STANDARD");
+    expect(getOrderPriority("EXPRESS")).toBe("URGENT");
+  });
+
   it("counts projects and outstanding payments from customer-owned records", () => {
     expect(
       getCustomerDashboardMetrics({

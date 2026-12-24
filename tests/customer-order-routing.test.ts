@@ -126,6 +126,23 @@ describe("customer order to Worker project pipeline", () => {
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
+  it("rejects scheduled delivery preferences", async () => {
+    const response = await POST(
+      makeRequest({
+        ...orderPayload,
+        serviceDetails: {
+          ...orderPayload.serviceDetails,
+          deliveryPreference: "SCHEDULED",
+        },
+      })
+    );
+    const payload = (await response.json()) as { error: string };
+
+    expect(response.status).toBe(400);
+    expect(payload.error).toContain("Standard or Express");
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
   it("requires a saved customer phone before calling the order RPC", async () => {
     phoneLookup = { data: null, error: null };
     const response = await POST(makeRequest(orderPayload));

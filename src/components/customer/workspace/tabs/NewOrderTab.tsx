@@ -6,7 +6,11 @@ import { motion } from "framer-motion";
 import { ArrowRight, CreditCard, Loader2, Search, Sparkles, Upload } from "lucide-react";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
-import { getMissingOrderRequirements, money } from "../workspace-model";
+import {
+  EXPRESS_ORDER_FEE_CENTS,
+  getMissingOrderRequirements,
+  money,
+} from "../workspace-model";
 import type { Product, WorkspaceData } from "../workspace-model";
 import { Field, Panel } from "../shared";
 import { PaymentReceipt, type ManualPaymentReceipt } from "../PaymentReceipt";
@@ -334,8 +338,7 @@ export function NewOrder({
                     required
                   >
                     <option value="STANDARD">Standard</option>
-                    <option value="EXPRESS">Express — subject to confirmation</option>
-                    <option value="SCHEDULED">Scheduled — discuss date with the team</option>
+                    <option value="EXPRESS">Express — +₹70 per product, urgent priority</option>
                   </select>
                 </label>
                 <label className="customer-field">
@@ -370,21 +373,45 @@ export function NewOrder({
                 <h3>{selectedProduct?.name ?? "Select a service"}</h3>
                 <div><span>Unit price</span><strong>{selectedProduct?.slug === "exe-application" && selectedProduct.price_cents === 0 ? "Get a quote" : money(selectedProduct?.price_cents ?? 0)}</strong></div>
                 <div><span>Quantity</span><strong>{quantity === "" ? "—" : quantity}</strong></div>
-                <div className="customer-order-total"><span>Direct payment</span><strong>{selectedProduct?.slug === "exe-application" && selectedProduct.price_cents === 0 ? "Quote required" : money(orderTotal)}</strong></div>
+                {serviceDetails.deliveryPreference === "EXPRESS" && (
+                  <div>
+                    <span>Express priority fee ({Number(quantity || 1)} × ₹70)</span>
+                    <strong>{money(EXPRESS_ORDER_FEE_CENTS * Number(quantity || 1))}</strong>
+                  </div>
+                )}
+                <div className="customer-order-total">
+                  <span>Direct payment</span>
+                  <strong>
+                    {selectedProduct?.slug === "exe-application" &&
+                    selectedProduct.price_cents === 0 &&
+                    serviceDetails.deliveryPreference !== "EXPRESS"
+                      ? "Quote required"
+                      : money(orderTotal)}
+                  </strong>
+                </div>
                 {selectedProduct && selectedProduct.slug === "exe-application" && selectedProduct.price_cents === 0 && (
                   <small role="status">
-                    Pricing is confirmed with the studio before payment.
+                    Base product pricing is confirmed with the studio before payment.
                   </small>
                 )}
-                {selectedProduct && selectedProduct.slug !== "exe-application" && selectedProduct.price_cents === 0 && (
-                  <small role="status">
-                    This is a free service. No payment is required.
-                  </small>
-                )}
-                {selectedProduct && selectedProduct.price_cents > 0 && (
+                {selectedProduct &&
+                  selectedProduct.slug !== "exe-application" &&
+                  selectedProduct.price_cents === 0 &&
+                  (serviceDetails.deliveryPreference === "EXPRESS" ? (
+                    <small role="status">
+                      This service has no base charge; the Express fee is still payable.
+                    </small>
+                  ) : (
+                    <small role="status">This is a free service. No payment is required.</small>
+                  ))}
+                {selectedProduct &&
+                  (selectedProduct.price_cents > 0 ||
+                    serviceDetails.deliveryPreference === "EXPRESS") && (
                   <small>Payment is collected directly through UPI after the order is created.</small>
                 )}
-                {selectedProduct && selectedProduct.price_cents > 0 && (
+                {selectedProduct &&
+                  (selectedProduct.price_cents > 0 ||
+                    serviceDetails.deliveryPreference === "EXPRESS") && (
                   <figure className="mx-auto mt-4 flex w-full max-w-[220px] flex-col items-center gap-2 rounded-xl border border-white/10 bg-white p-3 text-center">
                     <Image
                       src="/payment-qr.png"

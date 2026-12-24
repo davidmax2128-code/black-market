@@ -13,6 +13,7 @@ const eslintConfig = [
       ".open-next/**",
       ".wrangler/**",
       ".worktrees/**",
+      ".github/modernize/.runtime/**",
       "next-env.d.ts",
     ],
   },

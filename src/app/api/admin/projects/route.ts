@@ -4,6 +4,10 @@ import { z } from "zod";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import {
+  getDeliveryPreference,
+  getOrderPriority,
+} from "@/lib/orders/delivery-preference";
 
 const assignmentSchema = z.object({
   orderId: z.string().uuid(),
@@ -185,14 +189,28 @@ export async function GET() {
     ]);
   }
 
-  return NextResponse.json({
-    queue: (queue ?? []).map((item) => ({
+  const queueWithPriority = (queue ?? []).map((item) => {
+    const order = orders.get(item.order_id) ?? null;
+    const deliveryPreference = getDeliveryPreference(order?.service_details);
+    return {
       ...item,
-      order: orders.get(item.order_id) ?? null,
+      order,
       product: products.get(item.product_id) ?? null,
       customer: customers.get(item.customer_id) ?? null,
       customerAttachments: attachmentsByOrder.get(item.order_id) ?? [],
-    })),
+      deliveryPreference,
+      priority: getOrderPriority(deliveryPreference),
+    };
+  });
+  queueWithPriority.sort((left, right) => {
+    if (left.priority !== right.priority) {
+      return left.priority === "URGENT" ? -1 : 1;
+    }
+    return left.created_at.localeCompare(right.created_at);
+  });
+
+  return NextResponse.json({
+    queue: queueWithPriority,
     workers,
     projects: (projects ?? []).map((project) => ({
       ...project,

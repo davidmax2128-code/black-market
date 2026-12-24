@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import { apiErrorResponse } from "@/lib/api/error-response";
 import { requireApiAuth } from "@/lib/auth/guards";
 import { isAllowedOrigin } from "@/lib/auth/security-utils";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -45,10 +46,25 @@ export async function POST(request: Request) {
     }
   );
   if (error) {
-    return NextResponse.json(
-      { error: error.message || "Could not review cancellation request." },
-      { status: error.code === "P0002" ? 404 : 409 }
-    );
+    if (error.code === "P0002") {
+      return NextResponse.json(
+        { error: "Cancellation request not found." },
+        { status: 404 }
+      );
+    }
+    if (error.code === "P0001") {
+      return NextResponse.json(
+        { error: "This cancellation request is no longer pending." },
+        { status: 409 }
+      );
+    }
+    if (error.code === "22023") {
+      return NextResponse.json(
+        { error: "Provide a valid cancellation decision." },
+        { status: 400 }
+      );
+    }
+    return apiErrorResponse(error, "api/portals/finance/order-cancellations/review");
   }
 
   return NextResponse.json({ ok: true, result: data?.[0] ?? data });

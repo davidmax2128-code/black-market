@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
 import {
+  Activity,
   Bell,
   Building2,
   ChevronLeft,
@@ -22,8 +23,6 @@ import {
   Menu,
   MessageCircle,
   Package,
-  Pause,
-  Play,
   ReceiptText,
   Settings,
   ShieldAlert,
@@ -43,16 +42,23 @@ import {
 import { formatCustomerName } from "@/components/customer/workspace/workspace-model";
 import { ThemeToggle } from "@/components/ui/ThemeToggle";
 import { MotionPreferenceSelect } from "@/components/ui/MotionPreferenceSelect";
-import { Dialog } from "@/components/ui/Dialog";
 import type { AalLevel, AppRole, PortalType } from "@/lib/types/auth";
 import { MOTION_TOKENS } from "@/lib/motion";
 import { useMotionSafe } from "@/lib/use-motion-safe";
 import { PwaInstallButton } from "@/components/pwa/PwaInstallButton";
+import { CustomerCommandPaletteTrigger } from "@/components/customer/CustomerCommandPaletteTrigger";
 
 const CustomerCommandPalette = dynamic(
   () =>
     import("@/components/customer/CustomerCommandPalette").then(
       (module) => module.CustomerCommandPalette
+    ),
+  { ssr: false }
+);
+const CustomerMoreSheet = dynamic(
+  () =>
+    import("@/components/customer/CustomerMoreSheet").then(
+      (module) => module.CustomerMoreSheet
     ),
   { ssr: false }
 );
@@ -86,11 +92,13 @@ export function PortalShell({
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [mobileMoreOpen, setMobileMoreOpen] = useState(false);
   const [customerUserMenuOpen, setCustomerUserMenuOpen] = useState(false);
+  const [customerCommandPaletteOpen, setCustomerCommandPaletteOpen] = useState(false);
   const [customerSidebarCollapsed, setCustomerSidebarCollapsed] = useState(false);
   const [customerOverviewOpen, setCustomerOverviewOpen] = useState(true);
   const [customerIntroVisible, setCustomerIntroVisible] = useState(false);
   const [activeCustomerTab, setActiveCustomerTab] =
     useState<CustomerWorkspaceTab>(initialCustomerTab ?? "dashboard");
+  const customerUserMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const { reducedMotion, pauseAnimations, setPauseAnimations } = useMotionSafe();
   const config = PORTAL_CONFIG[portal];
   const displayName =
@@ -125,6 +133,30 @@ export function PortalShell({
     );
     return () => window.clearTimeout(timeout);
   }, [customerIntroVisible]);
+
+  useEffect(() => {
+    if (portal !== "CUSTOMER") return;
+    const openPaletteOnShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setMobileMoreOpen(false);
+        setCustomerCommandPaletteOpen(true);
+      }
+    };
+    window.addEventListener("keydown", openPaletteOnShortcut);
+    return () => window.removeEventListener("keydown", openPaletteOnShortcut);
+  }, [portal]);
+
+  useEffect(() => {
+    if (!customerUserMenuOpen) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setCustomerUserMenuOpen(false);
+      customerUserMenuTriggerRef.current?.focus();
+    };
+    window.addEventListener("keydown", closeOnEscape);
+    return () => window.removeEventListener("keydown", closeOnEscape);
+  }, [customerUserMenuOpen]);
 
   const navigation = [
     {
@@ -287,6 +319,11 @@ export function PortalShell({
         detail: tab,
       })
     );
+  }
+
+  function openCustomerCommandPalette() {
+    setMobileMoreOpen(false);
+    setCustomerCommandPaletteOpen(true);
   }
 
   if (portal === "CUSTOMER") {
@@ -559,6 +596,7 @@ export function PortalShell({
               <button
                 type="button"
                 aria-label="Open navigation"
+                aria-expanded={mobileNavOpen}
                 onClick={() => {
                   setCustomerSidebarCollapsed(false);
                   setMobileNavOpen(true);
@@ -571,13 +609,17 @@ export function PortalShell({
                 <strong>{portalTitle}</strong>
               </span>
             </div>
-            <div>
+            <div className="customer-topbar-actions">
               <span
                 className="customer-security-badge"
+                role="status"
+                aria-label={`Security: ${aal === "aal2" ? "Enhanced" : "Standard"}`}
                 title={aal === "aal2" ? "Your session has completed multi-factor verification." : "Your session is authenticated, but has not completed multi-factor verification."}
               >
-                <ShieldCheck />
-                Security: {aal === "aal2" ? "Enhanced" : "Standard"}
+                <ShieldCheck aria-hidden="true" />
+                <span>
+                  Security: {aal === "aal2" ? "Enhanced" : "Standard"}
+                </span>
               </span>
               <button
                 type="button"
@@ -585,20 +627,29 @@ export function PortalShell({
                 aria-label={pauseAnimations ? "Resume animations" : "Pause animations"}
                 aria-pressed={pauseAnimations}
                 title={pauseAnimations ? "Resume animations" : "Pause animations"}
+                data-tooltip={pauseAnimations ? "Resume animations" : "Pause animations"}
                 onClick={() => setPauseAnimations(!pauseAnimations)}
               >
-                {pauseAnimations ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
+                <Activity aria-hidden="true" />
+                <span>Motion</span>
               </button>
               <ThemeToggle />
               {portal === "CUSTOMER" && <PwaInstallButton />}
-              <CustomerCommandPalette onSelectTab={selectCustomerTab} />
+              <CustomerCommandPaletteTrigger
+                onClick={openCustomerCommandPalette}
+              />
               <button
                 type="button"
                 className="customer-topbar-bell"
-                aria-label={`${notificationCount} unread notifications`}
+                aria-label={`Open notifications; ${notificationCount} unread`}
+                aria-controls="customer-notification-popover"
                 title={`${notificationCount} unread notifications`}
-                onClick={() =>
-                  window.dispatchEvent(new Event("nexora:open-notifications"))
+                onClick={(event) =>
+                  window.dispatchEvent(
+                    new CustomEvent("nexora:open-notifications", {
+                      detail: event.currentTarget,
+                    })
+                  )
                 }
               >
                 <Bell />
@@ -608,31 +659,32 @@ export function PortalShell({
                 <button
                   type="button"
                   className="customer-topbar-profile"
-                  aria-label="Open account menu"
-                  title={email}
+                  ref={customerUserMenuTriggerRef}
+                  aria-label={`Open account menu for ${displayName}`}
+                  title="Account"
                   aria-expanded={customerUserMenuOpen}
                   aria-haspopup="true"
+                  aria-controls="customer-account-menu"
                   onClick={() => setCustomerUserMenuOpen((open) => !open)}
                 >
-                  <span>{initials}</span>
-                  <small>{email}</small>
+                  <span aria-hidden="true">{initials}</span>
                 </button>
                 <AnimatePresence>
                   {customerUserMenuOpen && (
                     <motion.div
                       className="customer-user-menu-panel"
+                      id="customer-account-menu"
                       role="region"
                       aria-label="Account options"
                       initial={reducedMotion ? false : { opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       exit={reducedMotion ? undefined : { opacity: 0, y: 6 }}
-                      transition={{
-                        duration: reducedMotion
-                          ? MOTION_TOKENS.duration.instant
-                          : MOTION_TOKENS.duration.fast,
-                      }}
+                      transition={{ duration: reducedMotion ? 0 : 0.2 }}
                     >
-                      <strong>{displayName}</strong>
+                      <div className="customer-user-menu-identity">
+                        <strong>{displayName}</strong>
+                        <span>{email}</span>
+                      </div>
                       <MotionPreferenceSelect
                         id="customer-topbar-motion-mode"
                         compact
@@ -694,48 +746,29 @@ export function PortalShell({
                 : ""
             }
             aria-expanded={mobileMoreOpen}
+            aria-controls="customer-more-sheet"
             onClick={() => setMobileMoreOpen(true)}
           >
             <Menu aria-hidden="true" />
             <span>More</span>
           </button>
         </nav>
-        <Dialog
-          open={mobileMoreOpen}
-          onClose={() => setMobileMoreOpen(false)}
-          title="More workspace"
-          overlayClassName="customer-more-sheet-overlay"
-          className="customer-more-sheet"
-        >
-          <div className="customer-more-sheet-list">
-            {[
-              { tab: "projects", label: "Projects", icon: Package },
-              { tab: "invoices", label: "Purchase history", icon: ReceiptText },
-              { tab: "profile", label: "Profile", icon: UserRound },
-              { tab: "settings", label: "Settings", icon: Settings },
-              { tab: "notifications", label: "Notifications", icon: Bell },
-              { tab: "support", label: "Support", icon: Headphones },
-              { tab: "feedback", label: "Feedback", icon: HeartHandshake },
-            ].map(({ tab, label, icon: Icon }) => (
-              <button
-                type="button"
-                key={tab}
-                onClick={() => selectCustomerTab(tab as CustomerWorkspaceTab)}
-              >
-                <Icon aria-hidden="true" />
-                {label}
-              </button>
-            ))}
-            <Link
-              href="/customer/messages"
-              onClick={() => setMobileMoreOpen(false)}
-              className="customer-more-sheet-link"
-            >
-              <MessageCircle aria-hidden="true" />
-              Project messages
-            </Link>
-          </div>
-        </Dialog>
+        {mobileMoreOpen && (
+          <CustomerMoreSheet
+            aal={aal}
+            pauseAnimations={pauseAnimations}
+            onClose={() => setMobileMoreOpen(false)}
+            onOpenCommandPalette={openCustomerCommandPalette}
+            onSelectTab={selectCustomerTab}
+            onToggleMotion={() => setPauseAnimations(!pauseAnimations)}
+          />
+        )}
+        {customerCommandPaletteOpen && (
+          <CustomerCommandPalette
+            onClose={() => setCustomerCommandPaletteOpen(false)}
+            onSelectTab={selectCustomerTab}
+          />
+        )}
       </div>
     );
   }

@@ -40,6 +40,8 @@ interface AvailableWorkerProject {
   amount_cents: number;
   customer_requirements: string;
   payment_verified_at: string;
+  deliveryPreference: "STANDARD" | "EXPRESS";
+  priority: string;
 }
 
 interface AvailableWorker {
@@ -324,9 +326,16 @@ export function WorkerProjectsClient({
         <div className="grid gap-4">
           {visibleAvailableProjects.map((project) => (
             <article key={project.order_id} className="nexora-card rounded-2xl p-5 sm:p-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
-                {project.service_name} · {project.amount_cents === 0 ? "No payment required" : "Payment verified"}
-              </p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#22D3EE]">
+                  {project.service_name} · {project.amount_cents === 0 ? "No payment required" : "Payment verified"}
+                </p>
+                {project.deliveryPreference === "EXPRESS" && (
+                  <span className="rounded-full border border-amber-300/30 bg-amber-300/10 px-2.5 py-1 text-[11px] font-bold text-amber-100">
+                    EXPRESS · URGENT PRIORITY
+                  </span>
+                )}
+              </div>
               <h3 className="mt-1 font-bold text-[#F8FAFC]">{project.title}</h3>
               {project.customer_requirements && (
                 <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#F8FAFC]/75">
@@ -341,7 +350,11 @@ export function WorkerProjectsClient({
                     onClick={() => void claimProject(project.order_id)}
                     className="rounded-lg bg-cyan-300 px-4 py-2 text-sm font-bold text-slate-950 disabled:opacity-50"
                   >
-                    {processingOrderId === project.order_id ? "Claiming…" : "Claim this work"}
+                    {processingOrderId === project.order_id
+                      ? "Claiming…"
+                      : project.deliveryPreference === "EXPRESS"
+                        ? "Claim express priority work"
+                        : "Claim this work"}
                   </button>
                 )}
                 <button

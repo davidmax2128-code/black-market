@@ -16,7 +16,23 @@ const actionSchema = z.discriminatedUnion("action", [
     productId: z.string().uuid(),
     idempotencyKey: z.string().uuid(),
     serviceType: z.string().trim().min(2).max(80),
-    serviceDetails: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+    serviceDetails: z
+      .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+      .superRefine((details, context) => {
+        const preference = details.deliveryPreference;
+        if (
+          preference !== undefined &&
+          preference !== null &&
+          (typeof preference !== "string" ||
+            !["STANDARD", "EXPRESS"].includes(preference.trim().toUpperCase()))
+        ) {
+          context.addIssue({
+            code: "custom",
+            path: ["deliveryPreference"],
+            message: "Delivery preference must be Standard or Express.",
+          });
+        }
+      }),
     discountCents: z.number().int().nonnegative().max(10_000_000).optional(),
   }),
   z.object({

@@ -56,6 +56,8 @@ export function PwaInstallButton() {
         onClick={() => void install()}
         className="customer-pwa-install"
         aria-expanded={showHelp}
+        aria-label="Install app"
+        title="Install app"
       >
         <Download aria-hidden="true" />
         <span>Install</span>

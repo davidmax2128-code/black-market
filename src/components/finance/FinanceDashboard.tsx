@@ -197,12 +197,16 @@ export function FinanceDashboard() {
             </h1>
             <p className="mt-2 max-w-3xl text-sm leading-6 text-[#F8FAFC]/65">
               Figures below are read from the existing Finance ledger.
-              Customer payments are submitted and reviewed directly per order.
+              Gateway checkout is not configured; customer payments are submitted
+              and reviewed directly per order.
             </p>
           </div>
-          <div className="inline-flex items-center gap-2 self-start rounded-full border border-amber-300/25 bg-amber-300/10 px-3 py-1.5 text-xs font-medium text-amber-100">
-            <Clock3 className="h-3.5 w-3.5" />
-            Gateway actions awaiting setup
+          <div
+            title="Online gateway checkout is not configured. Manual payment review is available."
+            className="inline-flex items-center gap-2 self-start rounded-full border border-emerald-300/25 bg-emerald-300/10 px-3 py-1.5 text-xs font-medium text-emerald-100"
+          >
+            <BadgeCheck className="h-3.5 w-3.5" />
+            Manual payment review active
           </div>
         </div>
       </section>
